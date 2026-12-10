@@ -204,6 +204,8 @@ const Signup = () => {
                   <Input
                     id="password"
                     type={showPassword ? 'text' : 'password'}
+                    minLength={8}
+                    maxLength={128}
                     placeholder="••••••••"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}

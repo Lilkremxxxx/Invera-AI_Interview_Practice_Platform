@@ -11,7 +11,8 @@ import asyncpg
 import secrets
 import httpx
 from datetime import datetime, timedelta, timezone
-from jose import JWTError, jwt
+import jwt
+from jwt import InvalidTokenError as JWTError
 
 from app.db.session import get_db
 from app.core.config import settings
@@ -53,7 +54,7 @@ def _failure_count(key: str, window: float) -> int:
 def _record_failure(key: str) -> None:
     if len(_failures) > 10000:
         now = time.monotonic()
-        for k in [k for k, ts in _failures.items() if now - ts[-1] > 900]:
+        for k in [k for k, ts in _failures.items() if now - ts[-1] > 3600]:
             del _failures[k]
     _failures.setdefault(key, []).append(time.monotonic())
 
@@ -623,6 +624,11 @@ async def resend_verification_code(
 @router.post("/forgot-password")
 async def forgot_password(req: ForgotPasswordRequest, db: asyncpg.Connection = Depends(get_db)):
     normalized_email = _normalize_email(req.email)
+    # At most 3 reset emails per address per hour; same reply either way so nothing leaks.
+    fail_key = f"forgot:{normalized_email}"
+    if _failure_count(fail_key, 3600) >= 3:
+        return {"message": "Nếu email hợp lệ, hướng dẫn đặt lại mật khẩu sẽ được gửi đến hộp thư của bạn."}
+    _record_failure(fail_key)
     user = await db.fetchrow(
         "SELECT id, email, provider FROM users WHERE email = $1",
         normalized_email,

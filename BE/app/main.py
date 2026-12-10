@@ -1,5 +1,4 @@
 import asyncio
-import time
 import logging
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
@@ -82,12 +81,22 @@ async def enforce_public_https(request: Request, call_next):
     return await call_next(request)
 
 
+SECURITY_HEADERS = {
+    "X-Frame-Options": "DENY",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Strict-Transport-Security": "max-age=31536000",
+    # Minimal CSP that cannot break the SPA; tighten script/style sources once audited.
+    "Content-Security-Policy": "frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
+    "Permissions-Policy": "camera=(self), microphone=(self), geolocation=()",
+}
+
+
 @app.middleware("http")
-async def add_process_time_header(request: Request, call_next):
-    start = time.perf_counter()
+async def add_security_headers(request: Request, call_next):
     response = await call_next(request)
-    process_time = time.perf_counter() - start
-    response.headers["X-Process-Time"] = str(process_time)
+    for name, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(name, value)
     return response
 
 app.add_middleware(

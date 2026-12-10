@@ -1,4 +1,7 @@
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
+
+# Upper bound keeps argon2 hashing cheap; lower bound is the minimum we accept for new passwords.
+Password = Field(min_length=8, max_length=128)
 from typing import Optional
 from datetime import datetime
 import uuid
@@ -10,7 +13,7 @@ class ForgotPasswordRequest(BaseModel):
 
 class ResetPasswordRequest(BaseModel):
     token: str
-    new_password: str
+    new_password: str = Password
 
 
 class VerifyEmailRequest(BaseModel):
@@ -24,8 +27,8 @@ class ResendVerificationCodeRequest(BaseModel):
 
 class UserCreate(BaseModel):
     """Schema cho request đăng ký tài khoản mới."""
-    email: str
-    password: str
+    email: str = Field(max_length=254)
+    password: str = Password
     full_name: Optional[str] = None
 
 

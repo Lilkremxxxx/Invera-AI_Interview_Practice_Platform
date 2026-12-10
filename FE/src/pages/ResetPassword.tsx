@@ -23,7 +23,7 @@ export function ResetPassword() {
     invalidDescription: language === 'vi' ? 'Vui lòng kiểm tra lại đường dẫn đặt lại mật khẩu.' : 'Please check the password reset link again.',
     errorTitle: language === 'vi' ? 'Lỗi' : 'Error',
     mismatch: language === 'vi' ? 'Mật khẩu xác nhận không khớp.' : 'The confirmation password does not match.',
-    tooShort: language === 'vi' ? 'Mật khẩu phải dài ít nhất 6 ký tự.' : 'The password must be at least 6 characters long.',
+    tooShort: language === 'vi' ? 'Mật khẩu phải dài ít nhất 8 ký tự.' : 'The password must be at least 8 characters long.',
     successTitle: language === 'vi' ? 'Thành công' : 'Success',
     successDescription: language === 'vi' ? 'Mật khẩu của bạn đã được cập nhật.' : 'Your password has been updated.',
     resetError: language === 'vi' ? 'Lỗi đổi mật khẩu' : 'Unable to reset password',
@@ -54,7 +54,7 @@ export function ResetPassword() {
       toast({ title: copy.errorTitle, description: copy.mismatch, variant: 'destructive' });
       return;
     }
-    if (password.length < 6) {
+    if (password.length < 8) {
       toast({ title: copy.errorTitle, description: copy.tooShort, variant: 'destructive' });
       return;
     }
@@ -100,6 +100,8 @@ export function ResetPassword() {
                 <Input
                   id="password"
                   type="password"
+                  minLength={8}
+                  maxLength={128}
                   placeholder={copy.newPassword}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -111,6 +113,8 @@ export function ResetPassword() {
                 <Input
                   id="confirmPassword"
                   type="password"
+                  minLength={8}
+                  maxLength={128}
                   placeholder={copy.confirmPassword}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}

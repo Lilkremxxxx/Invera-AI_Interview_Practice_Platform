@@ -186,6 +186,8 @@ export function AdminSignup() {
                   <Input
                     id="admin-signup-password"
                     type={showPassword ? 'text' : 'password'}
+                    minLength={8}
+                    maxLength={128}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"

@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 
 const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
-const RESUME_MAX_BYTES = 100 * 1024 * 1024;
+const RESUME_MAX_BYTES = 10 * 1024 * 1024;
 
 const copy = {
   vi: {
@@ -43,7 +43,7 @@ const copy = {
     invalidAvatarSize: 'Avatar vượt quá 5MB.',
     resumeLabel: 'Resume hiện tại',
     noResume: 'Chưa có resume nào được tải lên.',
-    resumeHint: 'Chỉ hỗ trợ PDF, tối đa 100MB.',
+    resumeHint: 'Chỉ hỗ trợ PDF, tối đa 10MB.',
     uploadResume: 'Tải resume',
     replaceResume: 'Thay resume',
     downloadResume: 'Tải xuống',
@@ -52,7 +52,7 @@ const copy = {
     resumeDeleted: 'Resume đã được xóa.',
     resumeBusy: 'Đang xử lý resume...',
     invalidResumeType: 'Resume chỉ hỗ trợ file PDF.',
-    invalidResumeSize: 'Resume vượt quá 100MB.',
+    invalidResumeSize: 'Resume vượt quá 10MB.',
     downloadFailed: 'Không thể tải resume lúc này.',
     saveDone: 'Đã lưu',
     saveDescription: 'Cập nhật thông tin thành công.',
@@ -74,7 +74,7 @@ const copy = {
     invalidAvatarSize: 'Avatar exceeds the 5MB limit.',
     resumeLabel: 'Current resume',
     noResume: 'No resume uploaded yet.',
-    resumeHint: 'PDF only, up to 100MB.',
+    resumeHint: 'PDF only, up to 10MB.',
     uploadResume: 'Upload resume',
     replaceResume: 'Replace resume',
     downloadResume: 'Download',
@@ -83,7 +83,7 @@ const copy = {
     resumeDeleted: 'Resume removed successfully.',
     resumeBusy: 'Processing resume...',
     invalidResumeType: 'Resume must be a PDF file.',
-    invalidResumeSize: 'Resume exceeds the 100MB limit.',
+    invalidResumeSize: 'Resume exceeds the 10MB limit.',
     downloadFailed: 'Unable to download the resume right now.',
     saveDone: 'Saved',
     saveDescription: 'Profile preferences updated successfully.',

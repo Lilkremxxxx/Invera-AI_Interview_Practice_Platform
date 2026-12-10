@@ -9,7 +9,7 @@ from app.core.config import settings
 
 
 AVATAR_MAX_BYTES = 5 * 1024 * 1024
-RESUME_MAX_BYTES = 100 * 1024 * 1024
+RESUME_MAX_BYTES = 10 * 1024 * 1024
 
 ALLOWED_AVATAR_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 ALLOWED_AVATAR_CONTENT_TYPES = {"image/jpeg", "image/png", "image/webp"}
@@ -99,6 +99,9 @@ def save_avatar_upload(*, user_id: str, upload: UploadFile) -> tuple[str, int]:
 
 def save_resume_upload(*, user_id: str, upload: UploadFile) -> tuple[str, int]:
     validate_resume_upload(upload)
+    if upload.file.read(5) != b"%PDF-":
+        raise FileValidationError("Resume chỉ hỗ trợ file PDF.")
+    upload.file.seek(0)
     storage_path = f"resumes/{user_id}/{uuid.uuid4().hex}.pdf"
     size = _copy_file_with_limit(upload, _private_file_path(storage_path), RESUME_MAX_BYTES)
     return storage_path, size

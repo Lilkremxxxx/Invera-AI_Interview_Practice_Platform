@@ -9,7 +9,8 @@ import asyncpg
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, WebSocket, WebSocketDisconnect, status, BackgroundTasks
 from fastapi.responses import StreamingResponse
 import re
-from jose import JWTError, jwt
+import jwt
+from jwt import InvalidTokenError as JWTError
 
 from app.db.session import create_pool, get_db
 from app.api.endpoints.auth import get_current_user, _load_user_out_by_email

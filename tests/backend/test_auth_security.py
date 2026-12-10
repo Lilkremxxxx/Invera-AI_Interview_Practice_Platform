@@ -263,3 +263,22 @@ def test_verify_email_lockout_holds_even_for_correct_code():
     res = client.post("/api/auth/verify-email", json={"email": "u@example.com", "code": "123456"})
     assert res.status_code == 400
     assert "quá nhiều lần" in res.json()["detail"]
+
+
+def test_register_rejects_short_password():
+    res = _client(None).post("/api/auth/register", json={"email": "n@example.com", "password": "short"})
+    assert res.status_code == 422
+
+
+def test_forgot_password_sends_at_most_3_emails_per_hour(monkeypatch):
+    sent = []
+
+    async def fake_send(email, link):
+        sent.append(email)
+
+    monkeypatch.setattr(auth_module, "send_password_reset_email", fake_send)
+    row = {"id": uuid.uuid4(), "email": "u@example.com", "provider": "local"}
+    client = _client(row)
+    replies = [client.post("/api/auth/forgot-password", json={"email": "u@example.com"}).json() for _ in range(5)]
+    assert len(sent) == 3
+    assert all(r == replies[0] for r in replies)  # same answer, so the limit leaks nothing
