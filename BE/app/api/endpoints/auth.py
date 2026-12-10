@@ -1,4 +1,6 @@
+import hmac
 import logging
+import time
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -32,6 +34,41 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl=f"{settings.api_prefix}/auth/login")
+
+# shortcut: chỉ đúng với 1 worker uvicorn; nếu tăng workers thì chuyển sang DB/Redis
+_failures: dict[str, list[float]] = {}
+_DUMMY_HASH = hash_password("dummy-password-for-timing")
+
+
+def _failure_count(key: str, window: float) -> int:
+    now = time.monotonic()
+    recent = [t for t in _failures.get(key, []) if now - t < window]
+    if recent:
+        _failures[key] = recent
+    else:
+        _failures.pop(key, None)
+    return len(recent)
+
+
+def _record_failure(key: str) -> None:
+    if len(_failures) > 10000:
+        now = time.monotonic()
+        for k in [k for k, ts in _failures.items() if now - ts[-1] > 900]:
+            del _failures[k]
+    _failures.setdefault(key, []).append(time.monotonic())
+
+
+async def _neutralize_credentials(db: asyncpg.Connection, user_id) -> None:
+    """Chiếm trước email chưa xác thực rồi để OAuth liên kết: bỏ mật khẩu/reset token của kẻ đó."""
+    await db.execute(
+        """
+        UPDATE users
+        SET password_hash = $1, reset_token = NULL, reset_token_expires = NULL
+        WHERE id = $2
+        """,
+        hash_password(secrets.token_urlsafe(32)),
+        user_id,
+    )
 
 
 def _utcnow() -> datetime:
@@ -386,18 +423,21 @@ async def login(
     form_data: OAuth2PasswordRequestForm = Depends(),
 ):
     normalized_email = _normalize_email(form_data.username)
+    fail_key = f"login:{normalized_email}"
     await _ensure_primary_admin_privilege(db, normalized_email)
     user = await db.fetchrow(
         "SELECT id, email, password_hash, provider, email_verified FROM users WHERE email = $1",
         normalized_email,
     )
-    if not user:
-        raise HTTPException(
-            status_code=404,
-            detail="Tài khoản chưa tồn tại. Hãy đăng ký trước khi đăng nhập.",
-        )
-    if not verify_password(form_data.password, user["password_hash"]):
+    # Check, compare and record run with no await in between, so parallel requests can't all slip through.
+    if _failure_count(fail_key, 900) >= 10:
+        raise HTTPException(status_code=429, detail="Thử lại sau ít phút.")
+    # Luôn chạy verify_password (hash giả nếu không có user) để không dò được email qua thời gian/thông báo.
+    password_ok = verify_password(form_data.password, user["password_hash"] if user else _DUMMY_HASH)
+    if not user or not password_ok:
+        _record_failure(fail_key)
         raise HTTPException(status_code=401, detail="Email hoặc mật khẩu không đúng!")
+    _failures.pop(fail_key, None)
     if user["provider"] == "local" and not user["email_verified"]:
         raise HTTPException(
             status_code=403,
@@ -454,24 +494,35 @@ async def verify_email(req: VerifyEmailRequest, db: asyncpg.Connection = Depends
         raise HTTPException(status_code=400, detail="Email hoặc mã xác thực không hợp lệ!")
 
     if user["email_verified"]:
-        access_token = create_access_token(data={"sub": user["email"]})
+        # No token here: the code is not checked for verified accounts.
         return EmailVerificationResponse(
-            message="Email đã được xác thực trước đó.",
+            message="Email đã được xác thực. Vui lòng đăng nhập.",
             verified=True,
-            access_token=access_token,
-            token_type="bearer",
-            is_admin=user["is_admin"] or _is_primary_admin_email(user["email"]),
         )
 
+    fail_key = f"verify:{normalized_email}"
+    too_many = HTTPException(status_code=400, detail="Nhập sai quá nhiều lần, vui lòng yêu cầu mã mới.")
+    # Checked before comparing (no await in between): parallel guesses and resends can't beat the limit.
+    if _failure_count(fail_key, 600) >= 5:
+        raise too_many
+    stored_code = user["verification_code"] or ""
     if (
-        user["verification_code"] != normalized_code
+        not hmac.compare_digest(stored_code.encode(), normalized_code.encode())
+        or not stored_code
         or not user["verification_code_expires"]
     ):
+        _record_failure(fail_key)
+        if _failure_count(fail_key, 600) >= 5:
+            await db.execute(
+                "UPDATE users SET verification_code = NULL WHERE id = $1", user["id"]
+            )
+            raise too_many
         raise HTTPException(status_code=400, detail="Email hoặc mã xác thực không hợp lệ!")
 
     if user["verification_code_expires"] < _utcnow():
         raise HTTPException(status_code=400, detail="Mã xác thực đã hết hạn. Vui lòng yêu cầu gửi lại mã mới!")
 
+    _failures.pop(fail_key, None)
     await db.execute(
         """
         UPDATE users
@@ -636,7 +687,7 @@ async def process_oauth_login(
     await _activate_admin_invite_if_needed(db, normalized_email)
     await _ensure_primary_admin_privilege(db, normalized_email)
 
-    user = await db.fetchrow("SELECT id, email, is_admin FROM users WHERE email = $1", normalized_email)
+    user = await db.fetchrow("SELECT id, email, is_admin, email_verified FROM users WHERE email = $1", normalized_email)
     
     if not user:
         raise HTTPException(
@@ -646,6 +697,9 @@ async def process_oauth_login(
                 "Vui lòng đăng ký trước, sau đó mới đăng nhập bằng Google."
             ),
         )
+
+    if not user["email_verified"]:
+        await _neutralize_credentials(db, user["id"])
 
     # Update provider info if needed (link account)
     await db.execute(
@@ -719,6 +773,7 @@ async def process_oauth_signup(
             provider_id,
         )
     else:
+        await _neutralize_credentials(db, user["id"])
         await db.execute(
             """
             UPDATE users
@@ -817,13 +872,16 @@ async def google_callback(code: str, state: str = "login", db: asyncpg.Connectio
         if not provider_email:
             raise HTTPException(status_code=400, detail="Không lấy được email từ Google")
 
+        if user_info.get("verified_email") is not True:
+            raise HTTPException(status_code=400, detail="Email Google chưa được xác minh.")
+
         if oauth_mode == "signup":
             signup_result = await process_oauth_signup(
                 db, provider_email, "google", user_info["id"], user_info.get("name")
             )
             if signup_result["action"] == "login":
                 return RedirectResponse(
-                    f"{settings.frontend_public_url}/oauth/callback?token={signup_result['access_token']}"
+                    f"{settings.frontend_public_url}/oauth/callback#token={signup_result['access_token']}"
                 )
             return _oauth_verification_redirect(
                 email=str(signup_result["email"]),
@@ -834,7 +892,7 @@ async def google_callback(code: str, state: str = "login", db: asyncpg.Connectio
         access_token = await process_oauth_login(
             db, provider_email, "google", user_info["id"], user_info.get("name")
         )
-        return RedirectResponse(f"{settings.frontend_public_url}/oauth/callback?token={access_token}")
+        return RedirectResponse(f"{settings.frontend_public_url}/oauth/callback#token={access_token}")
     except HTTPException as exc:
         detail = str(exc.detail)
         return _oauth_error_redirect(

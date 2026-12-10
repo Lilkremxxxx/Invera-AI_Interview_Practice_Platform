@@ -6,7 +6,7 @@ import { Label } from '@/components/ui/label';
 import { ArrowRight, Eye, EyeOff, AlertCircle, Loader2 } from 'lucide-react';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useAuth } from '@/hooks/use-auth';
-import { ApiError, authApi } from '@/lib/api';
+import { authApi } from '@/lib/api';
 import { BrandIcon } from '@/components/layout/BrandIcon';
 
 
@@ -39,10 +39,6 @@ const Login = () => {
       const me = await login(email, password);
       navigate(me.is_admin ? '/admin' : '/app', { replace: true });
     } catch (err) {
-      if (err instanceof ApiError && err.status === 404) {
-        navigate(`/signup?email=${encodeURIComponent(email)}&notice=login-signup-required`, { replace: true });
-        return;
-      }
       setErrorMsg(err instanceof Error ? err.message : t('login', 'error'));
     } finally {
       setIsSubmitting(false);

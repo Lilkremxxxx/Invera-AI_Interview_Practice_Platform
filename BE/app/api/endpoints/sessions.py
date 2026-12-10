@@ -1,3 +1,4 @@
+import logging
 import uuid
 import random
 import asyncio
@@ -54,6 +55,7 @@ from app.services.transcript_cleanup import correct_transcript_text
 from app.core.security import SECRET_KEY, ALGORITHM
 from app.services.gemini_live import GeminiLiveAgentError, stream_agent_prompt
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 ALLOWED_STT_CONTENT_TYPES = {
@@ -1231,7 +1233,8 @@ async def process_voice_answer_background(
         except Exception as exc:
             import traceback
             traceback.print_exc()
-            transcript = f"[Lỗi STT: {str(exc)}]"
+            logger.exception("STT transcription failed for answer_id=%s", answer_id)
+            transcript = "[Lỗi STT]"
             print(f"Error in STT transcription for answer_id={answer_id}: {exc}")
 
         pool = await create_pool()
@@ -1290,7 +1293,8 @@ async def process_voice_answer_background(
                     )
             except Exception as exc:
                 score = 0
-                feedback = f"Lỗi chấm điểm: {str(exc)}"
+                logger.exception("Answer scoring failed")
+                feedback = "Lỗi chấm điểm."
 
             await db.execute(
                 """
@@ -1322,7 +1326,7 @@ async def process_voice_answer_background(
                     SET feedback = $1, score = 0, submitted_at = NOW()
                     WHERE id = $2 AND feedback = 'PENDING'
                     """,
-                    f"Lỗi xử lý: {str(e)}",
+                    "Lỗi xử lý.",
                     answer_id,
                 )
         except Exception as db_exc:
@@ -1355,7 +1359,8 @@ async def process_video_answer_background(
         except Exception as exc:
             import traceback
             traceback.print_exc()
-            transcript = f"[Lỗi STT: {str(exc)}]"
+            logger.exception("STT transcription failed for answer_id=%s", answer_id)
+            transcript = "[Lỗi STT]"
             print(f"Error in video STT transcription for answer_id={answer_id}: {exc}")
 
         pool = await create_pool()
@@ -1438,7 +1443,8 @@ async def process_video_answer_background(
                     )
             except Exception as exc:
                 score = 0
-                feedback = f"Lỗi chấm điểm: {str(exc)}"
+                logger.exception("Answer scoring failed")
+                feedback = "Lỗi chấm điểm."
 
             await db.execute(
                 """
@@ -1470,7 +1476,7 @@ async def process_video_answer_background(
                     SET feedback = $1, score = 0, submitted_at = NOW()
                     WHERE id = $2 AND feedback = 'PENDING'
                     """,
-                    f"Lỗi xử lý: {str(e)}",
+                    "Lỗi xử lý.",
                     answer_id,
                 )
         except Exception as db_exc:
@@ -1721,8 +1727,9 @@ async def session_live_agent_stream(
                     language=language if language in {"vi", "en"} else "vi",
                 ):
                     await websocket.send_json(event)
-            except GeminiLiveAgentError as exc:
-                await websocket.send_json({"type": "error", "message": str(exc)})
+            except GeminiLiveAgentError:
+                logger.exception("Gemini live agent failed")
+                await websocket.send_json({"type": "error", "message": "Lỗi hệ thống, vui lòng thử lại."})
     except (WebSocketDisconnect, RuntimeError):
         return
 
@@ -1809,7 +1816,8 @@ async def process_text_answer_background(
                     )
             except Exception as exc:
                 score = 0
-                feedback = f"Lỗi chấm điểm: {str(exc)}"
+                logger.exception("Answer scoring failed")
+                feedback = "Lỗi chấm điểm."
 
             await db.execute(
                 """
@@ -1830,7 +1838,7 @@ async def process_text_answer_background(
                     SET feedback = $1, score = 0, submitted_at = NOW()
                     WHERE id = $2 AND feedback = 'PENDING'
                     """,
-                    f"Lỗi xử lý: {str(e)}",
+                    "Lỗi xử lý.",
                     answer_id,
                 )
         except Exception as db_exc:
@@ -2101,7 +2109,8 @@ async def submit_follow_up_answer(
         )
     except Exception as exc:
         score = 0
-        feedback = f"Lỗi chấm follow-up: {str(exc)}"
+        logger.exception("Follow-up scoring failed")
+        feedback = "Lỗi chấm follow-up."
 
     await db.execute(
         """

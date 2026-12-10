@@ -1,12 +1,11 @@
 import { useEffect } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/use-auth';
 import { Loader2 } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
 import { useLanguage } from '@/contexts/LanguageContext';
 
 export function OAuthCallback() {
-  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { loginWithToken } = useAuth();
   const { language } = useLanguage();
@@ -19,18 +18,20 @@ export function OAuthCallback() {
   };
   
   useEffect(() => {
-    const token = searchParams.get('token');
-    
+    const token = new URLSearchParams(window.location.hash.slice(1)).get('token');
+    // Drop the token from the address bar/history right away.
+    if (window.location.hash) window.history.replaceState(null, '', window.location.pathname);
+
     if (token) {
       // Login with the token received from the backend
       loginWithToken(token).then((me) => {
+        toast({
+          title: copy.successTitle,
+          description: copy.successDescription,
+        });
         navigate(me.is_admin ? '/admin' : '/app', { replace: true });
       }).catch(() => {
         navigate('/login', { replace: true });
-      });
-      toast({
-        title: copy.successTitle,
-        description: copy.successDescription,
       });
     } else {
       toast({
@@ -40,7 +41,7 @@ export function OAuthCallback() {
       });
       navigate('/login', { replace: true });
     }
-  }, [searchParams, navigate, loginWithToken]);
+  }, [navigate, loginWithToken]);
 
   return (
     <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4">

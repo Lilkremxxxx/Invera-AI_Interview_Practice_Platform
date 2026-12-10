@@ -118,7 +118,8 @@ async def upload_resume(
     try:
         extracted_text = extract_text_from_pdf(abs_path)
     except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"Lỗi đọc file PDF: {str(exc)}") from exc
+        logger.exception("Resume PDF extraction failed")
+        raise HTTPException(status_code=400, detail="Không đọc được file PDF.") from exc
     if not extracted_text.strip():
         delete_private_file(storage_path)
         raise HTTPException(

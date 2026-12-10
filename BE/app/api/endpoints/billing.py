@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import json
-import random
+import logging
+import secrets
 import uuid
 from datetime import datetime
 from urllib.parse import urlencode
@@ -28,6 +29,7 @@ from app.services.plans import (
 )
 
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
@@ -97,11 +99,7 @@ async def _mark_payment_result(
     provider_response_code: str | None,
     raw_payload: dict[str, str],
 ) -> asyncpg.Record | None:
-    existing = await _load_payment_order(db, provider_order_ref)
-    if existing is None:
-        return None
-
-    if existing["status"] == "pending":
+    async with db.transaction():
         updated = await db.fetchrow(
             """
             UPDATE payment_orders
@@ -111,7 +109,7 @@ async def _mark_payment_result(
                 raw_payload = $4::jsonb,
                 paid_at = CASE WHEN $1::varchar(20) = 'succeeded' THEN NOW() ELSE paid_at END,
                 updated_at = NOW()
-            WHERE provider_order_ref = $5::varchar(64)
+            WHERE provider_order_ref = $5::varchar(64) AND status = 'pending'
             RETURNING
                 id,
                 user_id,
@@ -135,7 +133,9 @@ async def _mark_payment_result(
             json.dumps(raw_payload),
             provider_order_ref,
         )
-        if updated and status == "succeeded":
+        if updated is None:
+            return None
+        if status == "succeeded":
             if updated["plan_tier"] == "additional_sessions":
                 try:
                     quantity = int(updated["billing_period"])
@@ -159,28 +159,27 @@ async def _mark_payment_result(
                     billing_period=updated["billing_period"],
                     activated_at=updated["paid_at"] or utcnow(),
                 )
-            # Send admin notification email
-            try:
-                from app.services.email import send_transaction_notification_to_admin
-                await send_transaction_notification_to_admin(
-                    user_email=updated["email"],
-                    user_name=updated["full_name"],
-                    plan_tier=updated["plan_tier"],
-                    billing_period=updated["billing_period"],
-                    amount_vnd=updated["amount_vnd"],
-                    order_ref=updated["provider_order_ref"],
-                    paid_at=updated["paid_at"] or utcnow(),
-                )
-            except Exception as e:
-                import logging
-                logging.getLogger(__name__).warning("Admin transaction notification failed: %s", e)
-        return updated
-
-    return existing
+    if status == "succeeded":
+        # Send admin notification email (outside the transaction)
+        try:
+            from app.services.email import send_transaction_notification_to_admin
+            await send_transaction_notification_to_admin(
+                user_email=updated["email"],
+                user_name=updated["full_name"],
+                plan_tier=updated["plan_tier"],
+                billing_period=updated["billing_period"],
+                amount_vnd=updated["amount_vnd"],
+                order_ref=updated["provider_order_ref"],
+                paid_at=updated["paid_at"] or utcnow(),
+            )
+        except Exception as e:
+            import logging
+            logging.getLogger(__name__).warning("Admin transaction notification failed: %s", e)
+    return updated
 
 
 def _new_payos_order_code(created_at: datetime) -> int:
-    return int(f"{int(created_at.timestamp() * 1000)}{random.randint(100, 999)}")
+    return int(f"{int(created_at.timestamp() * 1000)}{secrets.randbelow(900) + 100}")
 
 
 class PayOSWebhookError(ValueError):
@@ -257,7 +256,8 @@ async def create_payos_checkout(
             buyer_name=current_user.full_name,
         )
     except PayOSError as exc:
-        raise HTTPException(status_code=502, detail=f"Không thể tạo link thanh toán PayOS: {exc}") from exc
+        logger.warning("PayOS create link failed: %s", exc)
+        raise HTTPException(status_code=502, detail="Không thể tạo link thanh toán PayOS.") from exc
 
     payment_url = str(payment_data["checkoutUrl"])
     raw_payload = {
@@ -318,10 +318,11 @@ async def create_payos_checkout(
 @router.post("/checkout", response_model=CheckoutResponse)
 async def create_default_checkout(
     payload: CheckoutRequest,
+    request: Request,
     db: asyncpg.Connection = Depends(get_db),
     current_user: UserOut = Depends(get_current_user),
 ):
-    return await create_payos_checkout(payload, db, current_user)
+    return await create_payos_checkout(payload, request, db, current_user)
 
 
 @router.post("/buy-sessions/checkout", response_model=CheckoutResponse)
@@ -360,7 +361,8 @@ async def create_buy_sessions_checkout(
             buyer_name=current_user.full_name,
         )
     except PayOSError as exc:
-        raise HTTPException(status_code=502, detail=f"Không thể tạo link thanh toán PayOS: {exc}") from exc
+        logger.warning("PayOS create link failed: %s", exc)
+        raise HTTPException(status_code=502, detail="Không thể tạo link thanh toán PayOS.") from exc
 
     payment_url = str(payment_data["checkoutUrl"])
     raw_payload = {
@@ -470,6 +472,8 @@ async def _handle_payos_webhook_payload(payload: dict, db: asyncpg.Connection) -
     target_status = "succeeded" if is_success else "failed"
 
     if existing["status"] != "pending":
+        if is_success and existing["status"] != "succeeded":
+            logger.error("PayOS reports PAID for order %s already marked %s; reconcile manually", provider_order_ref, existing["status"])
         return existing
 
     updated = await _mark_payment_result(
@@ -481,7 +485,8 @@ async def _handle_payos_webhook_payload(payload: dict, db: asyncpg.Connection) -
         raw_payload=payload,
     )
     if updated is None:
-        raise PayOSWebhookError("PayOS order not found")
+        # Already settled by a concurrent request; ack so PayOS does not retry.
+        return await _load_payment_order(db, provider_order_ref)
 
     if target_status == "succeeded":
         try:
@@ -513,7 +518,8 @@ async def payos_webhook(
             raise PayOSWebhookError("Invalid PayOS webhook payload")
         await _handle_payos_webhook_payload(payload, db)
     except PayOSWebhookError as exc:
-        return JSONResponse({"success": False, "message": str(exc)}, status_code=400)
+        logger.warning("Rejected PayOS webhook: %s", exc)
+        return JSONResponse({"success": False, "message": "Invalid webhook"}, status_code=400)
     except json.JSONDecodeError:
         return JSONResponse({"success": False, "message": "Invalid JSON payload"}, status_code=400)
 
@@ -567,7 +573,7 @@ async def payos_return(
                     except Exception as exc:
                         import logging
                         logging.getLogger(__name__).warning("Payment success email failed in return fallback: %s", exc)
-                    existing = updated
+                existing = updated or await _load_payment_order(db, order_code_str)
             elif payos_status in ("CANCELLED", "EXPIRED"):
                 updated = await _mark_payment_result(
                     db,
@@ -577,8 +583,7 @@ async def payos_return(
                     provider_response_code="01",
                     raw_payload=payment_info,
                 )
-                if updated:
-                    existing = updated
+                existing = updated or await _load_payment_order(db, order_code_str)
         except Exception as exc:
             import logging
             logging.getLogger(__name__).warning("Failed to fetch PayOS status in return fallback: %s", exc)
@@ -598,23 +603,5 @@ async def payos_cancel(
     request: Request,
     db: asyncpg.Connection = Depends(get_db),
 ):
-    params = {key: value for key, value in request.query_params.items()}
-    order_code_str = params.get("orderCode") or params.get("id") or ""
-    if order_code_str:
-        existing = await _load_payment_order(db, order_code_str)
-        if existing and existing["status"] == "pending":
-            await _mark_payment_result(
-                db,
-                provider_order_ref=order_code_str,
-                status="failed",
-                provider_transaction_no=None,
-                provider_response_code="01",
-                raw_payload=params,
-            )
-    return RedirectResponse(
-        _frontend_billing_redirect(
-            payment="failed",
-            ref=order_code_str,
-        ),
-        status_code=302,
-    )
+    # Only PayOS's own status may fail an order; the cancel redirect is user-controlled.
+    return await payos_return(request, db)

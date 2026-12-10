@@ -79,9 +79,11 @@ export function VerifyEmail() {
 
     try {
       const response = await authApi.verifyEmail(email, code);
-      if (response.access_token) {
-        await loginWithToken(response.access_token);
+      if (!response.access_token) {
+        navigate('/login', { replace: true });
+        return;
       }
+      await loginWithToken(response.access_token);
       navigate(response.is_admin ? '/admin' : redirectTo, { replace: true });
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : t('verifyEmail', 'error'));

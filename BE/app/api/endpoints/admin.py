@@ -1068,7 +1068,9 @@ async def admin_generate_question(
         )
         content = json.loads(response["content"])
     except DeepSeekAPIError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        import logging
+        logging.getLogger(__name__).exception("DeepSeek question generation failed")
+        raise HTTPException(status_code=503, detail="Dịch vụ AI tạm thời không khả dụng.") from exc
     except json.JSONDecodeError as exc:
         raise HTTPException(status_code=502, detail="DeepSeek trả về JSON không hợp lệ cho question generation.") from exc
 
@@ -1148,14 +1150,18 @@ async def sync_pending_payos_orders(db: asyncpg.Connection) -> None:
     from app.services.payos import get_payment_link_information
     from app.api.endpoints.billing import _mark_payment_result, send_payment_success_email
 
-    async def sync_one(order_ref: str):
+    async def fetch_info(order_ref: str):
+        return await get_payment_link_information(
+            api_base_url=settings.payos_api_base_url,
+            client_id=settings.payos_client_id or "",
+            api_key=settings.payos_api_key or "",
+            order_id_or_code=order_ref,
+        )
+
+    async def sync_one(order_ref: str, payment_info):
         try:
-            payment_info = await get_payment_link_information(
-                api_base_url=settings.payos_api_base_url,
-                client_id=settings.payos_client_id or "",
-                api_key=settings.payos_api_key or "",
-                order_id_or_code=order_ref,
-            )
+            if isinstance(payment_info, Exception):
+                raise payment_info
             payos_status = payment_info.get("status")
             if payos_status == "PAID":
                 updated = await _mark_payment_result(
@@ -1191,7 +1197,11 @@ async def sync_pending_payos_orders(db: asyncpg.Connection) -> None:
             import logging
             logging.getLogger(__name__).warning("Failed to sync pending PayOS order %s: %s", order_ref, exc)
 
-    await asyncio.gather(*(sync_one(row["provider_order_ref"]) for row in pending_orders))
+    refs = [row["provider_order_ref"] for row in pending_orders]
+    # PayOS HTTP calls in parallel; DB writes sequential because one connection can't run them concurrently.
+    infos = await asyncio.gather(*(fetch_info(ref) for ref in refs), return_exceptions=True)
+    for ref, info in zip(refs, infos):
+        await sync_one(ref, info)
 
 
 @router.get("/revenue")

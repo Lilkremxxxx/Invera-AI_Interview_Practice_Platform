@@ -229,7 +229,7 @@ Important backend variables:
 
 ## API Docs
 
-Once the backend is running:
+Once the backend is running (docs are off by default; set `API_DOCS_ENABLED=true` to enable them):
 
 - Swagger UI: `http://127.0.0.1:9000/api/docs`
 - OpenAPI JSON: `http://127.0.0.1:9000/api/openapi.json`

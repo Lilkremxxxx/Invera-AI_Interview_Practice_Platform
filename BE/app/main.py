@@ -10,7 +10,6 @@ from fastapi.staticfiles import StaticFiles
 from app.api.endpoints.admin import router as admin_router
 from app.api.endpoints.auth import router as login_router
 from app.api.endpoints.billing import router as billing_router
-from app.api.endpoints.meetings import router as meetings_endpoint_router
 from app.api.endpoints.profile import router as profile_router
 from app.api.endpoints.qna import router as qna_router
 from app.api.endpoints.sessions import router as sessions_router
@@ -32,9 +31,9 @@ BASE_DIR = settings.backend_dir
 
 app = FastAPI(
     title="Invera API",
-    docs_url=f"{settings.api_prefix}/docs",
-    redoc_url=f"{settings.api_prefix}/redoc",
-    openapi_url=f"{settings.api_prefix}/openapi.json",
+    docs_url=f"{settings.api_prefix}/docs" if settings.api_docs_enabled else None,
+    redoc_url=f"{settings.api_prefix}/redoc" if settings.api_docs_enabled else None,
+    openapi_url=f"{settings.api_prefix}/openapi.json" if settings.api_docs_enabled else None,
 )
 
 CANONICAL_HOST = "invera.pp.ua"
@@ -99,7 +98,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(meetings_endpoint_router, prefix=f"{settings.api_prefix}/meetings", tags=["meetings"])
 app.include_router(login_router, prefix=f"{settings.api_prefix}/auth", tags=["auth"])
 app.include_router(profile_router, prefix=f"{settings.api_prefix}/profile", tags=["profile"])
 app.include_router(qna_router, prefix=f"{settings.api_prefix}/qna", tags=["qna"])
@@ -135,38 +133,41 @@ async def healthcheck():
     return {"status": "ok"}
 
 
-@app.get("/openapi.json", include_in_schema=False)
-async def openapi_alias():
-    return JSONResponse(_build_openapi())
+if settings.api_docs_enabled:
+    @app.get("/openapi.json", include_in_schema=False)
+    async def openapi_alias():
+        return JSONResponse(_build_openapi())
+
+
+LEGACY_MIGRATIONS = [
+    "001_create_sessions_questions_answers.sql",
+    "002_add_admin_and_reset_token.sql",
+    "003_add_email_verification.sql",
+    "004_add_verification_resend_cooldown.sql",
+    "005_add_admin_invites.sql",
+    "006_add_plan_billing.sql",
+    "007_add_profile_uploads.sql",
+    "008_add_question_bank_majors.sql",
+    "009_add_qna_threads.sql",
+    "010_add_redeem_code_redemptions.sql",
+    "011_add_session_question_sets.sql",
+    "012_add_question_localizations.sql",
+    "013_convert_answer_scores_to_ten_scale.sql",
+    "014_add_session_time_limit.sql",
+    "015_update_session_time_limit_constraint.sql",
+    "016_add_additional_sessions.sql",
+    "017_add_user_resume_and_cv_questions.sql",
+    "018_add_session_evaluation_and_plan.sql",
+    "019_add_answer_telemetry.sql",
+    "020_add_sessions_created_at_index.sql",
+    "021_add_interview_follow_ups.sql",
+    "022_add_resume_questions_to_users.sql",
+    "023_add_session_language.sql",
+    "024_add_redeem_codes.sql",
+]
 
 
 async def _run_startup_migrations() -> None:
-    migrations = [
-        "001_create_sessions_questions_answers.sql",
-        "002_add_admin_and_reset_token.sql",
-        "003_add_email_verification.sql",
-        "004_add_verification_resend_cooldown.sql",
-        "005_add_admin_invites.sql",
-        "006_add_plan_billing.sql",
-        "007_add_profile_uploads.sql",
-        "008_add_question_bank_majors.sql",
-        "009_add_qna_threads.sql",
-        "010_add_redeem_code_redemptions.sql",
-        "011_add_session_question_sets.sql",
-        "012_add_question_localizations.sql",
-        "013_convert_answer_scores_to_ten_scale.sql",
-        "014_add_session_time_limit.sql",
-        "015_update_session_time_limit_constraint.sql",
-        "016_add_additional_sessions.sql",
-        "017_add_user_resume_and_cv_questions.sql",
-        "018_add_session_evaluation_and_plan.sql",
-        "019_add_answer_telemetry.sql",
-        "020_add_sessions_created_at_index.sql",
-        "021_add_interview_follow_ups.sql",
-        "022_add_resume_questions_to_users.sql",
-        "023_add_session_language.sql",
-        "024_add_redeem_codes.sql",
-    ]
     import asyncpg
 
     conn = await asyncpg.connect(
@@ -178,18 +179,33 @@ async def _run_startup_migrations() -> None:
         timeout=30.0,
     )
     try:
-        for migration in migrations:
-            migration_path = BASE_DIR / "migrations" / migration
-            if migration_path.exists():
-                sql = migration_path.read_text(encoding="utf-8")
+        await conn.execute(
+            "CREATE TABLE IF NOT EXISTS schema_migrations ("
+            "filename TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"
+        )
+        applied = {row["filename"] for row in await conn.fetch("SELECT filename FROM schema_migrations")}
+        insert_sql = "INSERT INTO schema_migrations (filename) VALUES ($1) ON CONFLICT DO NOTHING"
+        if not applied and await conn.fetchval("SELECT to_regclass('public.redeem_codes')") is not None:
+            # DB predates tracking: mark the legacy files as applied without re-running them.
+            for migration in LEGACY_MIGRATIONS:
+                await conn.execute(insert_sql, migration)
+            applied = set(LEGACY_MIGRATIONS)
+        for migration in sorted(p.name for p in (BASE_DIR / "migrations").glob("*.sql")):
+            if migration in applied:
+                continue
+            sql = (BASE_DIR / "migrations" / migration).read_text(encoding="utf-8")
+            async with conn.transaction():
                 await conn.execute(sql, timeout=300.0)
-                print(f"✅ Migration checked/applied: {migration}")
+                await conn.execute(insert_sql, migration)
+            print(f"✅ Migration applied: {migration}")
     finally:
         await conn.close()
 
 
 @app.on_event("startup")
 async def startup_event():
+    if not settings.secret_key:
+        raise RuntimeError("SECRET_KEY is required")
     print("🚀 Starting server...")
     pool = await create_pool()
     try:

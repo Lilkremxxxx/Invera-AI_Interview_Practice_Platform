@@ -1,8 +1,11 @@
 from __future__ import annotations
 import json
+import logging
 import uuid
 import asyncpg
 from app.services.deepseek_client import create_chat_completion
+
+logger = logging.getLogger(__name__)
 
 def unescape_raw_value(val: str) -> str:
     result = []
@@ -405,15 +408,15 @@ async def generate_session_evaluation_and_plan(
         raw_content = response["content"]
         evaluation_report, practice_plan = extract_and_clean_json(raw_content)
         return evaluation_report, practice_plan
-    except Exception as e:
-        print(f"Error generating session evaluation: {e}")
+    except Exception:
+        logger.exception("Error generating session evaluation")
         if language == "vi":
             return (
-                f"Lỗi tạo báo cáo tự động: {str(e)}",
+                "Lỗi tạo báo cáo tự động.",
                 "Không thể tạo kế hoạch luyện tập tự động do lỗi hệ thống."
             )
         else:
             return (
-                f"Error generating report: {str(e)}",
+                "Error generating report.",
                 "Unable to generate practice plan due to system error."
             )

@@ -53,7 +53,8 @@ class Settings:
     smtp_use_ssl: bool = os.getenv("SMTP_USE_SSL", "false").lower() == "true"
     verification_code_ttl_minutes: int = int(os.getenv("VERIFICATION_CODE_TTL_MINUTES", "10"))
     verification_resend_cooldown_seconds: int = int(os.getenv("VERIFICATION_RESEND_COOLDOWN_SECONDS", "60"))
-    primary_admin_emails_raw: str = os.getenv("PRIMARY_ADMIN_EMAILS", "admin@example.com")
+    primary_admin_emails_raw: str = os.getenv("PRIMARY_ADMIN_EMAILS", "")
+    api_docs_enabled: bool = os.getenv("API_DOCS_ENABLED", "false").lower() == "true"
     deepseek_enabled: bool = os.getenv("DEEPSEEK_ENABLED", "false").lower() == "true"
     deepseek_api_base_url: str = os.getenv("DEEPSEEK_API_BASE_URL", "https://api.deepseek.com")
     deepseek_api_key: str | None = os.getenv("DEEPSEEK_API_KEY")
