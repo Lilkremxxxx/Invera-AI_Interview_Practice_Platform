@@ -7,7 +7,7 @@ import { useLanguage } from '@/contexts/LanguageContext';
 
 export function OAuthCallback() {
   const navigate = useNavigate();
-  const { loginWithToken } = useAuth();
+  const { refreshUser } = useAuth();
   const { language } = useLanguage();
   const copy = {
     successTitle: language === 'vi' ? 'Đăng nhập thành công' : 'Sign-in successful',
@@ -18,30 +18,23 @@ export function OAuthCallback() {
   };
   
   useEffect(() => {
-    const token = new URLSearchParams(window.location.hash.slice(1)).get('token');
-    // Drop the token from the address bar/history right away.
-    if (window.location.hash) window.history.replaceState(null, '', window.location.pathname);
-
-    if (token) {
-      // Login with the token received from the backend
-      loginWithToken(token).then((me) => {
+    refreshUser().then((me) => {
+      if (!me) {
         toast({
-          title: copy.successTitle,
-          description: copy.successDescription,
+          title: copy.errorTitle,
+          description: copy.errorDescription,
+          variant: 'destructive',
         });
-        navigate(me.is_admin ? '/admin' : '/app', { replace: true });
-      }).catch(() => {
         navigate('/login', { replace: true });
-      });
-    } else {
+        return;
+      }
       toast({
-        title: copy.errorTitle,
-        description: copy.errorDescription,
-        variant: 'destructive',
+        title: copy.successTitle,
+        description: copy.successDescription,
       });
-      navigate('/login', { replace: true });
-    }
-  }, [navigate, loginWithToken]);
+      navigate(me.is_admin ? '/admin' : '/app', { replace: true });
+    });
+  }, [navigate, refreshUser]);
 
   return (
     <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4">

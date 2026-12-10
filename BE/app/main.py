@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from pathlib import Path
+from urllib.parse import urlsplit
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.openapi.utils import get_openapi
 from fastapi.middleware.cors import CORSMiddleware
@@ -14,6 +15,7 @@ from app.api.endpoints.qna import router as qna_router
 from app.api.endpoints.sessions import router as sessions_router
 from app.api.endpoints.test_automation import router as test_automation_router
 from app.core.config import settings
+from app.core.security import SESSION_COOKIE
 from app.db.session import create_pool, close_pool
 from app.services.deepseek_client import close_deepseek_client
 from app.services.payment_orders import payment_order_cleanup_loop
@@ -78,6 +80,25 @@ async def enforce_public_https(request: Request, call_next):
     if redirect_url:
         return RedirectResponse(url=redirect_url, status_code=308)
 
+    return await call_next(request)
+
+
+# HMAC-verified server-to-server callback; never carries a session cookie.
+CSRF_EXEMPT_PATHS = {f"{settings.api_prefix}/billing/payos/webhook"}
+
+
+# Registered before add_security_headers and CORSMiddleware (later = outer), so a 403 still carries both.
+@app.middleware("http")
+async def reject_cross_origin_cookie_writes(request: Request, call_next):
+    unsafe = request.method in {"POST", "PUT", "PATCH", "DELETE"}
+    # Origin check also covers cookie-less logins (login CSRF); server-to-server webhooks send no Origin.
+    if unsafe and request.url.path not in CSRF_EXEMPT_PATHS and (SESSION_COOKIE in request.cookies or "origin" in request.headers):
+        origin = request.headers.get("origin")
+        if not origin and request.headers.get("referer"):
+            parts = urlsplit(request.headers["referer"])
+            origin = f"{parts.scheme}://{parts.netloc}"
+        if origin not in settings.cors_allowed_origins:
+            return JSONResponse({"detail": "Origin không hợp lệ."}, status_code=403)
     return await call_next(request)
 
 

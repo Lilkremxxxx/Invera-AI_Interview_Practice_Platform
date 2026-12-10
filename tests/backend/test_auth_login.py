@@ -64,5 +64,9 @@ def test_login_returns_bearer_token_for_verified_local_user(monkeypatch):
     )
 
     assert response.status_code == 200
-    assert response.json() == {"access_token": "jwt-token", "token_type": "bearer"}
+    assert response.json() == {"ok": True}
+    cookie = response.headers["set-cookie"].lower()
+    for part in ("invera_session=jwt-token", "httponly", "secure", "samesite=lax", "path=/",
+                 f"max-age={auth_module.settings.access_token_expire_minutes * 60}"):
+        assert part in cookie
     assert created_tokens == [{"data": {"sub": "user@example.com"}, "expires_delta": created_tokens[0]["expires_delta"]}]

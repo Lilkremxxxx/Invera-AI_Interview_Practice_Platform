@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { bootstrapSmokeUsers } from "../support/bootstrap";
-import { loginWithUi, setLocalStorageToken } from "../support/browser";
+import { loginWithUi } from "../support/browser";
 
 test("candidate session creation and session detail @smoke", async ({ page, request }) => {
   const bootstrap = await bootstrapSmokeUsers(request);

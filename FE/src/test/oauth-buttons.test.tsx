@@ -17,7 +17,6 @@ vi.mock("../contexts/AuthContext", () => ({
     isAuthenticated: false,
     loading: false,
     login: vi.fn(),
-    loginWithToken: vi.fn(),
     refreshUser: vi.fn(),
     clearAuth: vi.fn(),
     logout: vi.fn(),

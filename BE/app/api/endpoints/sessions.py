@@ -53,7 +53,7 @@ from app.services.question_bank_seed import (
 from app.services.scoring import ScoringRequest, score_answer
 from app.services.interview_tts import build_feedback_tts_script, synthesize_feedback_audio
 from app.services.transcript_cleanup import correct_transcript_text
-from app.core.security import SECRET_KEY, ALGORITHM
+from app.core.security import SECRET_KEY, ALGORITHM, SESSION_COOKIE
 from app.services.gemini_live import GeminiLiveAgentError, stream_agent_prompt
 
 logger = logging.getLogger(__name__)
@@ -336,7 +336,10 @@ async def _cleanup_transcript_for_question(
 
 
 async def _authenticate_ws_user(websocket: WebSocket, db: asyncpg.Connection) -> UserOut:
-    token = websocket.query_params.get("token")
+    token = websocket.cookies.get(SESSION_COOKIE)
+    # The HTTP CSRF middleware never sees a WS handshake, so check Origin here.
+    if websocket.headers.get("origin") not in settings.cors_allowed_origins:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid origin.")
     if not token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

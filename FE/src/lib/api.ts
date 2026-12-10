@@ -1,12 +1,12 @@
 /**
  * Invera API Client
  * Sử dụng native fetch (không cần axios).
- * - Tự động đính kèm Bearer token từ localStorage
- * - 401 → clear token + redirect /login
+ * - Xác thực bằng cookie httpOnly (credentials: 'include')
+ * - 401 → redirect /login (trừ /auth/me)
  */
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api';
-export const TOKEN_KEY = 'invera_token';
+export const TOKEN_KEY = 'invera_token'; // legacy: chỉ để dọn token cũ
 
 type UiLanguage = 'vi' | 'en';
 
@@ -45,22 +45,12 @@ export class ApiError extends Error {
   }
 }
 
-// ─── Token helpers ──────────────────────────────────────────────────────────
-export const getToken = (): string | null => localStorage.getItem(TOKEN_KEY);
-export const setToken = (token: string): void => localStorage.setItem(TOKEN_KEY, token);
-export const clearToken = (): void => localStorage.removeItem(TOKEN_KEY);
-
 // ─── Core fetch wrapper ─────────────────────────────────────────────────────
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const token = getToken();
   const headers: Record<string, string> = {
     ...(options.headers as Record<string, string>),
   };
   headers['X-UI-Language'] = getCurrentLanguage();
-
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
 
   let response: Response;
 
@@ -68,6 +58,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     response = await fetch(`${BASE_URL}${path}`, {
       ...options,
       headers,
+      credentials: 'include',
     });
   } catch (error) {
     const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
@@ -82,9 +73,8 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     throw error;
   }
 
-  // 401 → token hết hạn hoặc không hợp lệ
-  if (response.status === 401) {
-    clearToken();
+  // 401 → phiên hết hạn hoặc không hợp lệ (/auth/me, /auth/login: để caller xử lý)
+  if (response.status === 401 && path !== '/auth/me' && path !== '/auth/login') {
     window.location.href = '/login';
     throw new Error(uiMessage('sessionExpired'));
   }
@@ -112,19 +102,14 @@ function parseFilenameFromDisposition(contentDisposition: string | null): string
 }
 
 async function requestFile(path: string): Promise<{ blob: Blob; filename: string | null }> {
-  const token = getToken();
   const headers: Record<string, string> = {
     'X-UI-Language': getCurrentLanguage(),
   };
 
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
-
   let response: Response;
 
   try {
-    response = await fetch(`${BASE_URL}${path}`, { headers });
+    response = await fetch(`${BASE_URL}${path}`, { headers, credentials: 'include' });
   } catch (error) {
     const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
     if (isOffline) {
@@ -139,7 +124,6 @@ async function requestFile(path: string): Promise<{ blob: Blob; filename: string
   }
 
   if (response.status === 401) {
-    clearToken();
     window.location.href = '/login';
     throw new Error(uiMessage('sessionExpired'));
   }
@@ -167,10 +151,6 @@ function buildLiveAgentSocketUrl(sessionId: string): string | null {
   const baseUrl = isAbsolute ? new URL(apiBase) : new URL(apiBase, window.location.origin);
   const protocol = baseUrl.protocol === 'https:' ? 'wss:' : 'ws:';
   const url = new URL(`${protocol}//${baseUrl.host}${baseUrl.pathname.replace(/\/$/, '')}/sessions/${sessionId}/live-agent`);
-  const token = getToken();
-  if (!token) return null;
-
-  url.searchParams.set('token', token);
   return url.toString();
 }
 
@@ -185,8 +165,7 @@ export type LiveAgentSocketMessage =
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 export interface LoginResponse {
-  access_token: string;
-  token_type: string;
+  ok: boolean;
 }
 
 export interface UserOut {
@@ -238,8 +217,6 @@ export interface ResumeUploadResponse {
 export interface EmailVerificationResponse {
   message: string;
   verified: boolean;
-  access_token?: string;
-  token_type?: string;
   is_admin?: boolean;
 }
 
@@ -672,6 +649,8 @@ export const authApi = {
   },
 
   /** Yêu cầu gửi email reset password. */
+  logout: async () => request<{ ok: boolean }>('/auth/logout', { method: 'POST' }),
+
   forgotPassword: async (email: string): Promise<{ message: string }> => {
     return request<{ message: string }>('/auth/forgot-password', {
       method: 'POST',

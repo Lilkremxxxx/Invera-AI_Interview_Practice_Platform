@@ -1,9 +1,9 @@
 import hmac
 import logging
 import time
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.security import OAuth2PasswordRequestForm, OAuth2PasswordBearer
 from typing import Optional
@@ -27,14 +27,14 @@ from app.schemas.user import (
     VerificationDeliveryResponse,
     VerifyEmailRequest,
 )
-from app.core.security import hash_password, verify_password, create_access_token, SECRET_KEY, ALGORITHM
+from app.core.security import hash_password, verify_password, create_access_token, SECRET_KEY, ALGORITHM, SESSION_COOKIE
 from app.services.email import send_password_reset_email, send_verification_email
 from app.services.plans import get_user_plan_snapshot
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl=f"{settings.api_prefix}/auth/login")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl=f"{settings.api_prefix}/auth/login", auto_error=False)
 
 # shortcut: chỉ đúng với 1 worker uvicorn; nếu tăng workers thì chuyển sang DB/Redis
 _failures: dict[str, list[float]] = {}
@@ -417,9 +417,18 @@ async def admin_register(user_in: UserCreate, db: asyncpg.Connection = Depends(g
     )
 
 
+def _set_session_cookie(response: Response, token: str) -> None:
+    response.set_cookie(
+        SESSION_COOKIE, token,
+        max_age=settings.access_token_expire_minutes * 60,
+        httponly=True, secure=True, samesite="lax", path="/",
+    )
+
+
 # 2. Login
 @router.post("/login")
 async def login(
+    response: Response,
     db: asyncpg.Connection = Depends(get_db),
     form_data: OAuth2PasswordRequestForm = Depends(),
 ):
@@ -449,18 +458,23 @@ async def login(
     access_token = create_access_token(
         data={"sub": user["email"]}, expires_delta=access_token_expires
     )
-    return {"access_token": access_token, "token_type": "bearer"}
+    _set_session_cookie(response, access_token)
+    return {"ok": True}
 
 
 async def get_current_user(
+    request: Request,
     db: asyncpg.Connection = Depends(get_db),
-    token: str = Depends(oauth2_scheme),
+    bearer: Optional[str] = Depends(oauth2_scheme),
 ):
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Không thể xác thực quyền truy cập!",
         headers={"WWW-Authenticate": "Bearer"},
     )
+    token = request.cookies.get(SESSION_COOKIE) or bearer
+    if not token:
+        raise credentials_exception
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         email: str = payload.get("sub")
@@ -478,8 +492,14 @@ async def read_users_me(current_user: UserOut = Depends(get_current_user)):
     return current_user
 
 
+@router.post("/logout")
+async def logout(response: Response):
+    response.delete_cookie(SESSION_COOKIE, path="/", secure=True, httponly=True, samesite="lax")
+    return {"ok": True}
+
+
 @router.post("/verify-email", response_model=EmailVerificationResponse)
-async def verify_email(req: VerifyEmailRequest, db: asyncpg.Connection = Depends(get_db)):
+async def verify_email(req: VerifyEmailRequest, response: Response, db: asyncpg.Connection = Depends(get_db)):
     normalized_email = _normalize_email(req.email)
     normalized_code = req.code.strip()
 
@@ -539,7 +559,7 @@ async def verify_email(req: VerifyEmailRequest, db: asyncpg.Connection = Depends
     await _ensure_primary_admin_privilege(db, user["email"])
     current_user = await _load_user_out_by_email(db, user["email"])
 
-    access_token = create_access_token(data={"sub": user["email"]})
+    _set_session_cookie(response, create_access_token(data={"sub": user["email"]}))
     return EmailVerificationResponse(
         message=(
             "Xác thực email thành công. Tài khoản admin đã được kích hoạt."
@@ -547,8 +567,6 @@ async def verify_email(req: VerifyEmailRequest, db: asyncpg.Connection = Depends
             else "Xác thực email thành công."
         ),
         verified=True,
-        access_token=access_token,
-        token_type="bearer",
         is_admin=current_user.is_admin,
     )
 
@@ -828,23 +846,46 @@ async def process_oauth_signup(
 
 
 # Google OAuth
+OAUTH_STATE_COOKIE = "oauth_state"
+
+
 @router.get("/oauth/google")
-async def google_login(mode: str = "login"):
+async def google_login(response: Response, mode: str = "login"):
     client_id = settings.google_client_id
     if not client_id:
         raise HTTPException(status_code=500, detail="Google Client ID chưa được cấu hình")
     oauth_mode = _normalize_oauth_mode(mode)
     redirect_uri = f"{settings.api_public_url}/auth/oauth/google/callback"
     scope = "openid email profile"
+    nonce = secrets.token_urlsafe(16)
+    # Binds the callback to this browser (login-CSRF defence).
+    response.set_cookie(
+        OAUTH_STATE_COOKIE, nonce, max_age=600, httponly=True, secure=True, samesite="lax", path="/"
+    )
     auth_url = (
         f"https://accounts.google.com/o/oauth2/v2/auth?response_type=code"
-        f"&client_id={client_id}&redirect_uri={redirect_uri}&scope={scope}&state={oauth_mode}"
+        f"&client_id={client_id}&redirect_uri={redirect_uri}&scope={scope}&state={quote(f'{oauth_mode}.{nonce}')}"
     )
     return {"url": auth_url}
 
 
 @router.get("/oauth/google/callback")
-async def google_callback(code: str, state: str = "login", db: asyncpg.Connection = Depends(get_db)):
+async def google_callback(
+    request: Request, code: str | None = None, state: str = "login", db: asyncpg.Connection = Depends(get_db)
+):
+    mode, _, nonce = state.partition(".")
+    cookie = request.cookies.get(OAUTH_STATE_COOKIE) or ""
+    if not code:  # user cancelled at Google (?error=access_denied)
+        result = _oauth_error_redirect("google", "Bạn đã huỷ đăng nhập Google.")
+    elif nonce and cookie and secrets.compare_digest(nonce.encode(), cookie.encode()):
+        result = await _google_callback(code, mode, db)
+    else:
+        result = _oauth_error_redirect("google", "Phiên đăng nhập Google không hợp lệ. Vui lòng thử lại.")
+    result.delete_cookie(OAUTH_STATE_COOKIE, path="/", secure=True, httponly=True, samesite="lax")
+    return result
+
+
+async def _google_callback(code: str, state: str, db: asyncpg.Connection) -> RedirectResponse:
     client_id = settings.google_client_id
     client_secret = settings.google_client_secret
     redirect_uri = f"{settings.api_public_url}/auth/oauth/google/callback"
@@ -886,9 +927,9 @@ async def google_callback(code: str, state: str = "login", db: asyncpg.Connectio
                 db, provider_email, "google", user_info["id"], user_info.get("name")
             )
             if signup_result["action"] == "login":
-                return RedirectResponse(
-                    f"{settings.frontend_public_url}/oauth/callback#token={signup_result['access_token']}"
-                )
+                redirect = RedirectResponse(f"{settings.frontend_public_url}/oauth/callback")
+                _set_session_cookie(redirect, signup_result["access_token"])
+                return redirect
             return _oauth_verification_redirect(
                 email=str(signup_result["email"]),
                 message=str(signup_result["message"]),
@@ -898,7 +939,9 @@ async def google_callback(code: str, state: str = "login", db: asyncpg.Connectio
         access_token = await process_oauth_login(
             db, provider_email, "google", user_info["id"], user_info.get("name")
         )
-        return RedirectResponse(f"{settings.frontend_public_url}/oauth/callback#token={access_token}")
+        redirect = RedirectResponse(f"{settings.frontend_public_url}/oauth/callback")
+        _set_session_cookie(redirect, access_token)
+        return redirect
     except HTTPException as exc:
         detail = str(exc.detail)
         return _oauth_error_redirect(

@@ -18,7 +18,7 @@ load_dotenv(dotenv_path=ENV_PATH)
 def _split_csv(value: str | None) -> list[str]:
     if not value:
         return []
-    return [item.strip() for item in value.split(",") if item.strip()]
+    return [item.strip().rstrip("/") for item in value.split(",") if item.strip()]
 
 
 @dataclass(frozen=True)

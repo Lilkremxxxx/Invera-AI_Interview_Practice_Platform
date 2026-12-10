@@ -22,9 +22,3 @@ export async function logoutFromSidebar(page: Page): Promise<void> {
   await page.getByRole("button", { name: /log out|đăng xuất/i }).click();
   await expect(page).toHaveURL(new RegExp(`${SMOKE_APP_LOGOUT_PATH}$`));
 }
-
-export async function setLocalStorageToken(page: Page, token: string): Promise<void> {
-  await page.addInitScript((value) => {
-    localStorage.setItem("invera_token", value);
-  }, token);
-}

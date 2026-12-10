@@ -73,8 +73,6 @@ class VerificationDeliveryResponse(BaseModel):
 class EmailVerificationResponse(BaseModel):
     message: str
     verified: bool
-    access_token: Optional[str] = None
-    token_type: Optional[str] = None
     is_admin: bool = False
 
 

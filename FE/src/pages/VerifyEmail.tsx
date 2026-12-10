@@ -23,7 +23,7 @@ export function VerifyEmail() {
   const [searchParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const { loginWithToken } = useAuth();
+  const { refreshUser } = useAuth();
   const { language, t } = useLanguage();
   const copy = {
     adminTitle: language === 'vi' ? 'Xác thực email admin' : 'Verify your admin email',
@@ -78,13 +78,13 @@ export function VerifyEmail() {
     setIsSubmitting(true);
 
     try {
-      const response = await authApi.verifyEmail(email, code);
-      if (!response.access_token) {
+      await authApi.verifyEmail(email, code);
+      const me = await refreshUser();
+      if (!me) {
         navigate('/login', { replace: true });
         return;
       }
-      await loginWithToken(response.access_token);
-      navigate(response.is_admin ? '/admin' : redirectTo, { replace: true });
+      navigate(me.is_admin ? '/admin' : redirectTo, { replace: true });
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : t('verifyEmail', 'error'));
     } finally {

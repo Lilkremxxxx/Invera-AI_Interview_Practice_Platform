@@ -67,6 +67,7 @@ def test_verify_email_never_issues_token_for_already_verified_account():
     assert body["verified"] is True
     assert body.get("access_token") is None
     assert body.get("is_admin") is False
+    assert "set-cookie" not in res.headers
 
 
 def _unverified_row():
@@ -167,7 +168,7 @@ class _FakeHttp:
         return _FakeResp(200, {"email": "u@example.com", "id": "gid", "verified_email": self.verified})
 
 
-def _callback(monkeypatch, verified):
+def _callback(monkeypatch, verified, state="login.n1", cookie="oauth_state=n1"):
     _FakeHttp.verified = verified
     monkeypatch.setattr(auth_module.httpx, "AsyncClient", _FakeHttp)
 
@@ -176,13 +177,40 @@ def _callback(monkeypatch, verified):
 
     monkeypatch.setattr(auth_module, "process_oauth_login", fake_login)
     return _client(None).get(
-        "/api/auth/oauth/google/callback?code=c&state=login", follow_redirects=False
+        f"/api/auth/oauth/google/callback?code=c&state={state}",
+        headers={"Cookie": cookie} if cookie else {},
+        follow_redirects=False,
     )
 
 
-def test_google_callback_puts_token_in_fragment(monkeypatch):
-    loc = _callback(monkeypatch, True).headers["location"]
-    assert "#token=jwt-secret" in loc and "?token=" not in loc
+def test_google_callback_sets_cookie_not_url(monkeypatch):
+    res = _callback(monkeypatch, True)
+    loc = res.headers["location"]
+    assert loc.endswith("/oauth/callback") and "jwt-secret" not in loc
+    cookies = " ".join(res.headers.get_list("set-cookie"))
+    assert "invera_session=jwt-secret" in cookies
+    assert 'oauth_state=""' in cookies or "oauth_state=;" in cookies
+
+
+def test_google_signup_callback_uses_signup_flow(monkeypatch):
+    calls = []
+
+    async def fake_signup(*a, **k):
+        calls.append("signup")
+        return {"action": "login", "access_token": "jwt-signup"}
+
+    monkeypatch.setattr(auth_module, "process_oauth_signup", fake_signup)
+    res = _callback(monkeypatch, True, state="signup.n1")
+    assert calls == ["signup"]
+    assert "invera_session=jwt-signup" in " ".join(res.headers.get_list("set-cookie"))
+
+
+def test_google_callback_without_code_redirects_with_error_and_clears_state():
+    res = _client(None).get(
+        "/api/auth/oauth/google/callback?error=access_denied", follow_redirects=False
+    )
+    assert res.status_code == 302 and "oauth_error" in res.headers["location"]
+    assert "oauth_state" in " ".join(res.headers.get_list("set-cookie"))
 
 
 def test_google_callback_rejects_unverified_google_email(monkeypatch):
@@ -208,7 +236,8 @@ def test_verify_email_correct_code_after_failures_succeeds_and_clears_counter(mo
         assert client.post("/api/auth/verify-email", json={"email": "u@example.com", "code": "000000"}).status_code == 400
     assert auth_module._failures.get("verify:u@example.com")
     res = client.post("/api/auth/verify-email", json={"email": "u@example.com", "code": "123456"})
-    assert res.status_code == 200 and res.json()["access_token"]
+    assert res.status_code == 200 and "access_token" not in res.json()
+    assert "invera_session=" in res.headers["set-cookie"]
     assert "verify:u@example.com" not in auth_module._failures
     assert any("email_verified = TRUE" in q for q in db.executed)
 
@@ -227,7 +256,7 @@ def test_login_success_after_failures_clears_counter(monkeypatch):
         assert client.post("/api/auth/login", data={"username": "u@example.com", "password": "x"}).status_code == 401
     ok["v"] = True
     res = client.post("/api/auth/login", data={"username": "u@example.com", "password": "x"})
-    assert res.status_code == 200 and res.json()["access_token"]
+    assert res.status_code == 200 and res.json() == {"ok": True}
     assert "login:u@example.com" not in auth_module._failures
     ok["v"] = False  # counter reset: 9 more failures still 401, not 429
     for _ in range(9):
@@ -282,3 +311,52 @@ def test_forgot_password_sends_at_most_3_emails_per_hour(monkeypatch):
     replies = [client.post("/api/auth/forgot-password", json={"email": "u@example.com"}).json() for _ in range(5)]
     assert len(sent) == 3
     assert all(r == replies[0] for r in replies)  # same answer, so the limit leaks nothing
+
+
+def test_get_current_user_reads_cookie_then_bearer(monkeypatch):
+    import asyncio
+    from fastapi import HTTPException
+
+    async def fake_load(db, email):
+        return email
+
+    monkeypatch.setattr(auth_module, "_load_user_out_by_email", fake_load)
+    tok = auth_module.create_access_token({"sub": "u@example.com"})
+
+    def call(cookies, bearer):
+        return asyncio.run(
+            auth_module.get_current_user(request=SimpleNamespace(cookies=cookies), db=None, bearer=bearer)
+        )
+
+    assert call({"invera_session": tok}, None) == "u@example.com"
+    assert call({}, tok) == "u@example.com"
+    with pytest.raises(HTTPException) as exc:
+        call({}, None)
+    assert exc.value.status_code == 401
+
+
+def test_logout_clears_cookie():
+    res = _client(None).post("/api/auth/logout")
+    cookie = res.headers["set-cookie"].lower()
+    assert res.status_code == 200 and res.json() == {"ok": True}
+    assert "invera_session=" in cookie and "max-age=0" in cookie
+
+
+def test_google_login_sets_state_cookie_matching_state(monkeypatch):
+    import dataclasses
+
+    monkeypatch.setattr(auth_module, "settings", dataclasses.replace(auth_module.settings, google_client_id="cid"))
+    res = _client(None).get("/api/auth/oauth/google?mode=signup")
+    cookie = res.headers["set-cookie"].lower()
+    nonce = res.headers["set-cookie"].split("oauth_state=")[1].split(";")[0]
+    assert nonce and f"state=signup.{nonce}" in res.json()["url"]
+    for part in ("httponly", "secure", "samesite=lax", "path=/", "max-age=600"):
+        assert part in cookie
+
+
+@pytest.mark.parametrize("cookie,state", [(None, "login.n1"), ("oauth_state=other", "login.n1"), ("oauth_state=n1", "login")])
+def test_google_callback_rejects_missing_or_wrong_state(monkeypatch, cookie, state):
+    res = _callback(monkeypatch, True, state=state, cookie=cookie)
+    assert "jwt-secret" not in res.headers["location"]
+    assert "invera_session" not in " ".join(res.headers.get_list("set-cookie"))
+    assert "oauth_state" in " ".join(res.headers.get_list("set-cookie"))
