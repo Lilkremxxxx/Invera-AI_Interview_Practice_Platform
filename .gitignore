@@ -23,7 +23,8 @@ dist-ssr
 *.sln
 *.sw?
 
-.github
+.github/*
+!.github/workflows/
 CLAUDE.md
 .env
 EXE101
@@ -40,6 +41,7 @@ __pycache__/
 .vite/
 BE/.env
 BE/.env*
+!BE/.env.example
 FE/.env
 FE/.env*
 FE/test-results/

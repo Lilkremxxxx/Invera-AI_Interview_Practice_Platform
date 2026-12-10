@@ -1,258 +1,123 @@
 <div align="center">
 
-# Invera AI Interview Practice Platform
+# Invera — AI Interview Practice Platform
 
-**A full-stack interview practice platform for mock sessions, scoring, profile management, Q&A, billing, and admin operations.**
+**Practice real interviews with an AI interviewer: speak your answers, get scored, and track your progress.**
 
-<p>
-  <img src="https://img.shields.io/badge/Frontend-React%2018-61DAFB?style=for-the-badge&logo=react&logoColor=0B0F19" alt="React 18" />
-  <img src="https://img.shields.io/badge/Build-Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white" alt="Vite" />
-  <img src="https://img.shields.io/badge/Language-TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
-  <img src="https://img.shields.io/badge/Backend-FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white" alt="FastAPI" />
-  <img src="https://img.shields.io/badge/Database-PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL" />
-</p>
+**Live:** [invera.pp.ua](https://invera.pp.ua)
 
-<p>
-  <img src="https://img.shields.io/badge/UI-shadcn%2Fui-111111?style=flat-square&logo=shadcnui&logoColor=white" alt="shadcn/ui" />
-  <img src="https://img.shields.io/badge/Styling-Tailwind_CSS-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS" />
-  <img src="https://img.shields.io/badge/Data-React_Query-FF4154?style=flat-square&logo=reactquery&logoColor=white" alt="React Query" />
-  <img src="https://img.shields.io/badge/Auth-JWT-000000?style=flat-square&logo=jsonwebtokens&logoColor=white" alt="JWT" />
-  <img src="https://img.shields.io/badge/Payments-VNPay-0055A4?style=flat-square&logoColor=white" alt="VNPay" />
-</p>
+[![CI](https://github.com/Lilkremxxxx/Invera-AI_Interview_Practice_Platform/actions/workflows/ci.yml/badge.svg)](https://github.com/Lilkremxxxx/Invera-AI_Interview_Practice_Platform/actions/workflows/ci.yml)
+![React](https://img.shields.io/badge/React_18-TypeScript-3178C6?logo=react&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-asyncpg-009688?logo=fastapi&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
+![PayOS](https://img.shields.io/badge/Payments-PayOS-0055A4)
+
+<img src="docs/screenshots/landing.png" alt="Invera landing page" width="820" />
 
 </div>
 
----
+## What it does
 
-## Overview
+- **Interview sessions** by role, level and language (Vietnamese / English), with a time limit and follow-up questions.
+- **Video interview room**: speech-to-text (Vosk), text-to-speech for the interviewer, and webcam telemetry (eye contact, posture, blinking, tension) using MediaPipe in the browser.
+- **AI scoring and feedback** on every answer with DeepSeek, plus a session report and a personal improvement plan.
+- **CV-based questions**: upload a resume and get questions generated from it.
+- **Dashboard** with score and telemetry trends over time.
+- **Accounts**: email/password with email verification, Google sign-in, password reset.
+- **Billing**: subscription plans and extra session packs through PayOS, with redeem codes.
+- **Admin portal**: users, sessions, question bank (with AI question generation), revenue, admin invites, redeem codes.
 
-Invera is built for advanced interview preparation workflows that heavily emphasize **Video Interview Mode**. The platform combines user authentication, real-time webcam telemetry, live speech-to-text (STT) parsing via Vosk, AI-driven answer scoring (powered by DeepSeek), profile file handling, subscription plans, and an admin system for question-bank operations.
+<img src="docs/screenshots/login.png" alt="Invera sign-in page" width="820" />
 
-The repository is organized as a full-stack application:
+## My role
 
-- `FE/` contains the Vite + React SPA with real-time video interview components.
-- `BE/` contains the FastAPI backend, deep learning services, and database migrations.
-- `scripts/` contains local bootstrap and deployment helpers.
-- `deploy/` contains systemd and cloudflared templates for running the stack.
+Invera started as a team project for the EXE101 course. I was the main full-stack developer and authored most of the codebase:
 
-## What This Project Includes
+- designed and built the FastAPI backend (auth, sessions, scoring pipeline, billing, admin) and the PostgreSQL schema;
+- built the React frontend, including the video interview room, dashboard and admin portal;
+- integrated PayOS, Google OAuth, DeepSeek, Vosk speech-to-text and MediaPipe telemetry;
+- deployed and operate the production stack (systemd services behind a Cloudflare Tunnel).
 
-- Public landing pages and product pages.
-- Email/password auth plus OAuth callback flow.
-- Email verification and password reset flow.
-- Interview session creation, session history, and detail views.
-- **Full-screen Video Interview Room** with real-time STT, TTS, and webcam telemetry hooks.
-- **AI Scoring & Feedback** using DeepSeek models to evaluate candidate responses.
-- Q&A module and DOCX export support.
-- Profile avatar and resume upload management.
-- Plan tiers, VNPay billing flow, and upgrade pages.
-- **Admin Dashboard** for managing video sessions, user telemetry, revenue, and question-banks.
-
-## Product Flow
-
-The frontend routes show the core user journey clearly:
-
-- Public pages: `/`, `/about`, `/contact`, `/privacy`, `/terms`
-- Auth flow: `/login`, `/signup`, `/verify-email`, `/forgot-password`, `/reset-password`, `/oauth/callback`
-- App flow: `/app`, `/app/new`, `/app/sessions`, `/app/sessions/:id`, `/app/interview/:id`, `/app/profile`, `/app/qna`, `/app/settings`, `/app/upgrade`
-- Admin flow: `/admin`, `/admin/questions`, `/admin/access`, `/admin/sessions`, `/admin/users`, `/admin/revenue`
-
-## The Backend API
-
-The backend exposes feature areas under `/api`:
-
-- `auth`
-- `sessions`
-- `meetings`
-- `profile`
-- `qna`
-- `billing`
-- `admin`
-- `telemetry`
-
-## Stack
-
-### Frontend
-
-- React 18
-- TypeScript
-- Vite
-- Tailwind CSS
-- shadcn/ui + Radix UI
-- React Router
-- TanStack React Query
-- React Hook Form
-- MediaPipe Tasks Vision (Webcam Telemetry)
-- Zod & Recharts
-
-### Backend
-
-- FastAPI
-- Uvicorn
-- asyncpg (PostgreSQL)
-- Vosk (Speech-to-Text)
-- DeepSeek Client Integration
-- python-jose & passlib
-- python-dotenv
-- httpx
-- python-docx
+The rest of the team worked on research, the question bank, documentation and testing.
 
 ## Architecture
 
-Invera is structured as a single deployable product with a separate SPA frontend and API backend:
-
-- `BE/app/main.py` wires the FastAPI app, middleware, CORS, OpenAPI, route registration, and static frontend serving.
-- `BE/migrations/*.sql` are applied automatically on backend startup.
-- `FE/src/lib/api.ts` handles token-aware API requests, session expiry handling, and file downloads.
-- `FE/src/App.tsx` defines the public, authenticated, and admin routing layers.
-- Built frontend assets from `FE/dist` can be served directly by the backend in deployed environments.
-
-## Project Structure
-
-```text
-.
-├── BE/
-│   ├── app/
-│   │   ├── api/endpoints/
-│   │   ├── core/
-│   │   ├── db/
-│   │   ├── schemas/
-│   │   └── services/ (DeepSeek, STT, TTS, Telemetry)
-│   ├── migrations/
-│   └── tests/
-├── FE/
-│   ├── public/
-│   ├── src/
-│   │   ├── components/ (Interview, Landing, Admin)
-│   │   ├── contexts/
-│   │   ├── hooks/ (useCameraPreview)
-│   │   ├── lib/
-│   │   └── pages/
-│   └── package.json
-├── deploy/
-└── scripts/
+```
+Browser (React SPA) ──/api──▶ FastAPI (uvicorn) ──▶ PostgreSQL
+        │                         ├── DeepSeek API (scoring, question generation)
+        │                         ├── Vosk STT / TTS engines (local)
+        │                         └── PayOS (checkout + signed webhook)
+        └── MediaPipe (webcam telemetry runs client-side)
 ```
 
-## Quick Start
+- `BE/app/main.py` wires the app, CORS, routers and static frontend serving.
+- `BE/migrations/*.sql` are applied at startup; applied files are tracked in a `schema_migrations` table, so each runs once.
+- `FE/src/lib/api.ts` is the typed API client; `FE/src/App.tsx` holds public, candidate and admin routes.
 
-### 1. Backend setup
+### Security notes
 
-Requirements:
+- JWT auth; email-verification codes are limited to 5 attempts and login to 10 failures per 15 minutes. Wrong email and wrong password return the same error.
+- Google sign-in requires a verified Google email. Linking Google to an unverified local account invalidates the old password. The token is returned in the URL fragment and removed from history.
+- Payments: the PayOS webhook is HMAC-verified. Order status only moves from `pending` once, inside a transaction, so concurrent callbacks can't credit a plan twice.
+- Internal errors are logged server-side and never returned to clients. API docs are off unless `API_DOCS_ENABLED=true`.
 
-- Python 3.10+
-- PostgreSQL
-- A working Python environment or conda environment
+## Tech stack
 
-Install backend dependencies:
+| Layer | Tools |
+| --- | --- |
+| Frontend | React 18, TypeScript, Vite, Tailwind CSS, shadcn/ui, React Router, TanStack Query, Recharts, MediaPipe Tasks Vision |
+| Backend | FastAPI, asyncpg, Pydantic, python-jose, passlib (argon2), httpx, python-docx, reportlab, Vosk |
+| Data / infra | PostgreSQL, systemd, Cloudflare Tunnel |
+| Tests | pytest, Vitest + Testing Library, Playwright (smoke) |
+
+## Run locally
+
+Requirements: Python 3.11+, Node 20+, PostgreSQL.
 
 ```bash
-./scripts/bootstrap_backend.sh
+# Backend
+python -m venv BE/.venv
+BE/.venv/bin/pip install -r BE/requirements.txt
+cp BE/.env.example BE/.env        # fill in PG_* and SECRET_KEY at minimum
+cd BE && .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 9000 --reload
 ```
 
-Create `BE/.env` with a minimum local setup (refer to `.env.example`):
-
 ```bash
-API_PREFIX=/api
-BACKEND_HOST=127.0.0.1
-BACKEND_PORT=9000
-PG_HOST=127.0.0.1
-PG_PORT=5432
-PG_DBNAME=invera
-PG_USER=postgres
-PG_PASSWORD=postgres
-SECRET_KEY=change-me
-```
-
-Run the backend:
-
-```bash
-cd BE
-python -m uvicorn app.main:app --host 127.0.0.1 --port 9000 --reload
-```
-
-### 2. Frontend setup
-
-```bash
+# Frontend
 cd FE
-npm install
+npm ci
+echo "VITE_API_BASE_URL=http://127.0.0.1:9000/api" > .env.development.local
 npm run dev
 ```
 
-By default the frontend talks to `/api`. Override with `VITE_API_BASE_URL` if needed.
+Optional features turn on with their own variables in `BE/.env`: Google sign-in (`GOOGLE_*`), AI scoring (`DEEPSEEK_*`), PayOS (`PAYOS_*`) and SMTP email (`SMTP_*`). `BE/.env.example` lists them all.
 
-## Scripts
+Health check: `GET /healthz`. Swagger UI is served at `/api/docs` when `API_DOCS_ENABLED=true`.
 
-### Frontend
-
-```bash
-cd FE
-npm run dev
-npm run build
-npm run test
-npm run lint
-```
-
-### Project helpers
+## Tests
 
 ```bash
-./scripts/bootstrap_backend.sh
-./scripts/publish_frontend.sh
-./scripts/inveractl up
-./scripts/inveractl status
-./scripts/inveractl logs
-./scripts/inveractl smoke
+BE/.venv/bin/pytest tests/backend BE/tests   # backend unit/integration tests
+cd FE && npm test                            # frontend Vitest suite
+cd FE && npm run test:e2e:smoke              # Playwright smoke tests (needs a running stack)
 ```
 
-## Environment Variables
+CI runs the backend and frontend suites on every push and pull request.
 
-Important backend variables:
+## Project structure
 
-- `API_PREFIX`
-- `BACKEND_HOST`
-- `BACKEND_PORT`
-- `FRONTEND_URL`
-- `API_URL`
-- `PG_HOST`
-- `PG_PORT`
-- `PG_DBNAME`
-- `PG_USER`
-- `PG_PASSWORD`
-- `SECRET_KEY`
-- `ALGORITHM`
-- `GOOGLE_CLIENT_ID`
-- `GOOGLE_CLIENT_SECRET`
-- `GITHUB_CLIENT_ID`
-- `GITHUB_CLIENT_SECRET`
-- `SMTP_*`
-- `VNPAY_*`
-- `DEEPSEEK_API_KEY`
-
-## API Docs
-
-Once the backend is running (docs are off by default; set `API_DOCS_ENABLED=true` to enable them):
-
-- Swagger UI: `http://127.0.0.1:9000/api/docs`
-- OpenAPI JSON: `http://127.0.0.1:9000/api/openapi.json`
-- Health check: `http://127.0.0.1:9000/healthz`
-
-## Deployment Notes
-
-- The backend can serve the compiled frontend bundle from `FE/dist`.
-- Public uploads are served from `/media`.
-- `deploy/systemd/user/` contains user-level service templates.
-- `deploy/cloudflared/` contains tunnel config templates for public exposure.
-
-## Testing
-
-Backend tests are located in `BE/tests/`.
-
-Frontend tests are available through Vitest:
-
-```bash
-cd FE
-npm run test
+```
+BE/
+  app/api/endpoints/   auth, sessions, profile, qna, billing, admin, telemetry
+  app/services/        scoring, STT/TTS, PayOS, email, reports
+  migrations/          ordered SQL migrations
+FE/
+  src/pages/           public, candidate and admin pages
+  src/components/      interview room, dashboard, landing, admin
+  e2e/                 Playwright smoke tests
+tests/backend/         backend test suite
 ```
 
-## Why This Repo Reads Well on GitHub
+## License
 
-This repository is organized as a production-style full-stack application rather than a classroom prototype. The separation between frontend, backend, migrations, services, and deployment scripts makes it easy to extend into a hosted product or portfolio-grade showcase.
+Copyright (c) 2026 Lilkremxxx. All rights reserved. See [LICENSE](LICENSE).

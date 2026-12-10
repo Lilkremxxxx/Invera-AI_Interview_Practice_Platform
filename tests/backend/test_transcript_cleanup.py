@@ -7,6 +7,17 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "BE"))
 import app.services.transcript_cleanup as transcript_cleanup
 from app.services.transcript_cleanup import correct_transcript_text
 
+import dataclasses
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _cleanup_enabled(monkeypatch):
+    # Don't depend on the machine's BE/.env: enable DeepSeek cleanup explicitly.
+    monkeypatch.setattr(transcript_cleanup, "settings", dataclasses.replace(
+        transcript_cleanup.settings, interview_stt_cleanup_enabled=True, deepseek_enabled=True, deepseek_api_key="test-key"
+    ))
+
 
 def test_correct_transcript_text_uses_question_context(monkeypatch):
     calls = []

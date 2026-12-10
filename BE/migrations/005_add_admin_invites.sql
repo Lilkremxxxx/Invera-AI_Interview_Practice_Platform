@@ -12,6 +12,4 @@ CREATE TABLE IF NOT EXISTS admin_invites (
 
 CREATE INDEX IF NOT EXISTS idx_admin_invites_status ON admin_invites(status);
 
-UPDATE users
-SET is_admin = TRUE
-WHERE LOWER(email) = 'admin@example.com';
+-- The primary admin is promoted at login from PRIMARY_ADMIN_EMAILS (see auth.py).
