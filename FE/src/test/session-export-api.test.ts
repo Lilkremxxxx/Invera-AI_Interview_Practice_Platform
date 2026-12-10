@@ -31,7 +31,8 @@ describe("sessionsApi export helpers", () => {
 
     expect(fetchSpy).toHaveBeenCalledWith("/api/sessions/session-123/export-docx", expect.any(Object));
     expect(result.filename).toBe("invera-session-frontend-1234.docx");
-    expect(result.blob).toBeInstanceOf(Blob);
+    // jsdom's Blob and Node's fetch Blob are different classes on Node < 22, so check by tag.
+    expect(Object.prototype.toString.call(result.blob)).toBe("[object Blob]");
     expect(result.blob.size).toBeGreaterThan(0);
   });
 });
