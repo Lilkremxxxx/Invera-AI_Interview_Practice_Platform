@@ -286,6 +286,7 @@ export interface AdminAccessUser extends UserOut {
 export interface AdminManagedUser extends UserOut {
   provider?: string | null;
   avg_score?: number | null;
+  additional_sessions_purchased?: number;
 }
 
 export interface AdminRedeemCodeOut {
@@ -648,9 +649,9 @@ export const authApi = {
     return request<UserOut>('/auth/me');
   },
 
-  /** Yêu cầu gửi email reset password. */
   logout: async () => request<{ ok: boolean }>('/auth/logout', { method: 'POST' }),
 
+  /** Yêu cầu gửi email reset password. */
   forgotPassword: async (email: string): Promise<{ message: string }> => {
     return request<{ message: string }>('/auth/forgot-password', {
       method: 'POST',
@@ -989,6 +990,19 @@ export const adminApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     }),
+
+  adjustUserAdditionalSessions: async (
+    userId: string,
+    payload: { delta: number; reason?: string },
+  ): Promise<AdminManagedUser> =>
+    request<AdminManagedUser>(`/admin/users/${userId}/additional-sessions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  exportActiveUsers: async (): Promise<{ blob: Blob; filename: string | null }> =>
+    requestFile('/admin/users/export/active'),
 
   deleteUser: async (userId: string): Promise<{ deleted: string; email: string }> =>
     request<{ deleted: string; email: string }>(`/admin/users/${userId}`, {

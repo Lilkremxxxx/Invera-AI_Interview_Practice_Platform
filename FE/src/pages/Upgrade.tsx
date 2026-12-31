@@ -392,40 +392,40 @@ export default function Upgrade() {
         </CardContent>
       </Card>
 
-      {/* Main Grid Below Status */}
-      <div className="grid lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-6">
-          {/* Choose Plan (Pricing Comparison Sheet) */}
-          <Card>
-            <CardHeader className="space-y-4">
-              <CardTitle>{text.choosePlan}</CardTitle>
-              <Tabs value={billingPeriod} onValueChange={(value) => setBillingPeriod(value as 'month' | 'year')}>
-                <TabsList>
-                  <TabsTrigger value="month">{text.monthly}</TabsTrigger>
-                  <TabsTrigger value="year">{text.yearly}</TabsTrigger>
-                </TabsList>
-              </Tabs>
-            </CardHeader>
-            <CardContent>
-              <PricingComparisonSheet
-                billingPeriod={billingPeriod}
-                currentPlanTier={(user?.plan_tier as 'basic' | 'pro' | 'premium' | 'free' | undefined) ?? null}
-                language={language}
-                loadingPlanId={loadingPlanId as 'basic' | 'pro' | 'premium' | null}
-                mode="upgrade"
-                getActionLabel={(planId, isCurrent) =>
-                  isCurrent ? text.renewPlan : `${text.upgradeTo} ${planId === 'free' ? 'Free' : planId.charAt(0).toUpperCase() + planId.slice(1)}`
-                }
-                onSelectPlan={(planId) => {
-                  if (planId === 'free') return;
-                  void handleCheckout(planId as 'basic' | 'pro' | 'premium');
-                }}
-              />
-            </CardContent>
-          </Card>
+      {/* Main content */}
+      <div className="space-y-6">
+        {/* Choose Plan (Pricing Comparison Sheet) */}
+        <Card>
+          <CardHeader className="space-y-4">
+            <CardTitle>{text.choosePlan}</CardTitle>
+            <Tabs value={billingPeriod} onValueChange={(value) => setBillingPeriod(value as 'month' | 'year')}>
+              <TabsList>
+                <TabsTrigger value="month">{text.monthly}</TabsTrigger>
+                <TabsTrigger value="year">{text.yearly}</TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </CardHeader>
+          <CardContent>
+            <PricingComparisonSheet
+              billingPeriod={billingPeriod}
+              currentPlanTier={(user?.plan_tier as 'basic' | 'pro' | 'premium' | 'free' | undefined) ?? null}
+              language={language}
+              loadingPlanId={loadingPlanId as 'basic' | 'pro' | 'premium' | null}
+              mode="upgrade"
+              getActionLabel={(planId, isCurrent) =>
+                isCurrent ? text.renewPlan : `${text.upgradeTo} ${planId === 'free' ? 'Free' : planId.charAt(0).toUpperCase() + planId.slice(1)}`
+              }
+              onSelectPlan={(planId) => {
+                if (planId === 'free') return;
+                void handleCheckout(planId as 'basic' | 'pro' | 'premium');
+              }}
+            />
+          </CardContent>
+        </Card>
 
+        <div className="grid gap-6 lg:grid-cols-2">
           {/* Payment History */}
-          <Card>
+          <Card className="lg:order-1">
             <CardHeader>
               <CardTitle>{text.paymentHistory}</CardTitle>
             </CardHeader>
@@ -481,132 +481,132 @@ export default function Upgrade() {
               )}
             </CardContent>
           </Card>
-        </div>
 
-        <div className="space-y-6">
-          {/* Redeem Code */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Gift className="w-5 h-5" />
-                {text.redeemTitle}
-              </CardTitle>
-              <p className="text-sm text-muted-foreground">{text.redeemDescription}</p>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="flex flex-col gap-3 md:flex-row">
-                <Input
-                  value={redeemCode}
-                  onChange={(event) => setRedeemCode(event.target.value)}
-                  placeholder={text.redeemPlaceholder}
-                />
-                <Button onClick={handleRedeem} disabled={redeeming || !redeemCode.trim()}>
-                  {redeeming ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      {text.redeeming}
-                    </>
-                  ) : (
-                    text.redeemButton
-                  )}
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Buy Sessions */}
-          <Card>
-            <CardHeader className="space-y-1">
-              <CardTitle className="flex items-center gap-2">
-                <ShoppingBag className="w-5 h-5" />
-                {text.buySessionsTitle}
-              </CardTitle>
-              <p className="text-sm text-muted-foreground">
-                {text.buySessionsDescription}
-              </p>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl border border-border bg-muted/40">
-                <div className="space-y-1">
-                  <div className="text-sm text-muted-foreground">
-                    {text.pricingTierLabel}: <strong className="text-foreground">{formatPlanLabel(user, language)}</strong>
-                  </div>
-                  <div className="text-xs text-muted-foreground">
-                    {text.unitPriceLabel}: <strong className="text-foreground">{formatCurrency(unitPrice)}</strong> / {language === 'vi' ? 'phiên' : 'session'}
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    onClick={() => setSessionQty(Math.max(1, sessionQty - 1))}
-                    disabled={sessionQty <= 1 || loadingSessions}
-                  >
-                    <Minus className="h-4 w-4" />
-                  </Button>
+          <div className="space-y-6 lg:order-2">
+            {/* Redeem Code */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Gift className="w-5 h-5" />
+                  {text.redeemTitle}
+                </CardTitle>
+                <p className="text-sm text-muted-foreground">{text.redeemDescription}</p>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="flex flex-col gap-3 md:flex-row">
                   <Input
-                    type="number"
-                    min={1}
-                    max={100}
-                    value={sessionQty}
-                    onChange={(e) => {
-                      const val = parseInt(e.target.value, 10);
-                      setSessionQty(isNaN(val) ? 1 : Math.max(1, val));
-                    }}
-                    className="w-16 text-center"
-                    disabled={loadingSessions}
+                    value={redeemCode}
+                    onChange={(event) => setRedeemCode(event.target.value)}
+                    placeholder={text.redeemPlaceholder}
                   />
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    onClick={() => setSessionQty(sessionQty + 1)}
-                    disabled={loadingSessions}
-                  >
-                    <Plus className="h-4 w-4" />
+                  <Button onClick={handleRedeem} disabled={redeeming || !redeemCode.trim()}>
+                    {redeeming ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        {text.redeeming}
+                      </>
+                    ) : (
+                      text.redeemButton
+                    )}
                   </Button>
                 </div>
-              </div>
+              </CardContent>
+            </Card>
 
-              <div className="flex flex-wrap gap-2">
-                {[1, 5, 10, 20].map((qty) => (
-                  <Button
-                    key={qty}
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setSessionQty(qty)}
-                    disabled={loadingSessions}
-                    className={sessionQty === qty ? 'border-accent text-accent bg-accent/5' : ''}
-                  >
-                    +{qty}
-                  </Button>
-                ))}
-              </div>
-
-              <div className="flex items-center justify-between border-t pt-4">
-                <div>
-                  <div className="text-sm text-muted-foreground">{text.totalAmountLabel}</div>
-                  <div className="text-2xl font-bold text-accent">{formatCurrency(unitPrice * sessionQty)}</div>
+            {/* Buy Sessions */}
+            <Card>
+              <CardHeader className="space-y-1">
+                <CardTitle className="flex items-center gap-2">
+                  <ShoppingBag className="w-5 h-5" />
+                  {text.buySessionsTitle}
+                </CardTitle>
+                <p className="text-sm text-muted-foreground">
+                  {text.buySessionsDescription}
+                </p>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl border border-border bg-muted/40">
+                  <div className="space-y-1">
+                    <div className="text-sm text-muted-foreground">
+                      {text.pricingTierLabel}: <strong className="text-foreground">{formatPlanLabel(user, language)}</strong>
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      {text.unitPriceLabel}: <strong className="text-foreground">{formatCurrency(unitPrice)}</strong> / {language === 'vi' ? 'phiên' : 'session'}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      onClick={() => setSessionQty(Math.max(1, sessionQty - 1))}
+                      disabled={sessionQty <= 1 || loadingSessions}
+                    >
+                      <Minus className="h-4 w-4" />
+                    </Button>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={sessionQty}
+                      onChange={(e) => {
+                        const val = parseInt(e.target.value, 10);
+                        setSessionQty(isNaN(val) ? 1 : Math.max(1, val));
+                      }}
+                      className="w-16 text-center"
+                      disabled={loadingSessions}
+                    />
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      onClick={() => setSessionQty(sessionQty + 1)}
+                      disabled={loadingSessions}
+                    >
+                      <Plus className="h-4 w-4" />
+                    </Button>
+                  </div>
                 </div>
-                <Button
-                  onClick={handleBuySessions}
-                  disabled={loadingSessions || sessionQty <= 0}
-                  className="px-6"
-                >
-                  {loadingSessions ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                      {language === 'vi' ? 'Đang xử lý...' : 'Processing...'}
-                    </>
-                  ) : (
-                    <>
-                      {text.buyNowButton}
-                      <ArrowRight className="ml-2 w-4 h-4" />
-                    </>
-                  )}
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
+
+                <div className="flex flex-wrap gap-2">
+                  {[1, 5, 10, 20].map((qty) => (
+                    <Button
+                      key={qty}
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setSessionQty(qty)}
+                      disabled={loadingSessions}
+                      className={sessionQty === qty ? 'border-accent text-accent bg-accent/5' : ''}
+                    >
+                      +{qty}
+                    </Button>
+                  ))}
+                </div>
+
+                <div className="flex items-center justify-between border-t pt-4">
+                  <div>
+                    <div className="text-sm text-muted-foreground">{text.totalAmountLabel}</div>
+                    <div className="text-2xl font-bold text-accent">{formatCurrency(unitPrice * sessionQty)}</div>
+                  </div>
+                  <Button
+                    onClick={handleBuySessions}
+                    disabled={loadingSessions || sessionQty <= 0}
+                    className="px-6"
+                  >
+                    {loadingSessions ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                        {language === 'vi' ? 'Đang xử lý...' : 'Processing...'}
+                      </>
+                    ) : (
+                      <>
+                        {text.buyNowButton}
+                        <ArrowRight className="ml-2 w-4 h-4" />
+                      </>
+                    )}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
         </div>
       </div>
     </div>
