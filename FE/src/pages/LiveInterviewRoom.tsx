@@ -185,7 +185,7 @@ const LiveInterviewRoom = () => {
       return liveError ?? currentPhaseCopy.cue;
     }
     if (livePhase === 'transitioning' && isSubmitting) {
-      return currentPhaseCopy.submittingCue;
+      return phaseCopy[roomLanguage].transitioning.submittingCue;
     }
     if ((livePhase === 'presenting' || livePhase === 'probing') && agentTranscript.trim()) {
       return agentTranscript;

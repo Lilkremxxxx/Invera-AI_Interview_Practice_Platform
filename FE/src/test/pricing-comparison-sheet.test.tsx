@@ -9,6 +9,7 @@ describe("PricingComparisonSheet", () => {
       <PricingComparisonSheet
         language="en"
         mode="landing"
+        billingPeriod="month"
         onSelectPlan={() => undefined}
       />,
     );
@@ -29,6 +30,7 @@ describe("PricingComparisonSheet", () => {
       <PricingComparisonSheet
         language="en"
         mode="upgrade"
+        billingPeriod="month"
         onSelectPlan={() => undefined}
       />,
     );

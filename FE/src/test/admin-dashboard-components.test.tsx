@@ -18,7 +18,7 @@ vi.mock("react-router-dom", async () => {
 // Mock Recharts to avoid DOM SVG issues in JSDOM
 vi.mock("recharts", () => ({
   ResponsiveContainer: ({ children }: any) =>
-    React.isValidElement(children) ? React.cloneElement(children, { children: null }) : <div />,
+    React.isValidElement(children) ? React.cloneElement(children as React.ReactElement, { children: null }) : <div />,
   AreaChart: ({ data }: any) => <div data-testid="area-chart" data-chart={JSON.stringify(data)} />,
   Area: () => null,
   BarChart: ({ data }: any) => <div data-testid="bar-chart" data-chart={JSON.stringify(data)} />,

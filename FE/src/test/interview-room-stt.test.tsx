@@ -11,7 +11,7 @@ const submitAnswer = vi.fn();
 const completeSession = vi.fn();
 const transcribeAnswer = vi.fn();
 const submitVideoAnswer = vi.fn();
-const createRealtimeSttSocket = vi.fn(() => null);
+const createRealtimeSttSocket = vi.fn((..._args: unknown[]) => null);
 
 vi.mock("../hooks/use-toast", () => ({
   useToast: () => ({ toast: vi.fn() }),

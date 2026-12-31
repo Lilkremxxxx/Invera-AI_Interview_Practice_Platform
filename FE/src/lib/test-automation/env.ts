@@ -21,7 +21,7 @@ function requireAutomationEnv(value: string | undefined, key: string): string {
   return value;
 }
 
-export function readAutomationConfig(env: AutomationEnvInput = import.meta.env): AutomationEnv {
+export function readAutomationConfig(env: AutomationEnvInput = import.meta.env as AutomationEnvInput): AutomationEnv {
   return {
     baseUrl: requireAutomationEnv(env.VITE_AUTOMATION_BASE_URL, "VITE_AUTOMATION_BASE_URL"),
     apiBaseUrl: requireAutomationEnv(env.VITE_AUTOMATION_API_BASE_URL, "VITE_AUTOMATION_API_BASE_URL"),
