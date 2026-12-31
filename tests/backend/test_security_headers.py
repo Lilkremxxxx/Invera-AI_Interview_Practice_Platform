@@ -35,10 +35,12 @@ def _csp(path="/healthz"):
 def test_csp_allows_only_the_sources_the_frontend_loads():
     assert _csp() == {
         "default-src": {"'self'"},
-        "script-src": {"'self'", "'wasm-unsafe-eval'", MEDIAPIPE_WASM},
+        "script-src": {"'self'", "'wasm-unsafe-eval'", MEDIAPIPE_WASM, "https://static.cloudflareinsights.com"},
         "style-src": {"'self'", "'unsafe-inline'", "https://fonts.googleapis.com"},
         "font-src": {"'self'", "https://fonts.gstatic.com"},
-        "connect-src": {"'self'", "wss://invera.pp.ua", MEDIAPIPE_WASM, MEDIAPIPE_MODELS},
+        "connect-src": {
+            "'self'", "wss://invera.pp.ua", MEDIAPIPE_WASM, MEDIAPIPE_MODELS, "https://cloudflareinsights.com",
+        },
         "object-src": {"'none'"},
         "base-uri": {"'self'"},
         "form-action": {"'self'"},
