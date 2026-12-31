@@ -1,4 +1,4 @@
-# Direct dependencies, pinned to the versions running in production.
+# Direct dependencies, pinned to the versions running in production (newer where a security fix required it).
 fastapi==0.135.1
 # Pinned because FastAPI has no upper bound and would otherwise pull the 1.x major.
 starlette==0.52.1
@@ -9,11 +9,11 @@ argon2-cffi==25.1.0
 passlib[argon2]==1.7.4
 python-dotenv==1.2.2
 pydantic==2.12.5
-python-multipart==0.0.22
+python-multipart==0.0.31
 httpx==0.28.1
 python-docx==1.2.0
 reportlab==4.4.10
-pypdf==6.12.1
+pypdf==6.21.4
 openpyxl==3.1.5
 vosk==0.3.45
 google-genai==2.8.0
