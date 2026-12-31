@@ -3,6 +3,8 @@ import uuid
 import random
 import asyncio
 import json
+import time
+from collections import deque
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 import asyncpg
@@ -35,7 +37,14 @@ from app.schemas.session import (
     TelemetrySummary,
 )
 from app.schemas.question import QuestionOut
-from app.schemas.answer import AnswerSubmit, AnswerOut, AnswerTranscriptOut, AnswerTtsOut, FollowUpSubmit
+from app.schemas.answer import (
+    MAX_TELEMETRY_BYTES,
+    AnswerSubmit,
+    AnswerOut,
+    AnswerTranscriptOut,
+    AnswerTtsOut,
+    FollowUpSubmit,
+)
 from app.services.deepseek_client import DeepSeekAPIError
 from app.services.interview_stt import InterviewSttRuntimeError, transcribe_audio_bytes
 from app.services.adaptive_interview import (
@@ -87,6 +96,44 @@ ALLOWED_SESSION_MODES = {"camera", "live"}
 STT_SEMAPHORE = asyncio.Semaphore(max(1, settings.interview_stt_concurrency))
 TTS_SEMAPHORE = asyncio.Semaphore(max(1, settings.interview_tts_concurrency))
 SCORING_SEMAPHORE = asyncio.Semaphore(max(1, settings.deepseek_scoring_concurrency))
+
+# Starting points, not measured. A queued upload keeps up to interview_stt_max_upload_mb in RAM.
+STT_UPLOADS_PER_USER = 12
+STT_UPLOAD_WINDOW_SECONDS = 300
+STT_MAX_PENDING = 8
+# shortcut: in-process counters, correct only while uvicorn runs one worker; move them to Postgres before adding workers.
+_stt_upload_times: dict[uuid.UUID, deque[float]] = {}
+_stt_pending = 0
+
+
+def _check_stt_capacity(user_id: uuid.UUID) -> None:
+    if _stt_pending >= STT_MAX_PENDING:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Hệ thống đang xử lý nhiều bản ghi. Vui lòng thử lại sau ít phút.",
+            headers={"Retry-After": "60"},
+        )
+    now = time.monotonic()
+    times = _stt_upload_times.setdefault(user_id, deque())
+    while times and now - times[0] >= STT_UPLOAD_WINDOW_SECONDS:
+        times.popleft()
+    if len(times) >= STT_UPLOADS_PER_USER:
+        retry_after = int(STT_UPLOAD_WINDOW_SECONDS - (now - times[0])) + 1
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Bạn gửi quá nhiều bản ghi. Vui lòng chờ {retry_after} giây rồi thử lại.",
+            headers={"Retry-After": str(retry_after)},
+        )
+    times.append(now)
+
+
+async def _run_stt_job(job, **kwargs) -> None:
+    global _stt_pending
+    _stt_pending += 1
+    try:
+        await job(**kwargs)
+    finally:
+        _stt_pending -= 1
 
 
 async def _require_export_access(
@@ -1511,6 +1558,7 @@ async def transcribe_session_audio(
     if session_row["status"] != "IN_PROGRESS":
         raise HTTPException(status_code=400, detail="Session đã hoàn thành, không thể dùng STT nữa.")
 
+    _check_stt_capacity(current_user.id)
     _validate_stt_upload(audio)
     raw_bytes = await audio.read()
     if not raw_bytes:
@@ -1551,6 +1599,7 @@ async def transcribe_session_audio(
     feedback_language = "vi" if str(language or ui_language).strip().lower() == "vi" else "en"
 
     background_tasks.add_task(
+        _run_stt_job,
         process_voice_answer_background,
         answer_id=answer_id,
         session_id=session_id,
@@ -1572,7 +1621,7 @@ async def transcribe_session_video(
     background_tasks: BackgroundTasks,
     video: UploadFile = File(...),
     language: str | None = Form(None),
-    telemetry_data: str | None = Form(None),
+    telemetry_data: str | None = Form(None, max_length=MAX_TELEMETRY_BYTES),
     question_id: int | None = Form(None),
     db: asyncpg.Connection = Depends(get_db),
     current_user: UserOut = Depends(get_current_user),
@@ -1590,6 +1639,7 @@ async def transcribe_session_video(
     if session_row["status"] != "IN_PROGRESS":
         raise HTTPException(status_code=400, detail="Session đã hoàn thành, không thể dùng video STT nữa.")
 
+    _check_stt_capacity(current_user.id)
     _validate_stt_upload(video)
     raw_bytes = await video.read()
     if not raw_bytes:
@@ -1639,6 +1689,7 @@ async def transcribe_session_video(
     feedback_language = "vi" if str(language or ui_language).strip().lower() == "vi" else "en"
 
     background_tasks.add_task(
+        _run_stt_job,
         process_video_answer_background,
         answer_id=answer_id,
         session_id=session_id,

@@ -166,6 +166,8 @@ def transcribe_audio_bytes(*, audio_bytes: bytes, original_filename: str, langua
         input_path = work_dir / f"input{suffix}"
         input_path.write_bytes(audio_bytes)
 
+        # Without a timeout the caller gives up while ffmpeg or whisper keeps running and holding RAM.
+        timeout = settings.interview_stt_timeout_seconds
         wav_path = _ffmpeg_output_path(work_dir)
         subprocess.run(
             [
@@ -185,6 +187,7 @@ def transcribe_audio_bytes(*, audio_bytes: bytes, original_filename: str, langua
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            timeout=timeout,
         )
 
         output_prefix = str(work_dir / "transcript")
@@ -198,6 +201,7 @@ def transcribe_audio_bytes(*, audio_bytes: bytes, original_filename: str, langua
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            timeout=timeout,
         )
 
         transcript_path = Path(f"{output_prefix}.txt")
