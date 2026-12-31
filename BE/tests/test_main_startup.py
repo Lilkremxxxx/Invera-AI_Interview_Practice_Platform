@@ -116,12 +116,15 @@ def _sql_files():
     return sorted(p.name for p in (main.BASE_DIR / "migrations").glob("*.sql"))
 
 
-def test_migrations_seed_legacy_db_without_running_sql(monkeypatch):
+def test_migrations_seed_legacy_db_and_run_only_newer_files(monkeypatch):
     conn = FakeConn(has_schema=True)
     _run_migrations(monkeypatch, conn)
-    assert not [s for s in conn.executed if "CREATE TABLE IF NOT EXISTS schema_migrations" not in s]
+    newer = [f for f in _sql_files() if f > "024_add_redeem_codes.sql"]
+    assert len(main.LEGACY_MIGRATIONS) == 24 and not set(newer) & set(main.LEGACY_MIGRATIONS)
     assert sorted(conn.inserted) == _sql_files()
-    assert len(conn.inserted) == 24
+    executed = [s for s in conn.executed if "CREATE TABLE IF NOT EXISTS schema_migrations" not in s]
+    assert executed == [(main.BASE_DIR / "migrations" / f).read_text(encoding="utf-8") for f in newer]
+    assert any("token_version" in s for s in executed)
 
 
 def test_migrations_run_only_missing_file(monkeypatch):
@@ -136,7 +139,7 @@ def test_migrations_empty_db_runs_all(monkeypatch):
     conn = FakeConn(has_schema=False)
     _run_migrations(monkeypatch, conn)
     assert sorted(conn.inserted) == _sql_files()
-    assert len([s for s in conn.executed if "schema_migrations" not in s]) == 24
+    assert len([s for s in conn.executed if "schema_migrations" not in s]) == len(_sql_files())
 
 
 def _paths(m):

@@ -407,7 +407,7 @@ async def _authenticate_ws_user(websocket: WebSocket, db: asyncpg.Connection) ->
             detail="Invalid access token.",
         ) from exc
 
-    return await _load_user_out_by_email(db, email)
+    return await _load_user_out_by_email(db, email, token_version=payload.get("token_version", 0))
 
 
 async def _load_session_bundle(

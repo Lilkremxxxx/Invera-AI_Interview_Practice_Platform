@@ -102,13 +102,29 @@ async def reject_cross_origin_cookie_writes(request: Request, call_next):
     return await call_next(request)
 
 
+# Must match the URLs in FE/src/components/interview/WebcamTelemetry.tsx; pinned so other npm packages stay blocked.
+MEDIAPIPE_WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.8/wasm/"
+MEDIAPIPE_MODELS = "https://storage.googleapis.com/mediapipe-models/"
+
+BASE_CSP = "frame-ancestors 'none'; object-src 'none'; base-uri 'self'"
+CONTENT_SECURITY_POLICY = "; ".join([
+    BASE_CSP,
+    "default-src 'self'",
+    f"script-src 'self' 'wasm-unsafe-eval' {MEDIAPIPE_WASM}",
+    # Radix, Sonner and the chart component inject <style> tags at runtime.
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com",
+    # Older Safari does not match wss: with 'self', so the live interview host is spelled out.
+    f"connect-src 'self' wss://{CANONICAL_HOST} {MEDIAPIPE_WASM} {MEDIAPIPE_MODELS}",
+    "form-action 'self'",
+])
+
 SECURITY_HEADERS = {
     "X-Frame-Options": "DENY",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "Strict-Transport-Security": "max-age=31536000",
-    # Minimal CSP that cannot break the SPA; tighten script/style sources once audited.
-    "Content-Security-Policy": "frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
+    "Content-Security-Policy": CONTENT_SECURITY_POLICY,
     "Permissions-Policy": "camera=(self), microphone=(self), geolocation=()",
 }
 
@@ -116,6 +132,9 @@ SECURITY_HEADERS = {
 @app.middleware("http")
 async def add_security_headers(request: Request, call_next):
     response = await call_next(request)
+    # Swagger and ReDoc need inline scripts; both URLs are None unless API_DOCS_ENABLED=true.
+    if request.url.path in (request.app.docs_url, request.app.redoc_url):
+        response.headers["Content-Security-Policy"] = BASE_CSP
     for name, value in SECURITY_HEADERS.items():
         response.headers.setdefault(name, value)
     return response
