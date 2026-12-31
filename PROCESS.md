@@ -1,9 +1,9 @@
 # PROCESS: Invera, vòng làm lại
 
 - **Giai đoạn hiện tại:** 1. Khám phá
-- **Việc kế tiếp:** xong Pha 1 (nền móng), rồi dựng phép thử 2A; chủ dự án nói chuyện với khoảng 5 người dùng (2B)
+- **Việc kế tiếp:** dựng phép thử 2A; chủ dự án nói chuyện với khoảng 5 người dùng (2B)
 - **Công cụ đi kèm:** Superpowers có, ECC có (31/12/2026)
-- **Cập nhật lần cuối:** 31/12/2026
+- **Cập nhật lần cuối:** 01/01/2027
 
 ## Các giai đoạn
 
@@ -15,7 +15,7 @@ Trạng thái: `chưa bắt đầu`, `đang làm`, `GO`, `NO-GO`, `MIỄN`. GO p
 | 2 | Yêu cầu | chưa bắt đầu | | |
 | 3 | UX/UI (dừng hẳn) | chưa bắt đầu | Xem cổng 3 | |
 | 4 | Kiến trúc | chưa bắt đầu | | |
-| 5 | Nền móng | NO-GO | Xem cổng 5; Pha 1 đang làm | 31/12/2026 |
+| 5 | Nền móng | GO | Xem cổng 5; Pha 1 đã merge và triển khai | 01/01/2027 |
 | 6 | Xây dựng | chưa bắt đầu | | |
 | 7 | Kiểm thử (dừng hẳn) | chưa bắt đầu | | |
 | 8 | Sẵn sàng vận hành (dừng hẳn) | chưa bắt đầu | | |
@@ -44,11 +44,11 @@ Việc chặn: 2A (khoảng 3 ngày), 2B (5 cuộc trò chuyện).
 
 Việc chặn: 2C.
 
-### Cổng 5 (nền móng): NO-GO
+### Cổng 5 (nền móng): GO
 
 | Điều kiện | Bằng chứng | Trạng thái |
 |---|---|---|
-| CI chặn được thay đổi hỏng | CI có test, kiểm kiểu, build và quét bí mật; quét lỗ hổng thư viện mới chỉ cảnh báo. Chưa thử chặn một thay đổi hỏng trên GitHub | THIẾU |
+| CI chặn được thay đổi hỏng | 01/01/2027: đẩy một test cố ý sai lên nhánh tạm, job `backend` báo đỏ, các job khác xanh. CI có test, Postgres thật, kiểm kiểu, build và quét bí mật; quét lỗ hổng thư viện mới chỉ cảnh báo | OK |
 | Không có bí mật trong Git | Đã rà lịch sử Git; CI quét bí mật trên mỗi lần push | OK |
 
 ## Pha 0 (sửa gấp)
