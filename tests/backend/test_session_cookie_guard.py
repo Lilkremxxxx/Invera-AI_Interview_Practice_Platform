@@ -35,9 +35,10 @@ def _fake_db():
     async def override():
         yield Db()
 
-    app.main.app.dependency_overrides[get_db] = override
+    # client.app, not app.main.app: test_main_startup reloads app.main and replaces that object.
+    client.app.dependency_overrides[get_db] = override
     yield
-    app.main.app.dependency_overrides.pop(get_db, None)
+    client.app.dependency_overrides.pop(get_db, None)
 
 
 def _logout(**headers):
