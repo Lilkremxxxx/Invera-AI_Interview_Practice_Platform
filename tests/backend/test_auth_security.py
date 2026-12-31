@@ -79,6 +79,7 @@ def _unverified_row():
         "email_verified": False,
         "verification_code": "123456",
         "verification_code_expires": datetime.now(timezone.utc) + timedelta(minutes=5),
+        "token_version": 0,
         "password_hash": "x",
         "provider": "local",
     }
@@ -100,7 +101,7 @@ def test_login_unknown_email_looks_like_wrong_password(monkeypatch):
 
     class Db(FakeDb):
         async def fetchrow(self, query, *params):
-            if "password_hash, provider, email_verified FROM users" in query:
+            if "password_hash, provider, email_verified, token_version FROM users" in query:
                 return self.user_row if params[0] == "u@example.com" else None
             return None
 
@@ -128,6 +129,9 @@ class _OAuthDb(FakeDb):
         if "SELECT id, email, is_admin, email_verified FROM users" in query:
             return self.user_row
         return None
+
+    async def fetchval(self, query, *params):
+        return 0  # UPDATE ... RETURNING token_version
 
 
 @pytest.mark.parametrize("verified", [False, True])
@@ -243,7 +247,7 @@ def test_verify_email_correct_code_after_failures_succeeds_and_clears_counter(mo
 
 
 def test_login_success_after_failures_clears_counter(monkeypatch):
-    row = {"id": uuid.uuid4(), "email": "u@example.com", "password_hash": "h", "provider": "local", "email_verified": True}
+    row = {"id": uuid.uuid4(), "email": "u@example.com", "password_hash": "h", "provider": "local", "email_verified": True, "token_version": 0}
 
     class Db(FakeDb):
         async def fetchrow(self, query, *params):
@@ -317,7 +321,7 @@ def test_get_current_user_reads_cookie_then_bearer(monkeypatch):
     import asyncio
     from fastapi import HTTPException
 
-    async def fake_load(db, email):
+    async def fake_load(db, email, *, token_version):
         return email
 
     monkeypatch.setattr(auth_module, "_load_user_out_by_email", fake_load)

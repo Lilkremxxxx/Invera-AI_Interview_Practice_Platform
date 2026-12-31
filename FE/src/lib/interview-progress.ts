@@ -5,6 +5,8 @@ type TelemetrySnapshot = {
   speakingPace?: number | null;
   fillerWordsCount?: number | null;
   presentationConfidence?: number | null;
+  blinkRatio?: number | null;
+  avgTensionScore?: number | null;
   followUp?: TelemetrySnapshot | null;
 };
 

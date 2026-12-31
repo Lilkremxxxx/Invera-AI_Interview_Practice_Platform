@@ -8,7 +8,7 @@ import Dashboard from "../pages/Dashboard";
 vi.mock("recharts", () => ({
   ResponsiveContainer: ({ children }: any) => (
     <div>
-      {React.isValidElement(children) ? React.cloneElement(children, { children: null }) : null}
+      {React.isValidElement(children) ? React.cloneElement(children as React.ReactElement, { children: null }) : null}
       <div data-testid="chart-tooltip">custom-tooltip</div>
     </div>
   ),

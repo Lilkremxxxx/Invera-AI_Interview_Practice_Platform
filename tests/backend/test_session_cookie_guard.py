@@ -35,9 +35,10 @@ def _fake_db():
     async def override():
         yield Db()
 
-    app.main.app.dependency_overrides[get_db] = override
+    # client.app, not app.main.app: test_main_startup reloads app.main and replaces that object.
+    client.app.dependency_overrides[get_db] = override
     yield
-    app.main.app.dependency_overrides.pop(get_db, None)
+    client.app.dependency_overrides.pop(get_db, None)
 
 
 def _logout(**headers):
@@ -99,7 +100,7 @@ def _ws(cookies, origin=None, query=None):
 def test_ws_accepts_cookie_with_allowed_origin(monkeypatch):
     from app.core.security import create_access_token
 
-    async def fake_load(db, email):
+    async def fake_load(db, email, *, token_version):
         return email
 
     monkeypatch.setattr(sessions_module, "_load_user_out_by_email", fake_load)

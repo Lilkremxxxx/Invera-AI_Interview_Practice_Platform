@@ -99,6 +99,7 @@ class Settings:
     interview_stt_max_upload_mb: int = int(os.getenv("INTERVIEW_STT_MAX_UPLOAD_MB", "25"))
     interview_stt_concurrency: int = int(os.getenv("INTERVIEW_STT_CONCURRENCY", "1"))
     interview_stt_timeout_seconds: float = float(os.getenv("INTERVIEW_STT_TIMEOUT_SECONDS", "180"))
+    interview_stt_temp_max_age_hours: float = float(os.getenv("INTERVIEW_STT_TEMP_MAX_AGE_HOURS", "24"))
     interview_stt_cleanup_enabled: bool = os.getenv("INTERVIEW_STT_CLEANUP_ENABLED", "true").lower() == "true"
     interview_stt_cleanup_max_tokens: int = int(os.getenv("INTERVIEW_STT_CLEANUP_MAX_TOKENS", "160"))
     interview_stt_realtime_enabled: bool = os.getenv("INTERVIEW_STT_REALTIME_ENABLED", "true").lower() == "true"

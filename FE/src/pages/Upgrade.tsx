@@ -220,7 +220,7 @@ export default function Upgrade() {
     void refreshUser();
 
     if (paymentState === 'success') {
-      let successDesc = text.paymentSuccessToastDescription;
+      let successDesc: string = text.paymentSuccessToastDescription;
       if (paymentPlan) {
         if (paymentPlan === 'additional_sessions') {
           successDesc = language === 'vi'
@@ -451,7 +451,7 @@ export default function Upgrade() {
                             `Purchase ${order.billing_period} sessions`
                           )
                         ) : (
-                          `${order.plan_tier.toUpperCase()} · ${formatBillingPeriod(order.billing_period, language)}`
+                          `${order.plan_tier.toUpperCase()} · ${formatBillingPeriod(order.billing_period as 'month' | 'year', language)}`
                         )}
                       </div>
                       <div className="text-sm text-muted-foreground">

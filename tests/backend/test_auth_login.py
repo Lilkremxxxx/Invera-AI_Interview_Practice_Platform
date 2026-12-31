@@ -18,7 +18,7 @@ class FakeDb:
         self.user_row = user_row
 
     async def fetchrow(self, query, *params):
-        if "SELECT id, email, password_hash, provider, email_verified FROM users" in query:
+        if "SELECT id, email, password_hash, provider, email_verified, token_version FROM users" in query:
             return self.user_row
         return None
 
@@ -44,6 +44,7 @@ def test_login_returns_bearer_token_for_verified_local_user(monkeypatch):
         "password_hash": "hashed-password",
         "provider": "local",
         "email_verified": True,
+        "token_version": 7,
     }
     app = _build_app(FakeDb(user_row))
 
@@ -69,4 +70,4 @@ def test_login_returns_bearer_token_for_verified_local_user(monkeypatch):
     for part in ("invera_session=jwt-token", "httponly", "secure", "samesite=lax", "path=/",
                  f"max-age={auth_module.settings.access_token_expire_minutes * 60}"):
         assert part in cookie
-    assert created_tokens == [{"data": {"sub": "user@example.com"}, "expires_delta": created_tokens[0]["expires_delta"]}]
+    assert [t["data"] for t in created_tokens] == [{"sub": "user@example.com", "token_version": 7}]

@@ -30,6 +30,7 @@ CLAUDE.md
 EXE101
 *.md
 !README.md
+!PROCESS.md
 Caddyfile
 output/
 EXE101/
