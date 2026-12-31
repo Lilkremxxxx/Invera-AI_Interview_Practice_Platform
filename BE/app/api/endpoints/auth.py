@@ -64,7 +64,8 @@ async def _neutralize_credentials(db: asyncpg.Connection, user_id) -> None:
     await db.execute(
         """
         UPDATE users
-        SET password_hash = $1, reset_token = NULL, reset_token_expires = NULL
+        SET password_hash = $1, reset_token = NULL, reset_token_expires = NULL,
+            token_version = token_version + 1
         WHERE id = $2
         """,
         hash_password(secrets.token_urlsafe(32)),
@@ -282,18 +283,21 @@ async def _activate_admin_invite_if_needed(db: asyncpg.Connection, email: str) -
     return True
 
 
-async def _load_user_out_by_email(db: asyncpg.Connection, email: str) -> UserOut:
+async def _load_user_out_by_email(
+    db: asyncpg.Connection, email: str, *, token_version: int | None = None
+) -> UserOut:
+    """Callers authenticating a JWT must pass its token_version, or revoked tokens are accepted."""
     normalized_email = _normalize_email(email)
     await _ensure_primary_admin_privilege(db, normalized_email)
     user = await db.fetchrow(
         """
-        SELECT id
+        SELECT id, token_version
         FROM users
         WHERE email = $1
         """,
         normalized_email,
     )
-    if user is None:
+    if user is None or (token_version is not None and token_version != user["token_version"]):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Không thể xác thực quyền truy cập!",
@@ -436,7 +440,7 @@ async def login(
     fail_key = f"login:{normalized_email}"
     await _ensure_primary_admin_privilege(db, normalized_email)
     user = await db.fetchrow(
-        "SELECT id, email, password_hash, provider, email_verified FROM users WHERE email = $1",
+        "SELECT id, email, password_hash, provider, email_verified, token_version FROM users WHERE email = $1",
         normalized_email,
     )
     # Check, compare and record run with no await in between, so parallel requests can't all slip through.
@@ -456,7 +460,7 @@ async def login(
 
     access_token_expires = timedelta(minutes=settings.access_token_expire_minutes)
     access_token = create_access_token(
-        data={"sub": user["email"]}, expires_delta=access_token_expires
+        data={"sub": user["email"], "token_version": user["token_version"]}, expires_delta=access_token_expires
     )
     _set_session_cookie(response, access_token)
     return {"ok": True}
@@ -483,7 +487,8 @@ async def get_current_user(
     except JWTError:
         raise credentials_exception
 
-    return await _load_user_out_by_email(db, email)
+    # Tokens issued before versioning have no claim and count as version 0.
+    return await _load_user_out_by_email(db, email, token_version=payload.get("token_version", 0))
 
 
 # 3. /me
@@ -493,7 +498,23 @@ async def read_users_me(current_user: UserOut = Depends(get_current_user)):
 
 
 @router.post("/logout")
-async def logout(response: Response):
+async def logout(
+    request: Request,
+    response: Response,
+    db: asyncpg.Connection = Depends(get_db),
+    bearer: Optional[str] = Depends(oauth2_scheme),
+):
+    try:
+        payload = jwt.decode(request.cookies.get(SESSION_COOKIE) or bearer, SECRET_KEY, algorithms=[ALGORITHM])
+    except JWTError:
+        payload = None
+    if payload:
+        # Signs out every device; matching the version stops an already revoked token from doing it again.
+        await db.execute(
+            "UPDATE users SET token_version = token_version + 1 WHERE email = $1 AND token_version = $2",
+            payload.get("sub"),
+            payload.get("token_version", 0),
+        )
     response.delete_cookie(SESSION_COOKIE, path="/", secure=True, httponly=True, samesite="lax")
     return {"ok": True}
 
@@ -505,7 +526,8 @@ async def verify_email(req: VerifyEmailRequest, response: Response, db: asyncpg.
 
     user = await db.fetchrow(
         """
-        SELECT id, email, created_at, is_admin, email_verified, verification_code, verification_code_expires
+        SELECT id, email, created_at, is_admin, email_verified, verification_code, verification_code_expires,
+               token_version
         FROM users
         WHERE email = $1
         """,
@@ -559,7 +581,9 @@ async def verify_email(req: VerifyEmailRequest, response: Response, db: asyncpg.
     await _ensure_primary_admin_privilege(db, user["email"])
     current_user = await _load_user_out_by_email(db, user["email"])
 
-    _set_session_cookie(response, create_access_token(data={"sub": user["email"]}))
+    _set_session_cookie(
+        response, create_access_token(data={"sub": user["email"], "token_version": user["token_version"]})
+    )
     return EmailVerificationResponse(
         message=(
             "Xác thực email thành công. Tài khoản admin đã được kích hoạt."
@@ -694,7 +718,8 @@ async def reset_password(req: ResetPasswordRequest, db: asyncpg.Connection = Dep
         
     hashed_pwd = hash_password(req.new_password)
     await db.execute(
-        "UPDATE users SET password_hash = $1, reset_token = NULL, reset_token_expires = NULL WHERE id = $2",
+        "UPDATE users SET password_hash = $1, reset_token = NULL, reset_token_expires = NULL, "
+        "token_version = token_version + 1 WHERE id = $2",
         hashed_pwd, user["id"]
     )
         
@@ -725,8 +750,8 @@ async def process_oauth_login(
     if not user["email_verified"]:
         await _neutralize_credentials(db, user["id"])
 
-    # Update provider info if needed (link account)
-    await db.execute(
+    # Update provider info if needed (link account); re-read the version, _neutralize_credentials may have bumped it.
+    token_version = await db.fetchval(
         """
         UPDATE users
         SET provider = $1,
@@ -736,6 +761,7 @@ async def process_oauth_login(
             verification_code_expires = NULL,
             updated_at = NOW()
         WHERE id = $3
+        RETURNING token_version
         """,
         provider, provider_id, user["id"]
     )
@@ -743,7 +769,7 @@ async def process_oauth_login(
     # Generate JWT
     access_token_expires = timedelta(minutes=settings.access_token_expire_minutes)
     access_token = create_access_token(
-        data={"sub": user["email"]}, expires_delta=access_token_expires
+        data={"sub": user["email"], "token_version": token_version}, expires_delta=access_token_expires
     )
     return access_token
 

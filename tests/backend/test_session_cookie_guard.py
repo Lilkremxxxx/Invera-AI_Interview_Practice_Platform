@@ -99,7 +99,7 @@ def _ws(cookies, origin=None, query=None):
 def test_ws_accepts_cookie_with_allowed_origin(monkeypatch):
     from app.core.security import create_access_token
 
-    async def fake_load(db, email):
+    async def fake_load(db, email, *, token_version):
         return email
 
     monkeypatch.setattr(sessions_module, "_load_user_out_by_email", fake_load)
