@@ -1,0 +1,11 @@
+# Text-to-speech engines, imported lazily by app/services/interview_tts.py. Several GB with torch,
+# so CI and most local setups skip this file.
+-r requirements.txt
+vieneu==2.7.0
+kokoro-onnx==0.5.0
+# Not published on PyPI.
+kittentts @ https://github.com/KittenML/KittenTTS/releases/download/0.8.1/kittentts-0.8.1-py3-none-any.whl#sha256=482a436c4f1f3192153710376e459ff3689517ebcda7c2b051e2fd4187b41851
+soundfile==0.13.1
+# Model runtimes behind the engines above, pinned so a reinstall does not swap them.
+torch==2.11.0
+onnxruntime==1.25.1

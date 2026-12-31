@@ -77,7 +77,7 @@ Requirements: Python 3.11+, Node 20+, PostgreSQL.
 ```bash
 # Backend
 python -m venv BE/.venv
-BE/.venv/bin/pip install -r BE/requirements.txt
+BE/.venv/bin/pip install -r BE/requirements-dev.txt   # runtime + test packages
 cp BE/.env.example BE/.env        # fill in PG_* and SECRET_KEY at minimum
 cd BE && .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 9000 --reload
 ```
@@ -90,7 +90,7 @@ echo "VITE_API_BASE_URL=http://127.0.0.1:9000/api" > .env.development.local
 npm run dev
 ```
 
-Optional features turn on with their own variables in `BE/.env`: Google sign-in (`GOOGLE_*`), AI scoring (`DEEPSEEK_*`), PayOS (`PAYOS_*`) and SMTP email (`SMTP_*`). `BE/.env.example` lists them all.
+Optional features turn on with their own variables in `BE/.env`: Google sign-in (`GOOGLE_*`), AI scoring (`DEEPSEEK_*`), PayOS (`PAYOS_*`) and SMTP email (`SMTP_*`). `BE/.env.example` lists them all. Spoken questions need the text-to-speech engines in `BE/requirements-speech.txt` (several GB with torch).
 
 Health check: `GET /healthz`. Swagger UI is served at `/api/docs` when `API_DOCS_ENABLED=true`.
 

@@ -1,17 +1,21 @@
-fastapi>=0.110.0
-uvicorn[standard]>=0.29.0
-asyncpg>=0.29.0
-PyJWT>=2.10
-argon2-cffi>=23.1.0
-passlib[argon2]>=1.7.4
-python-dotenv>=1.0.0
-pydantic>=2.0.0
-python-multipart>=0.0.18
-httpx>=0.27.0
-pytest>=8.0.0
-python-docx>=1.1.2
-reportlab>=4.0.0
-pypdf>=4.0.0
-openpyxl>=3.1.0
-vosk>=0.3.45
-google-genai>=1.20.0
+# Direct dependencies, pinned to the versions running in production.
+fastapi==0.135.1
+# Pinned because FastAPI has no upper bound and would otherwise pull the 1.x major.
+starlette==0.52.1
+uvicorn[standard]==0.42.0
+asyncpg==0.31.0
+PyJWT==2.15.1
+argon2-cffi==25.1.0
+passlib[argon2]==1.7.4
+python-dotenv==1.2.2
+pydantic==2.12.5
+python-multipart==0.0.22
+httpx==0.28.1
+python-docx==1.2.0
+reportlab==4.4.10
+pypdf==6.12.1
+openpyxl==3.1.5
+vosk==0.3.45
+google-genai==2.8.0
+# Windows has no system timezone database, and the admin endpoints need one at import.
+tzdata==2026.6; sys_platform == "win32"

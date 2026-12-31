@@ -21,7 +21,9 @@ This is the backend service for the **Invera AI Interview Practice Platform**, h
 
 1. Install dependencies:
    ```bash
-   pip install -r requirements.txt
+   pip install -r requirements.txt          # runtime
+   pip install -r requirements-dev.txt      # runtime + test packages
+   pip install -r requirements-speech.txt   # runtime + text-to-speech engines (several GB)
    ```
 
 2. Setup environment variables (refer to `.env.example`).
