@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Download, Loader2, Users, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Download, Loader2, Users, ChevronLeft, ChevronRight, Plus, Minus } from 'lucide-react';
 
 import { adminApi, AdminManagedUser } from '@/lib/api';
 import { Button } from '@/components/ui/button';
@@ -24,8 +24,11 @@ export default function AdminUsers() {
   const [createdMonthFilter, setCreatedMonthFilter] = useState<'all' | string>('all');
   const [createdYearFilter, setCreatedYearFilter] = useState<'all' | string>('all');
   const [planDrafts, setPlanDrafts] = useState<Record<string, { plan_tier: 'free_trial' | 'basic' | 'pro' | 'premium'; billing_period: 'month' | 'year' }>>({});
+  const [sessionAdjustments, setSessionAdjustments] = useState<Record<string, number>>({});
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
+  const [updatingSessionUserId, setUpdatingSessionUserId] = useState<string | null>(null);
   const [downloadingResumeUserId, setDownloadingResumeUserId] = useState<string | null>(null);
+  const [exportingUsers, setExportingUsers] = useState(false);
 
   // Pagination states
   const [currentPage, setCurrentPage] = useState(1);
@@ -76,6 +79,16 @@ export default function AdminUsers() {
     resumeMissing: language === 'vi' ? 'Chưa có' : 'Not uploaded',
     downloadResume: language === 'vi' ? 'Tải resume' : 'Download resume',
     downloadResumeFailed: language === 'vi' ? 'Không thể tải resume của user này.' : 'Unable to download this user resume.',
+    purchasedSessions: language === 'vi' ? 'Số phiên đã mua' : 'Purchased sessions',
+    remainingSessions: language === 'vi' ? 'Phiên còn lại' : 'Remaining sessions',
+    adjustSessions: language === 'vi' ? 'Thêm / trừ phiên' : 'Add / subtract sessions',
+    sessionDelta: language === 'vi' ? 'Δ phiên' : 'Δ sessions',
+    applySessions: language === 'vi' ? 'Áp dụng phiên' : 'Apply sessions',
+    sessionsUpdatedTitle: language === 'vi' ? 'Đã cập nhật phiên' : 'Session balance updated',
+    sessionsUpdatedDescription: language === 'vi' ? 'Số phiên bổ sung đã được lưu.' : 'The extra session balance was saved.',
+    sessionUpdateErrorTitle: language === 'vi' ? 'Không thể cập nhật phiên' : 'Unable to update sessions',
+    exportUsers: language === 'vi' ? 'Xuất Excel active users' : 'Export active users Excel',
+    exportUsersFailed: language === 'vi' ? 'Không thể xuất file Excel.' : 'Unable to export the Excel file.',
     noName: language === 'vi' ? 'Chưa có tên' : 'No name yet',
     locale: language === 'vi' ? 'vi-VN' : 'en-US',
   };
@@ -105,6 +118,16 @@ export default function AdminUsers() {
             plan_tier: (row.plan_tier ?? 'free_trial') as 'free_trial' | 'basic' | 'pro' | 'premium',
             billing_period: (row.plan_billing_period ?? 'month') as 'month' | 'year',
           };
+        }
+        return next;
+      });
+
+      setSessionAdjustments((current) => {
+        const next = { ...current };
+        for (const row of rows) {
+          if (typeof next[row.id] !== 'number') {
+            next[row.id] = 1;
+          }
         }
         return next;
       });
@@ -207,6 +230,48 @@ export default function AdminUsers() {
     }
   };
 
+  const handleSessionAdjustment = async (userId: string) => {
+    const delta = sessionAdjustments[userId] ?? 0;
+    if (delta === 0) return;
+    setUpdatingSessionUserId(userId);
+    try {
+      await adminApi.adjustUserAdditionalSessions(userId, { delta });
+      toast({ title: copy.sessionsUpdatedTitle, description: copy.sessionsUpdatedDescription });
+      await loadUsers();
+    } catch (err) {
+      toast({
+        title: copy.sessionUpdateErrorTitle,
+        description: err instanceof Error ? err.message : copy.retry,
+        variant: 'destructive',
+      });
+    } finally {
+      setUpdatingSessionUserId(null);
+    }
+  };
+
+  const handleExportUsers = async () => {
+    setExportingUsers(true);
+    try {
+      const { blob, filename } = await adminApi.exportActiveUsers();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename || `active-users-${new Date().toISOString().slice(0, 10)}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      toast({
+        title: copy.exportUsersFailed,
+        description: err instanceof Error ? err.message : copy.retry,
+        variant: 'destructive',
+      });
+    } finally {
+      setExportingUsers(false);
+    }
+  };
+
   return (
     <div className="space-y-8">
       <div>
@@ -216,11 +281,19 @@ export default function AdminUsers() {
 
       <Card className="border-border/50 shadow-sm">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Users className="w-5 h-5 text-accent" />
-            {copy.usersTitle}
-          </CardTitle>
-          <CardDescription>{copy.usersDescription}</CardDescription>
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <Users className="w-5 h-5 text-accent" />
+                {copy.usersTitle}
+              </CardTitle>
+              <CardDescription>{copy.usersDescription}</CardDescription>
+            </div>
+            <Button variant="outline" onClick={handleExportUsers} disabled={exportingUsers} className="w-full lg:w-auto">
+              {exportingUsers ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Download className="w-4 h-4 mr-2" />}
+              {copy.exportUsers}
+            </Button>
+          </div>
         </CardHeader>
         <CardContent className="space-y-5">
           <form onSubmit={handleSearchSubmit} className="grid gap-3 md:grid-cols-5">
@@ -321,7 +394,9 @@ export default function AdminUsers() {
                           </div>
                           <div className="text-sm text-muted-foreground">
                             {copy.sessionUsage}: <strong className="text-foreground">{managedUser.sessions_used ?? 0}</strong>
-                            {typeof managedUser.session_limit === 'number' ? ` / ${managedUser.session_limit}` : ' / Unlimited'} · {copy.expiresLabel}:{' '}
+                            {typeof managedUser.session_limit === 'number' ? ` / ${managedUser.session_limit}` : ' / Unlimited'} · {copy.purchasedSessions}:{' '}
+                            <strong className="text-foreground">{managedUser.additional_sessions_purchased ?? 0}</strong> · {copy.remainingSessions}:{' '}
+                            <strong className="text-foreground">{managedUser.additional_sessions ?? 0}</strong> · {copy.expiresLabel}:{' '}
                             <strong className="text-foreground">
                               {managedUser.plan_expires_at ? new Date(managedUser.plan_expires_at).toLocaleString(copy.locale) : '-'}
                             </strong> · {formatBillingPeriod(managedUser.plan_billing_period ?? null, language)}
@@ -369,17 +444,55 @@ export default function AdminUsers() {
                             <option value="month">Month</option>
                             <option value="year">Year</option>
                           </select>
-                          <Button onClick={() => handlePlanUpdate(managedUser.id)} disabled={updatingUserId === managedUser.id} className="w-full lg:w-auto">
-                            {updatingUserId === managedUser.id ? <Loader2 className="w-4 h-4 animate-spin" /> : copy.applyPlan}
-                          </Button>
-                          <Button variant="outline" onClick={() => handleCancelPlan(managedUser.id)} disabled={updatingUserId === managedUser.id} className="w-full lg:w-auto">
-                            {copy.cancelPlan}
-                          </Button>
-                          <Button
-                            variant="outline"
-                            onClick={() => handleDownloadResume(managedUser)}
-                            disabled={!managedUser.resume_uploaded || downloadingResumeUserId === managedUser.id}
-                            className="w-full lg:w-auto"
+                            <Button onClick={() => handlePlanUpdate(managedUser.id)} disabled={updatingUserId === managedUser.id} className="w-full lg:w-auto">
+                              {updatingUserId === managedUser.id ? <Loader2 className="w-4 h-4 animate-spin" /> : copy.applyPlan}
+                            </Button>
+                            <Button variant="outline" onClick={() => handleCancelPlan(managedUser.id)} disabled={updatingUserId === managedUser.id} className="w-full lg:w-auto">
+                              {copy.cancelPlan}
+                            </Button>
+                            <div className="col-span-2 flex w-full items-center gap-2 rounded-md border border-border bg-background p-2 md:col-span-3 lg:w-auto">
+                              <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{copy.sessionDelta}</span>
+                              <Input
+                                type="number"
+                                inputMode="numeric"
+                                className="h-9 w-24"
+                                value={sessionAdjustments[managedUser.id] ?? 0}
+                                onChange={(e) =>
+                                  setSessionAdjustments((current) => ({
+                                    ...current,
+                                    [managedUser.id]: Number(e.target.value || 0),
+                                  }))
+                                }
+                              />
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleSessionAdjustment(managedUser.id)}
+                                disabled={updatingSessionUserId === managedUser.id}
+                              >
+                                {updatingSessionUserId === managedUser.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4 mr-1" />}
+                                {copy.applySessions}
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() =>
+                                  setSessionAdjustments((current) => ({
+                                    ...current,
+                                    [managedUser.id]: -Math.abs(current[managedUser.id] ?? 1),
+                                  }))
+                                }
+                                disabled={updatingSessionUserId === managedUser.id}
+                              >
+                                <Minus className="w-4 h-4 mr-1" />
+                                -
+                              </Button>
+                            </div>
+                            <Button
+                              variant="outline"
+                              onClick={() => handleDownloadResume(managedUser)}
+                              disabled={!managedUser.resume_uploaded || downloadingResumeUserId === managedUser.id}
+                              className="w-full lg:w-auto"
                           >
                             {downloadingResumeUserId === managedUser.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4 mr-2" />}
                             {copy.downloadResume}

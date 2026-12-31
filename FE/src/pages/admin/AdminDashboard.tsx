@@ -71,7 +71,7 @@ export function AdminDashboard() {
     try {
       const [statsData, usersData] = await Promise.all([
         adminApi.getStats(),
-        adminApi.getUsers({ limit: 24, offset: 0 }),
+        adminApi.getUsers({ limit: 100, offset: 0 }),
       ]);
       setStats(statsData);
       setUsers(usersData || []);
@@ -170,12 +170,34 @@ export function AdminDashboard() {
   );
 
   const recentUsersChart = useMemo(() => {
-    const buckets = new Map<string, number>();
+    const now = new Date();
+    const dayOfWeek = now.getDay();
+    const daysToMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+    
+    const monday = new Date(now);
+    monday.setDate(now.getDate() - daysToMonday);
+    monday.setHours(0, 0, 0, 0);
+
+    const weekDays: { label: string; signups: number }[] = [];
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(monday);
+      d.setDate(monday.getDate() + i);
+      const label = d.toLocaleDateString(copy.locale, { day: '2-digit', month: '2-digit' });
+      weekDays.push({ label, signups: 0 });
+    }
+
     users.forEach((entry) => {
-      const key = new Date(entry.created_at).toLocaleDateString(copy.locale, { day: '2-digit', month: '2-digit' });
-      buckets.set(key, (buckets.get(key) || 0) + 1);
+      const entryDate = new Date(entry.created_at);
+      if (entryDate >= monday && entryDate <= now) {
+        const label = entryDate.toLocaleDateString(copy.locale, { day: '2-digit', month: '2-digit' });
+        const match = weekDays.find((wd) => wd.label === label);
+        if (match) {
+          match.signups += 1;
+        }
+      }
     });
-    return Array.from(buckets.entries()).map(([day, signups]) => ({ day, signups }));
+
+    return weekDays.map((wd) => ({ day: wd.label, signups: wd.signups }));
   }, [copy.locale, users]);
 
   const sessionStatusData = [

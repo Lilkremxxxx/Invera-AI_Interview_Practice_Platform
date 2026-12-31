@@ -50,6 +50,7 @@ class AdminManagedUserOut(BaseModel):
     sessions_used: int = 0
     session_limit: Optional[int] = None
     additional_sessions: int = 0
+    additional_sessions_purchased: int = 0
     can_start_new_session: bool = True
     can_use_qna: bool = False
     avg_score: Optional[float] = None
@@ -58,6 +59,11 @@ class AdminManagedUserOut(BaseModel):
 class AdminUserPlanUpdateRequest(BaseModel):
     plan_tier: Literal["free_trial", "basic", "pro", "premium"]
     billing_period: Literal["month", "year"] = "month"
+
+
+class AdminAdditionalSessionsAdjustRequest(BaseModel):
+    delta: int
+    reason: Optional[str] = None
 
 
 class AdminRedeemCodeCreateRequest(BaseModel):

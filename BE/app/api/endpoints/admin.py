@@ -11,10 +11,12 @@ import re
 from typing import Optional
 from urllib.parse import urlencode
 from datetime import datetime, timedelta
+from io import BytesIO
 from zoneinfo import ZoneInfo
 import asyncpg
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
+from openpyxl import Workbook
 
 from app.api.endpoints.auth import get_current_user
 from app.core.config import settings
@@ -23,6 +25,7 @@ from app.db.session import get_db
 from app.schemas.admin import (
     AdminInviteCreate,
     AdminInviteOut,
+    AdminAdditionalSessionsAdjustRequest,
     AdminRedeemCodeCreateRequest,
     AdminRedeemCodeOut,
     AdminManagedUserOut,
@@ -120,6 +123,173 @@ def _build_revenue_daily_breakdown(rows: list[asyncpg.Record]) -> list[dict[str,
     today = datetime.now(HO_CHI_MINH_TZ).date()
     days = [(today - timedelta(days=offset)).isoformat() for offset in range(29, -1, -1)]
     return [lookup.get(day, _revenue_metric_zero_row(day)) for day in days]
+
+
+def _build_user_filter_clauses(
+    *,
+    search: Optional[str] = None,
+    is_admin: Optional[bool] = None,
+    plan_tier: Optional[str] = None,
+    plan_status: Optional[str] = None,
+    email_verified: Optional[bool] = None,
+    created_day: Optional[int] = None,
+    created_month: Optional[int] = None,
+    created_year: Optional[int] = None,
+) -> tuple[list[str], list[object]]:
+    clauses: list[str] = []
+    params: list[object] = []
+
+    if search:
+        params.append(f"%{search.strip().lower()}%")
+        clauses.append(f"(LOWER(u.email) LIKE ${len(params)} OR LOWER(COALESCE(u.full_name, '')) LIKE ${len(params)})")
+    if is_admin is not None:
+        params.append(is_admin)
+        clauses.append(f"u.is_admin = ${len(params)}")
+    if plan_tier:
+        params.append(plan_tier.strip().lower())
+        clauses.append(f"u.plan_tier = ${len(params)}")
+    if plan_status:
+        params.append(plan_status.strip().lower())
+        clauses.append(f"u.plan_status = ${len(params)}")
+    if email_verified is not None:
+        params.append(email_verified)
+        clauses.append(f"u.email_verified = ${len(params)}")
+    if created_year is not None:
+        params.append(created_year)
+        clauses.append(f"EXTRACT(YEAR FROM (u.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')) = ${len(params)}")
+    if created_month is not None:
+        params.append(created_month)
+        clauses.append(f"EXTRACT(MONTH FROM (u.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')) = ${len(params)}")
+    if created_day is not None:
+        params.append(created_day)
+        clauses.append(f"EXTRACT(DAY FROM (u.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')) = ${len(params)}")
+
+    return clauses, params
+
+
+def _user_additional_sessions_purchased_sql(user_alias: str = "u") -> str:
+    return f"""
+        COALESCE((
+            SELECT SUM(
+                CASE
+                    WHEN po.plan_tier = 'additional_sessions' AND po.status = 'succeeded' THEN COALESCE(po.billing_period::int, 0)
+                    ELSE 0
+                END
+            )
+            FROM payment_orders po
+            WHERE po.user_id = {user_alias}.id
+        ), 0)::int
+    """
+
+
+async def _fetch_admin_managed_users(
+    db: asyncpg.Connection,
+    *,
+    clauses: list[str],
+    params: list[object],
+    limit: int | None = None,
+    offset: int | None = None,
+) -> list[asyncpg.Record]:
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    query_params = list(params)
+    limit_sql = ""
+    offset_sql = ""
+    if limit is not None:
+        query_params.append(limit)
+        limit_sql = f"LIMIT ${len(query_params)}"
+    if offset is not None:
+        query_params.append(offset)
+        offset_sql = f"OFFSET ${len(query_params)}"
+
+    rows = await db.fetch(
+        f"""
+        SELECT
+            u.id,
+            u.email,
+            u.created_at,
+            u.full_name,
+            u.is_admin,
+            u.provider,
+            u.email_verified,
+            u.plan_tier,
+            u.plan_status,
+            u.plan_billing_period,
+            u.plan_started_at,
+            u.plan_expires_at,
+            u.additional_sessions,
+            {_user_additional_sessions_purchased_sql()} AS additional_sessions_purchased,
+            COALESCE((
+                SELECT COUNT(DISTINCT s.id)
+                FROM sessions s
+                WHERE s.user_id = u.id
+            ), 0)::int AS session_count,
+            (
+                SELECT ROUND(AVG(a.score)::numeric, 1)::float
+                FROM sessions s
+                JOIN answers a ON a.session_id = s.id
+                WHERE s.user_id = u.id
+                  AND a.score > 0
+            ) AS avg_score
+        FROM users u
+        {where_sql}
+        ORDER BY u.created_at DESC
+        {limit_sql}
+        {offset_sql}
+        """,
+        *query_params,
+    )
+    return rows
+
+
+def _to_admin_managed_user_out(row: asyncpg.Record) -> AdminManagedUserOut:
+    sessions_used = int(row["session_count"] or 0)
+    entitlement = compute_entitlement(
+        is_admin=row["is_admin"],
+        plan_tier=row["plan_tier"],
+        plan_status=row["plan_status"],
+        plan_billing_period=row["plan_billing_period"],
+        plan_expires_at=row["plan_expires_at"],
+        sessions_used=sessions_used,
+        additional_sessions=row["additional_sessions"] or 0,
+    )
+    return AdminManagedUserOut(
+        id=row["id"],
+        email=row["email"],
+        created_at=row["created_at"],
+        full_name=row["full_name"],
+        is_admin=row["is_admin"],
+        is_primary_admin=_is_primary_admin_email(row["email"]),
+        provider=row["provider"],
+        email_verified=row["email_verified"],
+        plan_tier=entitlement["plan_tier"],
+        plan_status=entitlement["plan_status"],
+        plan_billing_period=entitlement["plan_billing_period"],
+        plan_started_at=row["plan_started_at"],
+        plan_expires_at=row["plan_expires_at"],
+        sessions_used=sessions_used,
+        session_limit=entitlement["session_limit"],
+        additional_sessions=row["additional_sessions"] or 0,
+        additional_sessions_purchased=int(row["additional_sessions_purchased"] or 0),
+        can_start_new_session=entitlement["can_start_new_session"],
+        can_use_qna=entitlement["can_use_qna"],
+        avg_score=float(row["avg_score"]) if row["avg_score"] is not None else None,
+    )
+
+
+async def _get_admin_managed_user(
+    db: asyncpg.Connection,
+    user_id: str,
+) -> AdminManagedUserOut | None:
+    rows = await _fetch_admin_managed_users(
+        db,
+        clauses=["u.id = $1"],
+        params=[user_id],
+        limit=1,
+        offset=0,
+    )
+    if not rows:
+        return None
+    return _to_admin_managed_user_out(rows[0])
 
 
 def _validate_question_payload(payload: AdminQuestionUpsert | AdminQuestionGenerateRequest) -> tuple[str, str, str, str]:
@@ -339,104 +509,94 @@ async def admin_list_users(
     created_month: Optional[int] = None,
     created_year: Optional[int] = None,
 ):
-    clauses: list[str] = []
-    params: list[object] = []
-
-    if search:
-        params.append(f"%{search.strip().lower()}%")
-        clauses.append(f"(LOWER(u.email) LIKE ${len(params)} OR LOWER(COALESCE(u.full_name, '')) LIKE ${len(params)})")
-    if is_admin is not None:
-        params.append(is_admin)
-        clauses.append(f"u.is_admin = ${len(params)}")
-    if plan_tier:
-        params.append(plan_tier.strip().lower())
-        clauses.append(f"u.plan_tier = ${len(params)}")
-    if plan_status:
-        params.append(plan_status.strip().lower())
-        clauses.append(f"u.plan_status = ${len(params)}")
-    if email_verified is not None:
-        params.append(email_verified)
-        clauses.append(f"u.email_verified = ${len(params)}")
-    if created_year is not None:
-        params.append(created_year)
-        clauses.append(f"EXTRACT(YEAR FROM (u.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')) = ${len(params)}")
-    if created_month is not None:
-        params.append(created_month)
-        clauses.append(f"EXTRACT(MONTH FROM (u.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')) = ${len(params)}")
-    if created_day is not None:
-        params.append(created_day)
-        clauses.append(f"EXTRACT(DAY FROM (u.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')) = ${len(params)}")
-
-    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
-    params.extend([limit, offset])
-
-    rows = await db.fetch(
-        f"""
-        SELECT
-            u.id,
-            u.email,
-            u.created_at,
-            u.full_name,
-            u.is_admin,
-            u.provider,
-            u.email_verified,
-            u.plan_tier,
-            u.plan_status,
-            u.plan_billing_period,
-            u.plan_started_at,
-            u.plan_expires_at,
-            u.additional_sessions,
-            COUNT(DISTINCT s.id) AS session_count,
-            ROUND(AVG(a.score)::numeric, 1)::float AS avg_score
-        FROM users u
-        LEFT JOIN sessions s ON s.user_id = u.id
-        LEFT JOIN answers a ON a.session_id = s.id AND a.score > 0
-        {where_sql}
-        GROUP BY
-            u.id, u.email, u.created_at, u.full_name, u.is_admin, u.provider,
-            u.email_verified, u.plan_tier, u.plan_status, u.plan_billing_period,
-            u.plan_started_at, u.plan_expires_at, u.additional_sessions
-        ORDER BY u.created_at DESC
-        LIMIT ${len(params) - 1} OFFSET ${len(params)}
-        """,
-        *params,
+    clauses, params = _build_user_filter_clauses(
+        search=search,
+        is_admin=is_admin,
+        plan_tier=plan_tier,
+        plan_status=plan_status,
+        email_verified=email_verified,
+        created_day=created_day,
+        created_month=created_month,
+        created_year=created_year,
     )
-    users: list[AdminManagedUserOut] = []
-    for row in rows:
-        sessions_used = int(row["session_count"] or 0)
-        entitlement = compute_entitlement(
-            is_admin=row["is_admin"],
-            plan_tier=row["plan_tier"],
-            plan_status=row["plan_status"],
-            plan_billing_period=row["plan_billing_period"],
-            plan_expires_at=row["plan_expires_at"],
-            sessions_used=sessions_used,
-            additional_sessions=row["additional_sessions"] or 0,
+    rows = await _fetch_admin_managed_users(
+        db,
+        clauses=clauses,
+        params=params,
+        limit=limit,
+        offset=offset,
+    )
+    return [_to_admin_managed_user_out(row) for row in rows]
+
+
+@router.get("/users/export/active", response_class=StreamingResponse)
+async def admin_export_active_users(
+    db: asyncpg.Connection = Depends(get_db),
+    _: UserOut = Depends(require_admin),
+):
+    clauses = [
+        "u.is_admin = FALSE",
+        "u.plan_status = 'active'",
+        f"(u.plan_tier IN ('basic', 'pro', 'premium') OR {_user_additional_sessions_purchased_sql()} > 0)",
+    ]
+    rows = await _fetch_admin_managed_users(db, clauses=clauses, params=[])
+
+    workbook = Workbook()
+    worksheet = workbook.active
+    worksheet.title = "Active users"
+    headers = [
+        "STT",
+        "Tên (nếu có)",
+        "Gmail",
+        "Gói",
+        "Loại",
+        "Số phiên mua thêm",
+        "Tổng số phiên",
+        "Số phiên đã hoàn thành",
+        "Số điểm trung bình",
+    ]
+    worksheet.append(headers)
+
+    def _plan_label(value: str) -> str:
+        return {
+            "free_trial": "Free",
+            "basic": "Basic",
+            "pro": "Pro",
+            "premium": "Premium",
+        }.get(value, value)
+
+    def _billing_label(value: Optional[str]) -> str:
+        return {
+            "month": "Tháng",
+            "year": "Năm",
+        }.get(value or "", "-")
+
+    for index, row in enumerate(rows, start=1):
+        user = _to_admin_managed_user_out(row)
+        worksheet.append(
+            [
+                index,
+                user.full_name or "",
+                user.email,
+                _plan_label(user.plan_tier),
+                _billing_label(user.plan_billing_period),
+                user.additional_sessions_purchased,
+                user.session_limit if user.session_limit is not None else "",
+                user.sessions_used,
+                user.avg_score if user.avg_score is not None else "",
+            ]
         )
-        users.append(
-            AdminManagedUserOut(
-                id=row["id"],
-                email=row["email"],
-                created_at=row["created_at"],
-                full_name=row["full_name"],
-                is_admin=row["is_admin"],
-                is_primary_admin=_is_primary_admin_email(row["email"]),
-                provider=row["provider"],
-                email_verified=row["email_verified"],
-                plan_tier=entitlement["plan_tier"],
-                plan_status=entitlement["plan_status"],
-                plan_billing_period=entitlement["plan_billing_period"],
-                plan_started_at=row["plan_started_at"],
-                plan_expires_at=row["plan_expires_at"],
-                sessions_used=sessions_used,
-                session_limit=entitlement["session_limit"],
-                additional_sessions=row["additional_sessions"] or 0,
-                can_start_new_session=entitlement["can_start_new_session"],
-                can_use_qna=entitlement["can_use_qna"],
-                avg_score=float(row["avg_score"]) if row["avg_score"] is not None else None,
-            )
+
+    buffer = BytesIO()
+    workbook.save(buffer)
+    buffer.seek(0)
+    filename = f"active-users-{datetime.now(HO_CHI_MINH_TZ).strftime('%Y%m%d-%H%M%S')}.xlsx"
+    headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
+    return StreamingResponse(
+        iter([buffer.getvalue()]),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers=headers,
     )
-    return users
 
 
 @router.get("/redeem-codes", response_model=list[AdminRedeemCodeOut])
@@ -483,14 +643,7 @@ async def admin_update_user_plan(
     db: asyncpg.Connection = Depends(get_db),
     _: UserOut = Depends(require_primary_admin),
 ):
-    target = await db.fetchrow(
-        """
-        SELECT id, email, created_at, full_name, is_admin, provider, email_verified
-        FROM users
-        WHERE id = $1
-        """,
-        user_id,
-    )
+    target = await _get_admin_managed_user(db, user_id)
     if not target:
         raise HTTPException(status_code=404, detail="Không tìm thấy user cần cập nhật gói.")
 
@@ -518,69 +671,72 @@ async def admin_update_user_plan(
             billing_period=payload.billing_period,
         )
 
-    updated = await db.fetchrow(
+    updated = await _get_admin_managed_user(db, user_id)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Không thể tải lại user sau khi cập nhật gói.")
+    return updated
+
+
+@router.post("/users/{user_id}/additional-sessions", response_model=AdminManagedUserOut)
+async def admin_adjust_additional_sessions(
+    user_id: str,
+    payload: AdminAdditionalSessionsAdjustRequest,
+    db: asyncpg.Connection = Depends(get_db),
+    _: UserOut = Depends(require_primary_admin),
+):
+    target = await db.fetchrow(
         """
-        SELECT
-            u.id,
-            u.email,
-            u.created_at,
-            u.full_name,
-            u.is_admin,
-            u.provider,
-            u.email_verified,
-            u.plan_tier,
-            u.plan_status,
-            u.plan_billing_period,
-            u.plan_started_at,
-            u.plan_expires_at,
-            u.additional_sessions,
-            COUNT(DISTINCT s.id) AS session_count,
-            ROUND(AVG(a.score)::numeric, 1)::float AS avg_score
-        FROM users u
-        LEFT JOIN sessions s ON s.user_id = u.id
-        LEFT JOIN answers a ON a.session_id = s.id AND a.score > 0
-        WHERE u.id = $1
-        GROUP BY
-            u.id, u.email, u.created_at, u.full_name, u.is_admin, u.provider,
-            u.email_verified, u.plan_tier, u.plan_status, u.plan_billing_period,
-            u.plan_started_at, u.plan_expires_at, u.additional_sessions
+        SELECT id, email, is_admin
+        FROM users
+        WHERE id = $1
         """,
         user_id,
     )
-    if not updated:
-        raise HTTPException(status_code=404, detail="Không thể tải lại user sau khi cập nhật gói.")
+    if not target:
+        raise HTTPException(status_code=404, detail="Không tìm thấy user cần cập nhật phiên.")
+    if target["is_admin"]:
+        raise HTTPException(status_code=400, detail="Không thể thay đổi phiên của tài khoản admin.")
+    if payload.delta == 0:
+        raise HTTPException(status_code=400, detail="Delta phiên phải khác 0.")
 
-    sessions_used = int(updated["session_count"] or 0)
-    entitlement = compute_entitlement(
-        is_admin=updated["is_admin"],
-        plan_tier=updated["plan_tier"],
-        plan_status=updated["plan_status"],
-        plan_billing_period=updated["plan_billing_period"],
-        plan_expires_at=updated["plan_expires_at"],
-        sessions_used=sessions_used,
-        additional_sessions=updated["additional_sessions"] or 0,
+    current = await db.fetchrow(
+        """
+        SELECT additional_sessions
+        FROM users
+        WHERE id = $1
+        """,
+        user_id,
     )
-    return AdminManagedUserOut(
-        id=updated["id"],
-        email=updated["email"],
-        created_at=updated["created_at"],
-        full_name=updated["full_name"],
-        is_admin=updated["is_admin"],
-        is_primary_admin=_is_primary_admin_email(updated["email"]),
-        provider=updated["provider"],
-        email_verified=updated["email_verified"],
-        plan_tier=entitlement["plan_tier"],
-        plan_status=entitlement["plan_status"],
-        plan_billing_period=entitlement["plan_billing_period"],
-        plan_started_at=updated["plan_started_at"],
-        plan_expires_at=updated["plan_expires_at"],
-        sessions_used=sessions_used,
-        session_limit=entitlement["session_limit"],
-        additional_sessions=updated["additional_sessions"] or 0,
-        can_start_new_session=entitlement["can_start_new_session"],
-        can_use_qna=entitlement["can_use_qna"],
-        avg_score=float(updated["avg_score"]) if updated["avg_score"] is not None else None,
+    if current is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy user cần cập nhật phiên.")
+
+    next_value = max(0, int(current["additional_sessions"] or 0) + int(payload.delta))
+    await db.execute(
+        """
+        UPDATE users
+        SET additional_sessions = $1,
+            updated_at = NOW()
+        WHERE id = $2
+        """,
+        next_value,
+        user_id,
     )
+
+    if payload.reason:
+        import logging
+
+        logging.getLogger(__name__).info(
+            "Admin %s adjusted additional sessions for %s by %s: %s",
+            "primary",
+            user_id,
+            payload.delta,
+            payload.reason,
+        )
+
+    updated = await _get_admin_managed_user(db, user_id)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Không thể tải lại user sau khi cập nhật phiên.")
+    return updated
 
 
 @router.delete("/users/{user_id}")

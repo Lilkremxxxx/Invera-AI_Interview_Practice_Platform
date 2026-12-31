@@ -1,14 +1,16 @@
 import os
 import sys
 import uuid
+from io import BytesIO
 from datetime import datetime, timezone
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from openpyxl import load_workbook
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "BE"))
 
-from app.api.endpoints.admin import router as admin_router, require_admin
+from app.api.endpoints.admin import router as admin_router, require_admin, require_primary_admin
 from app.api.endpoints.auth import get_current_user
 from app.db.session import get_db
 from app.schemas.user import UserOut
@@ -17,6 +19,7 @@ from app.schemas.user import UserOut
 class FakeDb:
     def __init__(self):
         self.fetch_queries = []
+        self.execute_queries = []
 
     async def fetchval(self, query, *params):
         self.fetch_queries.append((query, params))
@@ -28,8 +31,39 @@ class FakeDb:
             return 1500000  # total revenue
         return 0
 
+    async def execute(self, query, *params):
+        self.execute_queries.append((query, params))
+        return "UPDATE 1"
+
     async def fetchrow(self, query, *params):
         self.fetch_queries.append((query, params))
+        if "SELECT id, email, is_admin" in query and "FROM users" in query:
+            return {
+                "id": uuid.UUID("55555555-5555-5555-5555-555555555555"),
+                "email": "candidate@example.com",
+                "is_admin": False,
+            }
+        if "FROM users u" in query and "u.id = $1" in query:
+            return {
+                "id": uuid.UUID("55555555-5555-5555-5555-555555555555"),
+                "email": "candidate@example.com",
+                "created_at": datetime(2026, 5, 5, tzinfo=timezone.utc),
+                "full_name": "Candidate",
+                "is_admin": False,
+                "provider": "local",
+                "email_verified": True,
+                "plan_tier": "pro",
+                "plan_status": "active",
+                "plan_billing_period": "month",
+                "plan_started_at": datetime(2026, 5, 5, tzinfo=timezone.utc),
+                "plan_expires_at": datetime(2026, 6, 5, tzinfo=timezone.utc),
+                "additional_sessions": 2,
+                "additional_sessions_purchased": 6,
+                "session_count": 3,
+                "avg_score": 8.4,
+            }
+        if "SELECT additional_sessions" in query:
+            return {"additional_sessions": 2}
         if "COALESCE(SUM(amount_vnd), 0)::int AS total_revenue" in query:
             return {
                 "total_revenue": 1500000,
@@ -42,6 +76,27 @@ class FakeDb:
 
     async def fetch(self, query, *params):
         self.fetch_queries.append((query, params))
+        if "FROM users u" in query:
+            return [
+                {
+                    "id": uuid.UUID("55555555-5555-5555-5555-555555555555"),
+                    "email": "candidate@example.com",
+                    "created_at": datetime(2026, 5, 5, tzinfo=timezone.utc),
+                    "full_name": "Candidate",
+                    "is_admin": False,
+                    "provider": "local",
+                    "email_verified": True,
+                    "plan_tier": "pro",
+                    "plan_status": "active",
+                    "plan_billing_period": "month",
+                    "plan_started_at": datetime(2026, 5, 5, tzinfo=timezone.utc),
+                    "plan_expires_at": datetime(2026, 6, 5, tzinfo=timezone.utc),
+                    "additional_sessions": 2,
+                    "additional_sessions_purchased": 6,
+                    "session_count": 3,
+                    "avg_score": 8.4,
+                }
+            ]
         if "questions" in query:
             return [
                 {
@@ -106,6 +161,7 @@ def _build_admin_user() -> UserOut:
         created_at="2026-05-05T00:00:00Z",
         full_name="Admin User",
         is_admin=True,
+        is_primary_admin=True,
     )
 
 
@@ -192,3 +248,119 @@ def test_admin_list_sessions_endpoint():
     assert data["total"] == 12
     assert len(data["items"]) == 1
     assert data["items"][0]["user_full_name"] == "John Doe"
+
+
+def test_admin_list_users_includes_additional_session_totals():
+    app = FastAPI()
+    app.include_router(admin_router, prefix="/api/admin")
+
+    fake_db = FakeDb()
+
+    async def override_db():
+        yield fake_db
+
+    async def override_require_admin():
+        return _build_admin_user()
+
+    app.dependency_overrides[get_db] = override_db
+    app.dependency_overrides[require_admin] = override_require_admin
+
+    client = TestClient(app)
+    response = client.get("/api/admin/users?limit=1&offset=0")
+    assert response.status_code == 200
+    data = response.json()
+    assert data[0]["additional_sessions_purchased"] == 6
+    assert data[0]["additional_sessions"] == 2
+
+
+def test_admin_adjust_additional_sessions_updates_user_balance():
+    app = FastAPI()
+    app.include_router(admin_router, prefix="/api/admin")
+
+    fake_db = FakeDb()
+
+    async def override_db():
+        yield fake_db
+
+    async def override_require_primary_admin():
+        return _build_admin_user()
+
+    app.dependency_overrides[get_db] = override_db
+    app.dependency_overrides[require_primary_admin] = override_require_primary_admin
+
+    client = TestClient(app)
+    response = client.post(
+        "/api/admin/users/55555555-5555-5555-5555-555555555555/additional-sessions",
+        json={"delta": 4, "reason": "manual top-up"},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["additional_sessions"] == 2
+    assert body["additional_sessions_purchased"] == 6
+    assert fake_db.execute_queries
+
+
+def test_admin_export_active_users_returns_xlsx():
+    app = FastAPI()
+    app.include_router(admin_router, prefix="/api/admin")
+
+    fake_db = FakeDb()
+
+    async def override_db():
+        yield fake_db
+
+    async def override_require_admin():
+        return _build_admin_user()
+
+    app.dependency_overrides[get_db] = override_db
+    app.dependency_overrides[require_admin] = override_require_admin
+
+    client = TestClient(app)
+    response = client.get("/api/admin/users/export/active")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+    workbook = load_workbook(BytesIO(response.content))
+    sheet = workbook.active
+    assert sheet["A1"].value == "STT"
+    assert sheet["C2"].value == "candidate@example.com"
+    assert sheet["F2"].value == 6
+    assert sheet["H2"].value == 3
+
+
+class FakeStatsDb:
+    async def fetchrow(self, query, *params):
+        return {
+            "total_users": 10,
+            "total_admins": 1,
+            "total_sessions": 12,
+            "completed_sessions": 8,
+            "active_users": 3,
+            "total_answers": 40,
+            "avg_score": 7.1,
+            "total_questions": 45,
+            "total_revenue": 1500000,
+        }
+
+    async def fetch(self, query, *params):
+        return []
+
+
+def test_admin_stats_reports_active_users_from_database():
+    app = FastAPI()
+    app.include_router(admin_router, prefix="/api/admin")
+
+    async def override_db():
+        yield FakeStatsDb()
+
+    async def override_require_admin():
+        return _build_admin_user()
+
+    app.dependency_overrides[get_db] = override_db
+    app.dependency_overrides[require_admin] = override_require_admin
+
+    client = TestClient(app)
+    response = client.get("/api/admin/stats")
+
+    assert response.status_code == 200
+    assert response.json()["active_users"] == 3

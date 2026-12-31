@@ -332,3 +332,158 @@ def test_resample_pcm_to_16k():
     assert len(out_samples) == 2
     assert out_samples[0] == 0
     assert out_samples[1] == 300
+
+
+def test_transcribe_audio_bytes_stops_a_hung_converter(monkeypatch):
+    import dataclasses
+    import subprocess
+    import time
+
+    import pytest
+
+    from app.services import interview_stt
+
+    monkeypatch.setattr(interview_stt, "ensure_interview_stt_runtime", lambda: None)
+    monkeypatch.setattr(
+        interview_stt,
+        "settings",
+        dataclasses.replace(interview_stt.settings, interview_stt_timeout_seconds=0.3),
+    )
+    real_run = subprocess.run
+
+    def hung_run(command, **kwargs):
+        return real_run([sys.executable, "-c", "import time; time.sleep(30)"], **kwargs)
+
+    monkeypatch.setattr(interview_stt.subprocess, "run", hung_run)
+
+    started = time.monotonic()
+    with pytest.raises(subprocess.TimeoutExpired):
+        interview_stt.transcribe_audio_bytes(audio_bytes=b"stub-audio", original_filename="answer.webm")
+
+    assert time.monotonic() - started < 10
+
+
+def _stt_client(monkeypatch, user):
+    from app.api.endpoints import sessions as sessions_endpoint
+    from app.db.session import get_db
+
+    app = FastAPI()
+    app.include_router(sessions_router, prefix="/api/sessions")
+
+    async def override_db():
+        yield FakeInProgressSessionDb()
+
+    async def fake_process(**kwargs):
+        return None
+
+    monkeypatch.setattr(sessions_endpoint, "process_voice_answer_background", fake_process)
+    monkeypatch.setattr(sessions_endpoint, "process_video_answer_background", fake_process)
+    app.dependency_overrides[get_current_user] = lambda: user
+    app.dependency_overrides[get_db] = override_db
+    return TestClient(app), sessions_endpoint
+
+
+def test_session_stt_route_limits_uploads_per_user(monkeypatch):
+    client, sessions_endpoint = _stt_client(monkeypatch, _build_user())
+    monkeypatch.setattr(sessions_endpoint, "STT_UPLOADS_PER_USER", 2)
+    files = {"audio": ("answer.webm", b"stub-audio", "audio/webm")}
+    url = f"/api/sessions/{uuid.uuid4()}/stt"
+
+    assert client.post(url, files=files).status_code == 200
+    assert client.post(url, files=files).status_code == 200
+    blocked = client.post(url, files=files)
+
+    assert blocked.status_code == 429
+    assert int(blocked.headers["Retry-After"]) > 0
+
+
+def test_session_video_route_shares_the_upload_limit(monkeypatch):
+    client, sessions_endpoint = _stt_client(monkeypatch, _build_user())
+    monkeypatch.setattr(sessions_endpoint, "STT_UPLOADS_PER_USER", 1)
+    session_id = uuid.uuid4()
+
+    first = client.post(
+        f"/api/sessions/{session_id}/stt",
+        files={"audio": ("answer.webm", b"stub-audio", "audio/webm")},
+    )
+    second = client.post(
+        f"/api/sessions/{session_id}/answer-video",
+        files={"video": ("answer.webm", b"stub-video", "video/webm")},
+    )
+
+    assert first.status_code == 200
+    assert second.status_code == 429
+
+
+def test_session_stt_route_rejects_uploads_when_queue_is_full(monkeypatch):
+    client, sessions_endpoint = _stt_client(monkeypatch, _build_user())
+    monkeypatch.setattr(sessions_endpoint, "_stt_pending", sessions_endpoint.STT_MAX_PENDING)
+
+    response = client.post(
+        f"/api/sessions/{uuid.uuid4()}/stt",
+        files={"audio": ("answer.webm", b"stub-audio", "audio/webm")},
+    )
+
+    assert response.status_code == 503
+    assert response.headers["Retry-After"]
+
+
+def test_run_stt_job_frees_its_queue_slot_when_the_job_fails():
+    import asyncio
+
+    import pytest
+
+    from app.api.endpoints import sessions as sessions_endpoint
+
+    seen = []
+
+    async def failing_job(**kwargs):
+        seen.append(sessions_endpoint._stt_pending)
+        raise RuntimeError("boom")
+
+    before = sessions_endpoint._stt_pending
+    with pytest.raises(RuntimeError):
+        asyncio.run(sessions_endpoint._run_stt_job(failing_job))
+
+    assert seen == [before + 1]
+    assert sessions_endpoint._stt_pending == before
+
+
+def test_session_video_route_rejects_oversized_telemetry(monkeypatch):
+    from app.schemas.answer import MAX_TELEMETRY_BYTES
+
+    client, _ = _stt_client(monkeypatch, _build_user())
+    response = client.post(
+        f"/api/sessions/{uuid.uuid4()}/answer-video",
+        files={"video": ("answer.webm", b"stub-video", "video/webm")},
+        data={"telemetry_data": "x" * (MAX_TELEMETRY_BYTES + 1)},
+    )
+
+    assert response.status_code == 422
+
+
+def test_answer_submit_rejects_oversized_answer_text():
+    import pytest
+    from pydantic import ValidationError
+
+    from app.schemas.answer import MAX_ANSWER_TEXT_CHARS, AnswerSubmit, FollowUpSubmit
+
+    too_long = "a" * (MAX_ANSWER_TEXT_CHARS + 1)
+    with pytest.raises(ValidationError):
+        AnswerSubmit(question_id=1, answer_text=too_long)
+    with pytest.raises(ValidationError):
+        FollowUpSubmit(answer_text=too_long)
+    assert AnswerSubmit(question_id=1, answer_text="a" * MAX_ANSWER_TEXT_CHARS)
+
+
+def test_answer_submit_rejects_oversized_telemetry_data():
+    import pytest
+    from pydantic import ValidationError
+
+    from app.schemas.answer import MAX_TELEMETRY_BYTES, AnswerSubmit, FollowUpSubmit
+
+    too_big = {"frames": "x" * MAX_TELEMETRY_BYTES}
+    with pytest.raises(ValidationError):
+        AnswerSubmit(question_id=1, answer_text="ok", telemetry_data=too_big)
+    with pytest.raises(ValidationError):
+        FollowUpSubmit(answer_text="ok", telemetry_data=too_big)
