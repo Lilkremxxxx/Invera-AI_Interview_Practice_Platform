@@ -1,3 +1,4 @@
+import hashlib
 import os
 import sys
 import uuid
@@ -76,6 +77,10 @@ def test_forgot_password_generates_reset_link_and_stores_token(monkeypatch):
     assert sent["reset_link"].startswith("https://example.test/reset-password?token=")
     assert len(fake_db.execute_calls) == 1
     assert "UPDATE users SET reset_token" in fake_db.execute_calls[0][0]
+    emailed = sent["reset_link"].split("token=")[1]
+    stored = fake_db.execute_calls[0][1][0]
+    assert stored == hashlib.sha256(emailed.encode()).hexdigest()
+    assert len(stored) == 64  # users.reset_token is VARCHAR(64)
 
 
 def test_forgot_password_ignores_google_accounts(monkeypatch):
@@ -133,3 +138,20 @@ def test_reset_password_clears_token_after_success(monkeypatch):
     assert "UPDATE users SET password_hash" in query
     assert params[0] == "hashed::new-secret"
     assert params[1] == fake_db.reset_row["id"]
+
+
+def test_reset_password_accepts_the_emailed_token_but_not_the_stored_value():
+    stored = hashlib.sha256(b"emailed-token").hexdigest()
+
+    class Db(FakeDb):
+        async def fetchrow(self, query, *params):
+            return self.reset_row if "FROM users WHERE reset_token" in query and params == (stored,) else None
+
+    db = Db(reset_row={"id": uuid.uuid4(), "reset_token_expires": datetime.now(timezone.utc) + timedelta(minutes=30)})
+    client = TestClient(_build_app(db))
+
+    def reset(token):
+        return client.post("/api/auth/reset-password", json={"token": token, "new_password": "new-secret"}).status_code
+
+    assert reset(stored) == 400 and db.execute_calls == []
+    assert reset("emailed-token") == 200

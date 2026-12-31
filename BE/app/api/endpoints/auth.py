@@ -1,3 +1,4 @@
+import hashlib
 import hmac
 import logging
 import time
@@ -159,6 +160,11 @@ def _frontend_reset_password_link(token: str) -> str:
     base = settings.frontend_reset_password_url
     query = urlencode({"token": token})
     return f"{base}?{query}"
+
+
+def _hash_reset_token(token: str) -> str:
+    # Plain SHA-256 is enough: the token is 256 random bits, not a guessable password.
+    return hashlib.sha256(token.encode()).hexdigest()
 
 
 def _normalize_oauth_mode(mode: str | None) -> str:
@@ -685,7 +691,7 @@ async def forgot_password(req: ForgotPasswordRequest, db: asyncpg.Connection = D
 
     await db.execute(
         "UPDATE users SET reset_token = $1, reset_token_expires = $2 WHERE id = $3",
-        reset_token, expires, user["id"]
+        _hash_reset_token(reset_token), expires, user["id"]
     )
 
     try:
@@ -707,7 +713,7 @@ async def forgot_password(req: ForgotPasswordRequest, db: asyncpg.Connection = D
 async def reset_password(req: ResetPasswordRequest, db: asyncpg.Connection = Depends(get_db)):
     user = await db.fetchrow(
         "SELECT id, reset_token_expires FROM users WHERE reset_token = $1",
-        req.token
+        _hash_reset_token(req.token)
     )
     
     if not user:
