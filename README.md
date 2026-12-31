@@ -102,7 +102,7 @@ cd FE && npm test                            # frontend Vitest suite
 cd FE && npm run test:e2e:smoke              # Playwright smoke tests (needs a running stack)
 ```
 
-CI runs the backend and frontend suites on every push and pull request.
+CI runs both suites, the frontend type check and build, a dependency audit (advisory for now) and a secret scan on every push and pull request.
 
 ## Project structure
 

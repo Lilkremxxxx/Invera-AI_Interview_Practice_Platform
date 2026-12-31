@@ -16,6 +16,10 @@ jobs:
           cache-dependency-path: BE/requirements*.txt
       - run: pip install -r BE/requirements-dev.txt
       - run: pytest tests/backend BE/tests -q
+      - run: pip install pip-audit==2.10.1
+      # Non-blocking: starlette is only fixed in 1.x, pypdf in 7.x, and pillow has no fix yet.
+      - run: pip-audit -r BE/requirements.txt
+        continue-on-error: true
 
   frontend:
     runs-on: ubuntu-latest
@@ -30,4 +34,19 @@ jobs:
           cache: npm
           cache-dependency-path: FE/package-lock.json
       - run: npm ci
+      - run: npx tsc --noEmit -p tsconfig.app.json
       - run: npm test
+      - run: npm run build
+      # Non-blocking: react-router is only fixed in 7.x and zod in 4.x, both breaking upgrades.
+      - run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      # Scans the checked-out files, not history: a leaked key in history needs rotating, not a red build.
+      - run: npx --yes @secretlint/quick-start@14.0.0 --maskSecrets "**/*"
