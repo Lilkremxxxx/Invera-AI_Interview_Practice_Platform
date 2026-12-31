@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 from app.core.config import settings
@@ -156,9 +158,30 @@ def _ffmpeg_output_path(work_dir: Path) -> Path:
     return work_dir / "audio.wav"
 
 
+def _remove_stale_temp_entries() -> None:
+    # A live run can last two subprocess timeouts, possibly in another worker, so never go below that.
+    max_age = max(
+        settings.interview_stt_temp_max_age_hours * 3600,
+        settings.interview_stt_timeout_seconds * 2 + 60,
+    )
+    cutoff = time.time() - max_age
+    for entry in os.scandir(settings.interview_stt_temp_dir):
+        try:
+            if entry.stat(follow_symlinks=False).st_mtime >= cutoff:
+                continue
+            if entry.is_dir(follow_symlinks=False):
+                shutil.rmtree(entry.path, ignore_errors=True)
+            else:
+                os.unlink(entry.path)
+        except OSError:
+            # Another worker may have removed it first; anything else is retried on the next run.
+            continue
+
+
 def transcribe_audio_bytes(*, audio_bytes: bytes, original_filename: str, language: str | None = None) -> str:
     ensure_interview_stt_runtime()
     settings.interview_stt_temp_dir.mkdir(parents=True, exist_ok=True)
+    _remove_stale_temp_entries()
 
     suffix = Path(original_filename or "recording.webm").suffix or ".webm"
     with tempfile.TemporaryDirectory(dir=settings.interview_stt_temp_dir) as tmp_dir:
