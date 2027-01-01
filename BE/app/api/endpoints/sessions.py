@@ -2,13 +2,15 @@ import logging
 import uuid
 import random
 import asyncio
+import hashlib
 import json
+import subprocess
 import time
 from collections import deque
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 import asyncpg
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, WebSocket, WebSocketDisconnect, status, BackgroundTasks
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, WebSocket, WebSocketDisconnect, status
 from fastapi.responses import StreamingResponse
 import re
 import jwt
@@ -45,6 +47,7 @@ from app.schemas.answer import (
     AnswerTtsOut,
     FollowUpSubmit,
 )
+from app.services import job_queue
 from app.services.deepseek_client import DeepSeekAPIError
 from app.services.interview_stt import InterviewSttRuntimeError, transcribe_audio_bytes
 from app.services.adaptive_interview import (
@@ -93,21 +96,32 @@ MODE_LABELS = {
     "live": {"vi": "Live session", "en": "Live session"},
 }
 ALLOWED_SESSION_MODES = {"camera", "live"}
+# Held around the recogniser only, so slow scoring never delays the next transcription.
 STT_SEMAPHORE = asyncio.Semaphore(max(1, settings.interview_stt_concurrency))
 TTS_SEMAPHORE = asyncio.Semaphore(max(1, settings.interview_tts_concurrency))
 SCORING_SEMAPHORE = asyncio.Semaphore(max(1, settings.deepseek_scoring_concurrency))
 
-# Starting points, not measured. A queued upload keeps up to interview_stt_max_upload_mb in RAM.
+# Starting points, not measured. A queued upload keeps up to interview_stt_max_upload_mb on disk.
 STT_UPLOADS_PER_USER = 12
 STT_UPLOAD_WINDOW_SECONDS = 300
 STT_MAX_PENDING = 8
-# shortcut: in-process counters, correct only while uvicorn runs one worker; move them to Postgres before adding workers.
+PROCESS_STARTED_AT = datetime.now(timezone.utc)
+# shortcut: in-process counter, correct only while uvicorn runs one worker; move it to Postgres before adding workers.
 _stt_upload_times: dict[uuid.UUID, deque[float]] = {}
-_stt_pending = 0
 
 
-def _check_stt_capacity(user_id: uuid.UUID) -> None:
-    if _stt_pending >= STT_MAX_PENDING:
+async def _check_stt_capacity(db: asyncpg.Connection, user_id: uuid.UUID) -> None:
+    # Only uploads on their first run. The live frontend drops a recording that gets a 503,
+    # so retries and work recovered after a restart must not use up the room for new ones.
+    pending = await db.fetchval(
+        """
+        SELECT COUNT(*)::int FROM jobs
+        WHERE kind = ANY($1::text[]) AND created_at >= $2
+          AND ((status = 'queued' AND attempts = 0) OR (status = 'running' AND attempts = 1))
+        """,
+        list(job_queue.STT_KINDS), PROCESS_STARTED_AT,
+    )
+    if pending >= STT_MAX_PENDING:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Hệ thống đang xử lý nhiều bản ghi. Vui lòng thử lại sau ít phút.",
@@ -125,15 +139,6 @@ def _check_stt_capacity(user_id: uuid.UUID) -> None:
             headers={"Retry-After": str(retry_after)},
         )
     times.append(now)
-
-
-async def _run_stt_job(job, **kwargs) -> None:
-    global _stt_pending
-    _stt_pending += 1
-    try:
-        await job(**kwargs)
-    finally:
-        _stt_pending -= 1
 
 
 async def _require_export_access(
@@ -340,7 +345,7 @@ def _serialize_answer_row(answer_row, *, tts_script: str | None = None, tts_audi
             else None
         ),
         follow_up_feedback=answer_row.get("follow_up_feedback"),
-        follow_up_telemetry_data=answer_row.get("follow_up_telemetry_data"),
+        follow_up_telemetry_data=_coerce_telemetry_data(answer_row.get("follow_up_telemetry_data")),
         follow_up_generated_at=answer_row.get("follow_up_generated_at"),
         follow_up_answered_at=answer_row.get("follow_up_answered_at"),
         tts_script=tts_script,
@@ -460,7 +465,7 @@ async def _load_session_bundle(
     if not questions_rows:
         questions_rows = await db.fetch(
             """
-            SELECT DISTINCT q.id, q.major, q.role, q.level, q.text, q.text_en, q.text_vi,
+            SELECT q.id, q.major, q.role, q.level, q.text, q.text_en, q.text_vi,
                    q.category, q.category_en, q.category_vi,
                    q.difficulty, q.tags
             FROM questions q
@@ -468,7 +473,8 @@ async def _load_session_bundle(
             WHERE q.role = $2 AND q.level = $3
               AND ($4::text IS NULL OR q.major = $4)
               AND q.user_id IS NULL
-            ORDER BY a.submitted_at NULLS LAST, q.id
+            GROUP BY q.id
+            ORDER BY MIN(a.submitted_at) NULLS LAST, q.id
             LIMIT 15
             """,
             session_id, session_row["role"], session_row["level"], session_row["major"],
@@ -634,7 +640,9 @@ async def _upsert_follow_up_question(
     question_row,
     language: str,
     telemetry_data: dict | None = None,
+    job=None,
 ) -> dict | None:
+    """With a queue job, writes only while that run still owns it."""
     generated = await generate_follow_up_question(
         question_text=localized_question_field(question_row, "text", language),
         answer_text=answer_text,
@@ -649,25 +657,28 @@ async def _upsert_follow_up_question(
     if not follow_up_question_text:
         return None
 
-    row = await db.fetchrow(
-        """
-        INSERT INTO interview_follow_ups (
-            session_id, parent_answer_id, follow_up_style, question_text
+    async with db.transaction():
+        if job is not None and not await job_queue.lock_answer(db, job):
+            return None
+        row = await db.fetchrow(
+            """
+            INSERT INTO interview_follow_ups (
+                session_id, parent_answer_id, follow_up_style, question_text
+            )
+            VALUES ($1, $2, $3, $4)
+            ON CONFLICT (parent_answer_id) DO UPDATE
+            SET follow_up_style = EXCLUDED.follow_up_style,
+                question_text = EXCLUDED.question_text,
+                generated_at = NOW()
+            RETURNING id, session_id, parent_answer_id, follow_up_style, question_text,
+                      answer_text, score::float AS score, feedback, telemetry_data,
+                      generated_at, answered_at
+            """,
+            session_id,
+            answer_id,
+            generated["follow_up_style"],
+            follow_up_question_text,
         )
-        VALUES ($1, $2, $3, $4)
-        ON CONFLICT (parent_answer_id) DO UPDATE
-        SET follow_up_style = EXCLUDED.follow_up_style,
-            question_text = EXCLUDED.question_text,
-            generated_at = NOW()
-        RETURNING id, session_id, parent_answer_id, follow_up_style, question_text,
-                  answer_text, score::float AS score, feedback, telemetry_data,
-                  generated_at, answered_at
-        """,
-        session_id,
-        answer_id,
-        generated["follow_up_style"],
-        follow_up_question_text,
-    )
     return dict(row) if row else None
 
 
@@ -697,6 +708,17 @@ async def _generate_session_report_background(*, session_id: uuid.UUID, language
         pool = await create_pool()
         async with pool.acquire() as conn:
             await _wait_for_session_answers_ready(conn, session_id)
+            # Recovery can outlast the wait. The next GET after the queue is done asks for the report again.
+            if await conn.fetchval(
+                """
+                SELECT EXISTS (
+                    SELECT 1 FROM jobs j JOIN answers a ON a.id = j.answer_id
+                    WHERE a.session_id = $1 AND a.feedback = 'PENDING' AND j.status IN ('queued', 'running')
+                )
+                """,
+                session_id,
+            ):
+                return
 
             session_row = await conn.fetchrow(
                 """
@@ -1258,226 +1280,109 @@ async def get_session(
     )
 
 
-async def process_voice_answer_background(
-    answer_id: uuid.UUID,
-    session_id: uuid.UUID,
-    question_id: int,
-    audio_bytes: bytes,
-    filename: str,
-    language: str | None,
-    feedback_language: str,
-    force_feedback_language: bool,
-):
-    telemetry_dict = None
-    try:
+async def _transcribe_recording(answer_id: uuid.UUID, payload: dict) -> str:
+    audio_path = job_queue.audio_path(payload["audio_file"])
+    async with STT_SEMAPHORE:
+        audio_bytes = await asyncio.to_thread(audio_path.read_bytes)
         try:
-            async with STT_SEMAPHORE:
-                transcript = await asyncio.wait_for(
-                    asyncio.to_thread(
-                        transcribe_audio_bytes,
-                        audio_bytes=audio_bytes,
-                        original_filename=filename,
-                        language=language,
-                    ),
-                    timeout=settings.interview_stt_timeout_seconds,
-                )
+            return await asyncio.wait_for(
+                asyncio.to_thread(
+                    transcribe_audio_bytes,
+                    audio_bytes=audio_bytes,
+                    original_filename=audio_path.name,
+                    language=payload["language"],
+                ),
+                timeout=settings.interview_stt_timeout_seconds,
+            )
         except Exception as exc:
-            import traceback
-            traceback.print_exc()
+            # Killed by a signal, e.g. systemd stopping the service (ffmpeg then exits with 255): not the recording's fault.
+            if isinstance(exc, subprocess.CalledProcessError) and (exc.returncode < 0 or exc.returncode == 255):
+                raise
             logger.exception("STT transcription failed for answer_id=%s", answer_id)
-            transcript = "[Lỗi STT]"
-            print(f"Error in STT transcription for answer_id={answer_id}: {exc}")
+            return "[Lỗi STT]"
 
-        pool = await create_pool()
-        async with pool.acquire() as db:
+
+async def run_answer_job(pool: asyncpg.Pool, job) -> None:
+    """Transcribe (recordings only) and score one answer. Safe to run again after a crash at any point."""
+    answer_id = job["answer_id"]
+    is_recording = job["kind"] in job_queue.STT_KINDS
+    payload = json.loads(job["payload"])
+    feedback_language = payload["feedback_language"]
+
+    async with pool.acquire() as db:
+        answer = await db.fetchrow(
+            """
+            SELECT session_id, question_id, answer_text, score::float AS score, feedback, telemetry_data, submitted_at
+            FROM answers
+            WHERE id = $1
+            """,
+            answer_id,
+        )
+    if answer is None:
+        return
+    session_id, question_id = answer["session_id"], answer["question_id"]
+    answer_text, score, scored_at = answer["answer_text"], answer["score"], answer["submitted_at"]
+    # An earlier run may have stored the score and died before the follow-up.
+    needs_score = answer["feedback"] == "PENDING"
+
+    transcript = await _transcribe_recording(answer_id, payload) if is_recording and needs_score else None
+
+    async with pool.acquire() as db:
+        if transcript is not None:
             cleaned_transcript = await _cleanup_transcript_for_question(
                 db=db,
                 session_id=session_id,
                 question_id=question_id,
                 transcript=transcript,
-                language=language,
+                language=payload["language"],
             )
-            cleaned_answer_text = sanitize_user_text(cleaned_transcript)
+            answer_text = sanitize_user_text(cleaned_transcript)
 
-            question_row = await db.fetchrow(
-                """
-                SELECT q.text, q.text_en, q.text_vi,
-                       q.category, q.category_en, q.category_vi,
-                       q.difficulty,
-                       q.ideal_answer, q.ideal_answer_en, q.ideal_answer_vi,
-                       s.role, s.level, s.major,
-                       u.plan_tier, u.plan_status, u.resume_text
-                FROM questions q
-                JOIN sessions s ON s.id = $2
-                JOIN users u ON u.id = s.user_id
-                WHERE q.id = $1
-                """,
-                question_id, session_id,
-            )
-            if not question_row:
-                return
+        question_row = await db.fetchrow(
+            """
+            SELECT q.text, q.text_en, q.text_vi,
+                   q.category, q.category_en, q.category_vi,
+                   q.difficulty,
+                   q.ideal_answer, q.ideal_answer_en, q.ideal_answer_vi,
+                   s.role, s.level, s.major,
+                   u.plan_tier, u.plan_status, u.resume_text
+            FROM questions q
+            JOIN sessions s ON s.id = $2
+            JOIN users u ON u.id = s.user_id
+            WHERE q.id = $1
+            """,
+            question_id, session_id,
+        )
+        if not question_row:
+            raise LookupError("question or session is gone")
 
-            plan_tier = "free_trial"
-            if question_row:
-                plan_tier = question_row["plan_tier"] or "free_trial"
-                if question_row["plan_status"] != "active":
-                    plan_tier = "free_trial"
+        telemetry_dict = _coerce_telemetry_data(answer["telemetry_data"]) if job["kind"] != "voice" else None
 
-            try:
-                async with SCORING_SEMAPHORE:
-                    score, feedback = await score_answer(
-                        ScoringRequest(
-                            answer_text=cleaned_answer_text,
-                            ideal_answer=localized_question_field(question_row, "ideal_answer", feedback_language),
-                            question_text=localized_question_field(question_row, "text", feedback_language),
-                            role=question_row["role"],
-                            level=question_row["level"],
-                            category=localized_question_field(question_row, "category", feedback_language),
-                            difficulty=question_row["difficulty"],
-                            major=question_row["major"],
-                            preferred_language=feedback_language,
-                            force_language=force_feedback_language,
-                            telemetry_data=None,
-                            plan_tier=plan_tier,
-                            resume_text=question_row["resume_text"],
-                        )
-                    )
-            except Exception as exc:
-                score = 0
-                logger.exception("Answer scoring failed")
-                feedback = "Lỗi chấm điểm."
-
-            await db.execute(
-                """
-                UPDATE answers
-                SET answer_text = $1, score = $2, feedback = $3, submitted_at = NOW()
-                WHERE id = $4
-                """,
-                cleaned_answer_text, score, feedback, answer_id,
-            )
-
-            await _upsert_follow_up_question(
-                db=db,
-                session_id=session_id,
-                answer_id=answer_id,
-                answer_text=cleaned_answer_text,
-                score=float(score),
-                question_row=question_row,
-                language=feedback_language,
-                telemetry_data=telemetry_dict,
-            )
-    except Exception as e:
-        print(f"Error in process_voice_answer_background for answer_id={answer_id}: {e}")
-        try:
-            pool = await create_pool()
-            async with pool.acquire() as db:
-                await db.execute(
-                    """
-                    UPDATE answers
-                    SET feedback = $1, score = 0, submitted_at = NOW()
-                    WHERE id = $2 AND feedback = 'PENDING'
-                    """,
-                    "Lỗi xử lý.",
-                    answer_id,
-                )
-        except Exception as db_exc:
-            print(f"Failed to update answer fallback for answer_id={answer_id}: {db_exc}")
-
-
-async def process_video_answer_background(
-    answer_id: uuid.UUID,
-    session_id: uuid.UUID,
-    question_id: int,
-    video_bytes: bytes,
-    filename: str,
-    telemetry_data_str: str | None,
-    language: str | None,
-    feedback_language: str,
-    force_feedback_language: bool,
-):
-    try:
-        try:
-            async with STT_SEMAPHORE:
-                transcript = await asyncio.wait_for(
-                    asyncio.to_thread(
-                        transcribe_audio_bytes,
-                        audio_bytes=video_bytes,
-                        original_filename=filename,
-                        language=language,
-                    ),
-                    timeout=settings.interview_stt_timeout_seconds,
-                )
-        except Exception as exc:
-            import traceback
-            traceback.print_exc()
-            logger.exception("STT transcription failed for answer_id=%s", answer_id)
-            transcript = "[Lỗi STT]"
-            print(f"Error in video STT transcription for answer_id={answer_id}: {exc}")
-
-        pool = await create_pool()
-        async with pool.acquire() as db:
-            cleaned_transcript = await _cleanup_transcript_for_question(
-                db=db,
-                session_id=session_id,
-                question_id=question_id,
-                transcript=transcript,
-                language=language,
-            )
-            cleaned_answer_text = sanitize_user_text(cleaned_transcript)
-
-            question_row = await db.fetchrow(
-                """
-                SELECT q.text, q.text_en, q.text_vi,
-                       q.category, q.category_en, q.category_vi,
-                       q.difficulty,
-                       q.ideal_answer, q.ideal_answer_en, q.ideal_answer_vi,
-                       s.role, s.level, s.major,
-                       u.plan_tier, u.plan_status, u.resume_text
-                FROM questions q
-                JOIN sessions s ON s.id = $2
-                JOIN users u ON u.id = s.user_id
-                WHERE q.id = $1
-                """,
-                question_id, session_id,
-            )
-            if not question_row:
-                return
-
-            plan_tier = "free_trial"
-            if question_row:
-                plan_tier = question_row["plan_tier"] or "free_trial"
-                if question_row["plan_status"] != "active":
-                    plan_tier = "free_trial"
-
-            import json
-            telemetry_dict = None
-            if telemetry_data_str:
-                try:
-                    telemetry_dict = json.loads(telemetry_data_str)
-                except Exception:
-                    pass
+        if needs_score:
+            plan_tier = question_row["plan_tier"] or "free_trial"
+            if question_row["plan_status"] != "active":
+                plan_tier = "free_trial"
 
             # Recalculate WPM and fillers from the actual Whisper transcript
-            if telemetry_dict is not None and cleaned_answer_text:
-                word_count = len(re.findall(r"\b[^\s]+\b", cleaned_answer_text))
+            if telemetry_dict is not None and answer_text:
+                word_count = len(re.findall(r"\b[^\s]+\b", answer_text))
                 duration_sec = telemetry_dict.get("recordingDurationSec", 0) or 0
                 if duration_sec > 0 and word_count > 0:
                     telemetry_dict["speakingPace"] = round((word_count / duration_sec) * 60)
                 # Recalculate filler words from actual transcript
                 vi_fillers = {"ừm", "à", "thì", "là", "kiểu", "ờ", "dạ"}
                 en_fillers = {"uh", "um", "like", "actually", "basically"}
-                words = re.findall(r"\b[^\s]+\b", cleaned_answer_text.lower())
+                words = re.findall(r"\b[^\s]+\b", answer_text.lower())
                 filler_count = sum(1 for w in words if w.strip(".,!?;:") in vi_fillers or w.strip(".,!?;:") in en_fillers)
-                text_lower = cleaned_answer_text.lower()
+                text_lower = answer_text.lower()
                 filler_count += text_lower.count("kiểu như") + text_lower.count("you know")
                 telemetry_dict["fillerWordsCount"] = filler_count
-                telemetry_data_str = json.dumps(telemetry_dict, ensure_ascii=False)
 
             try:
                 async with SCORING_SEMAPHORE:
                     score, feedback = await score_answer(
                         ScoringRequest(
-                            answer_text=cleaned_answer_text,
+                            answer_text=answer_text,
                             ideal_answer=localized_question_field(question_row, "ideal_answer", feedback_language),
                             question_text=localized_question_field(question_row, "text", feedback_language),
                             role=question_row["role"],
@@ -1486,59 +1391,153 @@ async def process_video_answer_background(
                             difficulty=question_row["difficulty"],
                             major=question_row["major"],
                             preferred_language=feedback_language,
-                            force_language=force_feedback_language,
+                            force_language=payload["force_feedback_language"],
                             telemetry_data=telemetry_dict,
                             plan_tier=plan_tier,
                             resume_text=question_row["resume_text"],
                         )
                     )
-            except Exception as exc:
+            except Exception:
                 score = 0
                 logger.exception("Answer scoring failed")
                 feedback = "Lỗi chấm điểm."
 
-            await db.execute(
-                """
-                UPDATE answers
-                SET answer_text = $1, score = $2, feedback = $3, telemetry_data = $4, submitted_at = NOW()
-                WHERE id = $5
-                """,
-                cleaned_answer_text, score, feedback, telemetry_data_str, answer_id,
-            )
+            async with db.transaction():
+                if not await job_queue.lock_answer(db, job):
+                    return
+                await db.execute(
+                    """
+                    UPDATE answers
+                    SET answer_text = $1, score = $2, feedback = $3,
+                        telemetry_data = COALESCE($4::jsonb, telemetry_data), submitted_at = NOW()
+                    WHERE id = $5
+                    """,
+                    answer_text, score, feedback,
+                    json.dumps(telemetry_dict, ensure_ascii=False) if telemetry_dict is not None else None,
+                    answer_id,
+                )
+        elif await db.fetchval(
+            "SELECT TRUE FROM interview_follow_ups WHERE parent_answer_id = $1 AND generated_at >= $2",
+            answer_id, scored_at,
+        ):
+            return
 
+        if is_recording:
             await _upsert_follow_up_question(
                 db=db,
                 session_id=session_id,
                 answer_id=answer_id,
-                answer_text=cleaned_answer_text,
+                answer_text=answer_text,
                 score=float(score),
                 question_row=question_row,
                 language=feedback_language,
                 telemetry_data=telemetry_dict,
+                job=job,
             )
-    except Exception as e:
-        print(f"Error in process_video_answer_background for answer_id={answer_id}: {e}")
-        try:
-            pool = await create_pool()
-            async with pool.acquire() as db:
-                await db.execute(
-                    """
-                    UPDATE answers
-                    SET feedback = $1, score = 0, submitted_at = NOW()
-                    WHERE id = $2 AND feedback = 'PENDING'
-                    """,
-                    "Lỗi xử lý.",
-                    answer_id,
-                )
-        except Exception as db_exc:
-            print(f"Failed to update answer fallback for answer_id={answer_id}: {db_exc}")
+
+
+async def _queue_answer_job(
+    db: asyncpg.Connection,
+    *,
+    kind: str,
+    session_id: uuid.UUID,
+    question_id: int | None,
+    answer_text: str,
+    telemetry_json: str | None,
+    payload: dict,
+    dedupe_key: str,
+):
+    """Reset the answer to PENDING and queue its job, both or neither. A repeat of a running submission changes nothing."""
+    async with db.transaction():
+        # Two clicks at once must not both find "no answer yet".
+        await db.execute("SELECT 1 FROM sessions WHERE id = $1 FOR NO KEY UPDATE", session_id)
+        existing = await db.fetchrow(
+            "SELECT id FROM answers WHERE session_id = $1 AND question_id = $2 LIMIT 1 FOR UPDATE",
+            session_id, question_id,
+        )
+        answer_id = existing["id"] if existing else await db.fetchval(
+            "INSERT INTO answers (session_id, question_id) VALUES ($1, $2) RETURNING id",
+            session_id, question_id,
+        )
+        previous = await db.fetchrow(
+            "SELECT kind, status, payload->>'audio_file' AS audio_file FROM jobs WHERE answer_id = $1", answer_id
+        )
+        # At time-up the frontend sends the empty text box as well as the recording, in either order.
+        keep_recording = (
+            not answer_text.strip()
+            and previous is not None
+            and previous["kind"] in job_queue.STT_KINDS
+            and previous["status"] in ("queued", "running")
+        )
+        unused_audio = previous["audio_file"] if previous else None
+        if not keep_recording and await job_queue.enqueue(db, answer_id=answer_id, kind=kind, payload=payload, dedupe_key=dedupe_key):
+            answer_row = await db.fetchrow(
+                """
+                UPDATE answers
+                SET answer_text = $2, score = 0, feedback = 'PENDING', submitted_at = NOW(),
+                    telemetry_data = CASE WHEN $4::text = 'voice' THEN telemetry_data ELSE $3::jsonb END
+                WHERE id = $1
+                RETURNING id, session_id, question_id, answer_text, score::float AS score, feedback, telemetry_data, submitted_at
+                """,
+                answer_id, answer_text, telemetry_json, kind,
+            )
+        else:
+            unused_audio = payload.get("audio_file")
+            answer_row = await db.fetchrow(
+                """
+                SELECT id, session_id, question_id, answer_text, score::float AS score, feedback, telemetry_data, submitted_at
+                FROM answers
+                WHERE id = $1
+                """,
+                answer_id,
+            )
+    job_queue.remove_audio(unused_audio)
+    return answer_row
+
+
+def _dedupe_key(content: bytes, *options) -> str:
+    return hashlib.sha256(content + json.dumps(options).encode()).hexdigest()
+
+
+async def _queue_recording(
+    db: asyncpg.Connection,
+    *,
+    kind: str,
+    user_id: uuid.UUID,
+    session_id: uuid.UUID,
+    question_id: int | None,
+    raw_bytes: bytes,
+    filename: str | None,
+    telemetry_json: str | None,
+    language: str | None,
+    feedback_language: str,
+) -> None:
+    audio_file = await asyncio.to_thread(job_queue.save_audio, user_id, raw_bytes, filename)
+    try:
+        await _queue_answer_job(
+            db,
+            kind=kind,
+            session_id=session_id,
+            question_id=question_id,
+            answer_text="Đang xử lý...",
+            telemetry_json=telemetry_json,
+            payload={
+                "language": language,
+                "feedback_language": feedback_language,
+                "force_feedback_language": language is not None,
+                "audio_file": audio_file,
+            },
+            dedupe_key=await asyncio.to_thread(_dedupe_key, raw_bytes, kind, language, feedback_language),
+        )
+    except BaseException:
+        job_queue.remove_audio(audio_file)
+        raise
 
 
 @router.post("/{session_id}/stt", response_model=AnswerTranscriptOut)
 async def transcribe_session_audio(
     session_id: uuid.UUID,
     request: Request,
-    background_tasks: BackgroundTasks,
     audio: UploadFile = File(...),
     language: str | None = Form(None),
     question_id: int | None = Form(None),
@@ -1558,7 +1557,7 @@ async def transcribe_session_audio(
     if session_row["status"] != "IN_PROGRESS":
         raise HTTPException(status_code=400, detail="Session đã hoàn thành, không thể dùng STT nữa.")
 
-    _check_stt_capacity(current_user.id)
+    await _check_stt_capacity(db, current_user.id)
     _validate_stt_upload(audio)
     raw_bytes = await audio.read()
     if not raw_bytes:
@@ -1571,44 +1570,20 @@ async def transcribe_session_audio(
             detail=f"File audio vượt quá giới hạn {settings.interview_stt_max_upload_mb}MB.",
         )
 
-    existing = await db.fetchrow(
-        "SELECT id FROM answers WHERE session_id = $1 AND question_id = $2",
-        session_id, question_id,
-    )
-    if existing:
-        answer_id = existing["id"]
-        await db.execute(
-            """
-            UPDATE answers
-            SET answer_text = 'Đang xử lý...', score = 0, feedback = 'PENDING', submitted_at = NOW()
-            WHERE id = $1
-            """,
-            answer_id,
-        )
-    else:
-        answer_id = await db.fetchval(
-            """
-            INSERT INTO answers (session_id, question_id, answer_text, score, feedback)
-            VALUES ($1, $2, 'Đang xử lý...', 0, 'PENDING')
-            RETURNING id
-            """,
-            session_id, question_id,
-        )
-
     ui_language = resolve_ui_language(request)
     feedback_language = "vi" if str(language or ui_language).strip().lower() == "vi" else "en"
 
-    background_tasks.add_task(
-        _run_stt_job,
-        process_voice_answer_background,
-        answer_id=answer_id,
+    await _queue_recording(
+        db,
+        kind="voice",
+        user_id=current_user.id,
         session_id=session_id,
         question_id=question_id,
-        audio_bytes=raw_bytes,
-        filename=audio.filename or "recording.webm",
+        raw_bytes=raw_bytes,
+        filename=audio.filename,
+        telemetry_json=None,
         language=language,
         feedback_language=feedback_language,
-        force_feedback_language=language is not None,
     )
 
     return AnswerTranscriptOut(text="Đang xử lý...")
@@ -1618,7 +1593,6 @@ async def transcribe_session_audio(
 async def transcribe_session_video(
     session_id: uuid.UUID,
     request: Request,
-    background_tasks: BackgroundTasks,
     video: UploadFile = File(...),
     language: str | None = Form(None),
     telemetry_data: str | None = Form(None, max_length=MAX_TELEMETRY_BYTES),
@@ -1639,7 +1613,7 @@ async def transcribe_session_video(
     if session_row["status"] != "IN_PROGRESS":
         raise HTTPException(status_code=400, detail="Session đã hoàn thành, không thể dùng video STT nữa.")
 
-    _check_stt_capacity(current_user.id)
+    await _check_stt_capacity(db, current_user.id)
     _validate_stt_upload(video)
     raw_bytes = await video.read()
     if not raw_bytes:
@@ -1661,45 +1635,20 @@ async def transcribe_session_video(
         except ValueError:
             pass
 
-    existing = await db.fetchrow(
-        "SELECT id FROM answers WHERE session_id = $1 AND question_id = $2",
-        session_id, question_id,
-    )
-    if existing:
-        answer_id = existing["id"]
-        await db.execute(
-            """
-            UPDATE answers
-            SET answer_text = 'Đang xử lý...', score = 0, feedback = 'PENDING', telemetry_data = $1, submitted_at = NOW()
-            WHERE id = $2
-            """,
-            telemetry_json, answer_id,
-        )
-    else:
-        answer_id = await db.fetchval(
-            """
-            INSERT INTO answers (session_id, question_id, answer_text, score, feedback, telemetry_data)
-            VALUES ($1, $2, 'Đang xử lý...', 0, 'PENDING', $3)
-            RETURNING id
-            """,
-            session_id, question_id, telemetry_json,
-        )
-
     ui_language = resolve_ui_language(request)
     feedback_language = "vi" if str(language or ui_language).strip().lower() == "vi" else "en"
 
-    background_tasks.add_task(
-        _run_stt_job,
-        process_video_answer_background,
-        answer_id=answer_id,
+    await _queue_recording(
+        db,
+        kind="video",
+        user_id=current_user.id,
         session_id=session_id,
         question_id=question_id,
-        video_bytes=raw_bytes,
-        filename=video.filename or "recording.webm",
-        telemetry_data_str=telemetry_json,
+        raw_bytes=raw_bytes,
+        filename=video.filename,
+        telemetry_json=telemetry_json,
         language=language,
         feedback_language=feedback_language,
-        force_feedback_language=language is not None,
     )
 
     return AnswerTranscriptOut(text="Đang xử lý...")
@@ -1789,124 +1738,12 @@ async def session_live_agent_stream(
         return
 
 
-async def process_text_answer_background(
-    answer_id: uuid.UUID,
-    session_id: uuid.UUID,
-    question_id: int,
-    answer_text: str,
-    telemetry_data_str: str | None,
-    feedback_language: str,
-    force_feedback_language: bool,
-):
-    try:
-        pool = await create_pool()
-        async with pool.acquire() as db:
-            question_row = await db.fetchrow(
-                """
-                SELECT q.text, q.text_en, q.text_vi,
-                       q.category, q.category_en, q.category_vi,
-                       q.difficulty,
-                       q.ideal_answer, q.ideal_answer_en, q.ideal_answer_vi,
-                       s.role, s.level, s.major,
-                       u.plan_tier, u.plan_status, u.resume_text
-                FROM questions q
-                JOIN sessions s ON s.id = $2
-                JOIN users u ON u.id = s.user_id
-                WHERE q.id = $1
-                """,
-                question_id, session_id,
-            )
-            if not question_row:
-                return
-
-            cleaned_answer_text = sanitize_user_text(answer_text)
-            plan_tier = "free_trial"
-            if question_row:
-                plan_tier = question_row["plan_tier"] or "free_trial"
-                if question_row["plan_status"] != "active":
-                    plan_tier = "free_trial"
-
-            import json
-            telemetry_dict = None
-            if telemetry_data_str:
-                try:
-                    telemetry_dict = json.loads(telemetry_data_str)
-                except Exception:
-                    pass
-
-            # Recalculate WPM and fillers from the actual Whisper transcript
-            if telemetry_dict is not None and cleaned_answer_text:
-                word_count = len(re.findall(r"\b[^\s]+\b", cleaned_answer_text))
-                duration_sec = telemetry_dict.get("recordingDurationSec", 0) or 0
-                if duration_sec > 0 and word_count > 0:
-                    telemetry_dict["speakingPace"] = round((word_count / duration_sec) * 60)
-                # Recalculate filler words from actual transcript
-                vi_fillers = {"ừm", "à", "thì", "là", "kiểu", "ờ", "dạ"}
-                en_fillers = {"uh", "um", "like", "actually", "basically"}
-                words = re.findall(r"\b[^\s]+\b", cleaned_answer_text.lower())
-                filler_count = sum(1 for w in words if w.strip(".,!?;:") in vi_fillers or w.strip(".,!?;:") in en_fillers)
-                text_lower = cleaned_answer_text.lower()
-                filler_count += text_lower.count("kiểu như") + text_lower.count("you know")
-                telemetry_dict["fillerWordsCount"] = filler_count
-                telemetry_data_str = json.dumps(telemetry_dict, ensure_ascii=False)
-
-            try:
-                async with SCORING_SEMAPHORE:
-                    score, feedback = await score_answer(
-                        ScoringRequest(
-                            answer_text=answer_text,
-                            ideal_answer=localized_question_field(question_row, "ideal_answer", feedback_language),
-                            question_text=localized_question_field(question_row, "text", feedback_language),
-                            role=question_row["role"],
-                            level=question_row["level"],
-                            category=localized_question_field(question_row, "category", feedback_language),
-                            difficulty=question_row["difficulty"],
-                            major=question_row["major"],
-                            preferred_language=feedback_language,
-                            force_language=force_feedback_language,
-                            telemetry_data=telemetry_dict,
-                            plan_tier=plan_tier,
-                            resume_text=question_row["resume_text"],
-                        )
-                    )
-            except Exception as exc:
-                score = 0
-                logger.exception("Answer scoring failed")
-                feedback = "Lỗi chấm điểm."
-
-            await db.execute(
-                """
-                UPDATE answers
-                SET score = $1, feedback = $2, telemetry_data = $3, submitted_at = NOW()
-                WHERE id = $4
-                """,
-                score, feedback, telemetry_data_str, answer_id,
-            )
-    except Exception as e:
-        print(f"Error in process_text_answer_background for answer_id={answer_id}: {e}")
-        try:
-            pool = await create_pool()
-            async with pool.acquire() as db:
-                await db.execute(
-                    """
-                    UPDATE answers
-                    SET feedback = $1, score = 0, submitted_at = NOW()
-                    WHERE id = $2 AND feedback = 'PENDING'
-                    """,
-                    "Lỗi xử lý.",
-                    answer_id,
-                )
-        except Exception as db_exc:
-            print(f"Failed to update answer fallback for answer_id={answer_id}: {db_exc}")
-
-
 # ─── POST /sessions/{id}/answers ─────────────────────────────────────────────
 @router.post("/{session_id}/answers", response_model=AnswerOut)
 async def submit_answer(
     session_id: uuid.UUID,
     body: AnswerSubmit,
     request: Request,
-    background_tasks: BackgroundTasks,
     db: asyncpg.Connection = Depends(get_db),
     current_user: UserOut = Depends(get_current_user),
 ):
@@ -1965,40 +1802,15 @@ async def submit_answer(
     telemetry_json = json.dumps(body.telemetry_data) if body.telemetry_data else None
 
     # Upsert answer (allow retry)
-    existing = await db.fetchrow(
-        "SELECT id FROM answers WHERE session_id = $1 AND question_id = $2",
-        session_id, body.question_id,
-    )
-
-    if existing:
-        answer_row = await db.fetchrow(
-            """
-            UPDATE answers
-            SET answer_text = $1, score = 0, feedback = 'PENDING', telemetry_data = $2, submitted_at = NOW()
-            WHERE session_id = $3 AND question_id = $4
-            RETURNING id, session_id, question_id, answer_text, score::float AS score, feedback, telemetry_data, submitted_at
-            """,
-            cleaned_answer_text, telemetry_json, session_id, body.question_id,
-        )
-    else:
-        answer_row = await db.fetchrow(
-            """
-            INSERT INTO answers (session_id, question_id, answer_text, score, feedback, telemetry_data)
-            VALUES ($1, $2, $3, 0, 'PENDING', $4)
-            RETURNING id, session_id, question_id, answer_text, score::float AS score, feedback, telemetry_data, submitted_at
-            """,
-            session_id, body.question_id, cleaned_answer_text, telemetry_json,
-        )
-
-    background_tasks.add_task(
-        process_text_answer_background,
-        answer_id=answer_row["id"],
+    answer_row = await _queue_answer_job(
+        db,
+        kind="text",
         session_id=session_id,
         question_id=body.question_id,
         answer_text=cleaned_answer_text,
-        telemetry_data_str=telemetry_json,
-        feedback_language=feedback_language,
-        force_feedback_language=force_feedback_language,
+        telemetry_json=telemetry_json,
+        payload={"feedback_language": feedback_language, "force_feedback_language": force_feedback_language},
+        dedupe_key=_dedupe_key(cleaned_answer_text.encode(), "text", feedback_language, force_feedback_language),
     )
 
     return _serialize_answer_row(answer_row)
