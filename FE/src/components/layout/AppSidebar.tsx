@@ -11,11 +11,14 @@ import {
   CreditCard,
   ChevronLeft,
   ChevronRight,
+  Menu,
   ShieldCheck,
   Radio
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
 import { useState, useEffect } from 'react';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -25,7 +28,10 @@ import { formatPlanLabel, userInitials } from '@/lib/plans';
 
 export const AppSidebar = () => {
   const location = useLocation();
-  const [collapsed, setCollapsed] = useState(false);
+  const isMobile = useIsMobile();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [railCollapsed, setCollapsed] = useState(false);
+  const collapsed = railCollapsed && !isMobile;
   const { t, language } = useLanguage();
   const { user, logout } = useAuthContext();
 
@@ -39,6 +45,8 @@ export const AppSidebar = () => {
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
+
+  useEffect(() => setMenuOpen(false), [location.key]);
 
   const menuItems = [
     { icon: LayoutDashboard, label: t('sidebar', 'dashboard'), path: '/app' },
@@ -65,11 +73,7 @@ export const AppSidebar = () => {
     });
   }
 
-  return (
-    <aside className={cn(
-      "fixed left-0 top-0 h-full bg-sidebar text-sidebar-foreground border-r border-sidebar-border z-40 transition-all duration-300",
-      collapsed ? "w-16" : "w-64"
-    )}>
+  const content = (
       <div className="flex flex-col h-full">
         {/* Logo */}
         <div className="p-4 flex items-center justify-between border-b border-sidebar-border">
@@ -79,8 +83,9 @@ export const AppSidebar = () => {
               <span className="font-bold text-lg tracking-tight">invera</span>
             )}
           </Link>
-          <button
+          {!isMobile && <button
             onClick={() => setCollapsed(!collapsed)}
+            aria-label={t('sidebar', collapsed ? 'expand' : 'collapse')}
             className="p-1 rounded hover:bg-sidebar-accent transition-colors"
           >
             {collapsed ? (
@@ -88,7 +93,7 @@ export const AppSidebar = () => {
             ) : (
               <ChevronLeft className="w-4 h-4" />
             )}
-          </button>
+          </button>}
         </div>
 
         {/* Navigation */}
@@ -109,9 +114,7 @@ export const AppSidebar = () => {
                 )}
               >
                 <item.icon className="w-5 h-5 flex-shrink-0" />
-                {!collapsed && (
-                  <span className="font-medium">{item.label}</span>
-                )}
+                <span className={collapsed ? "sr-only" : "font-medium"}>{item.label}</span>
               </Link>
             );
           })}
@@ -144,11 +147,39 @@ export const AppSidebar = () => {
           >
             <>
               <LogOut className="w-4 h-4" />
-              {!collapsed && <span className="ml-2">{t('sidebar', 'logout')}</span>}
+              <span className={collapsed ? "sr-only" : "ml-2"}>{t('sidebar', 'logout')}</span>
             </>
           </Button>
         </div>
       </div>
+  );
+
+  if (isMobile) {
+    return (
+      <header className="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-sidebar-border bg-sidebar px-3 text-sidebar-foreground">
+        <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+          <SheetTrigger asChild>
+            <Button variant="ghost" size="icon" aria-label={t('sidebar', 'openMenu')}>
+              <Menu className="h-5 w-5" />
+            </Button>
+          </SheetTrigger>
+          <SheetContent side="left" aria-describedby={undefined} className="w-64 border-sidebar-border bg-sidebar p-0 text-sidebar-foreground">
+            <SheetTitle className="sr-only">{t('sidebar', 'menu')}</SheetTitle>
+            {content}
+          </SheetContent>
+        </Sheet>
+        <BrandIcon className="h-8 w-8" />
+      </header>
+    );
+  }
+
+  return (
+    // hidden below md: useIsMobile only knows the width after the first paint.
+    <aside className={cn(
+      "hidden md:block fixed left-0 top-0 h-full bg-sidebar text-sidebar-foreground border-r border-sidebar-border z-40 transition-all duration-300",
+      collapsed ? "w-16" : "w-64"
+    )}>
+      {content}
     </aside>
   );
 };

@@ -344,7 +344,7 @@ export default function Qna() {
   };
 
   return (
-    <div className="w-full h-[calc(100vh-3.5rem)] lg:h-[calc(100vh-4.5rem)] flex flex-col px-1 sm:px-2 pb-1 sm:pb-2">
+    <div className="w-full h-[calc(100vh-7rem)] md:h-[calc(100vh-3.5rem)] lg:h-[calc(100vh-4.5rem)] flex flex-col px-1 sm:px-2 pb-1 sm:pb-2">
       <Card className="flex-1 flex flex-col rounded-[32px] border border-border/70 bg-background/95 shadow-[0_24px_80px_-48px_rgba(15,23,42,0.35)] overflow-hidden min-h-0">
         <div className="flex flex-1 flex-col min-h-0">
           {/* Header */}
