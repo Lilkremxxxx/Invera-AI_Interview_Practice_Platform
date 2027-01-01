@@ -23,18 +23,17 @@ interface ParsedSection {
   title: string;
   icon: React.ReactNode;
   lines: string[];
-  color: string;
 }
 
 function parseEvaluationReport(text: string): ParsedSection[] {
   const sections: ParsedSection[] = [];
   const sectionConfigs = [
-    { keyword: '1. Visual Delivery', icon: <Eye className="w-4 h-4 text-sky-600" />, color: 'from-sky-50/80 to-sky-100/40 border-sky-200/50' },
-    { keyword: '2. Verbal Delivery', icon: <Mic className="w-4 h-4 text-violet-600" />, color: 'from-violet-50/80 to-violet-100/40 border-violet-200/50' },
-    { keyword: '3. Interview Performance', icon: <BrainCircuit className="w-4 h-4 text-orange-600" />, color: 'from-orange-50/80 to-orange-100/40 border-orange-200/50' },
-    { keyword: '4. Overall Presentation Score', icon: <BarChart3 className="w-4 h-4 text-emerald-600" />, color: 'from-emerald-50/80 to-emerald-100/40 border-emerald-200/50' },
-    { keyword: '5. Strengths & Areas', icon: <Target className="w-4 h-4 text-rose-600" />, color: 'from-rose-50/80 to-rose-100/40 border-rose-200/50' },
-    { keyword: '6. Before / After', icon: <TrendingUp className="w-4 h-4 text-indigo-600" />, color: 'from-indigo-50/80 to-indigo-100/40 border-indigo-200/50' },
+    { keyword: '1. Visual Delivery', icon: <Eye className="w-4 h-4" /> },
+    { keyword: '2. Verbal Delivery', icon: <Mic className="w-4 h-4" /> },
+    { keyword: '3. Interview Performance', icon: <BrainCircuit className="w-4 h-4" /> },
+    { keyword: '4. Overall Presentation Score', icon: <BarChart3 className="w-4 h-4" /> },
+    { keyword: '5. Strengths & Areas', icon: <Target className="w-4 h-4" /> },
+    { keyword: '6. Before / After', icon: <TrendingUp className="w-4 h-4" /> },
   ];
 
   const lines = text.split('\n');
@@ -47,7 +46,7 @@ function parseEvaluationReport(text: string): ParsedSection[] {
     const match = sectionConfigs.find((cfg) => trimmed.startsWith(`### ${cfg.keyword}`) || trimmed.startsWith(`## ${cfg.keyword}`) || trimmed.startsWith(cfg.keyword));
     if (match) {
       if (currentSection) sections.push(currentSection);
-      currentSection = { title: match.keyword, icon: match.icon, lines: [], color: match.color };
+      currentSection = { title: match.keyword, icon: match.icon, lines: [] };
       continue;
     }
 
@@ -65,7 +64,6 @@ function parseEvaluationReport(text: string): ParsedSection[] {
       title: 'Report',
       icon: <Sparkles className="w-4 h-4" />,
       lines: lines.filter((l) => l.trim()),
-      color: 'from-gray-50/80 to-gray-100/40 border-gray-200/50',
     });
   }
 
@@ -120,45 +118,49 @@ function extractScore(section: ParsedSection): number | null {
   return null;
 }
 
+const GOOD = 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200';
+const ATTENTION = 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200';
+const CONCERN = 'bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200';
+
 function extractMetricBadges(lines: string[]): { label: string; value: string; color: string }[] {
   const badges: { label: string; value: string; color: string }[] = [];
   for (const line of lines) {
     // Gaze: "45% thời gian"
     const gazeMatch = line.match(/mắt.*?(\d+)%/i);
-    if (gazeMatch) badges.push({ label: 'Eye Contact', value: `${gazeMatch[1]}%`, color: gazeMatch[1] >= '60' ? 'bg-emerald-100/80 text-emerald-700 border border-emerald-200/60' : 'bg-amber-100/80 text-amber-700 border border-amber-200/60' });
+    if (gazeMatch) badges.push({ label: 'Eye Contact', value: `${gazeMatch[1]}%`, color: Number(gazeMatch[1]) >= 60 ? GOOD : ATTENTION });
     // Smile
     const smileMatch = line.match(/(?:Smile|thân thiện|Friendly).*?(\d+)%/i);
-    if (smileMatch) badges.push({ label: 'Smile', value: `${smileMatch[1]}%`, color: smileMatch[1] >= '15' ? 'bg-emerald-100/80 text-emerald-700 border border-emerald-200/60' : 'bg-amber-100/80 text-amber-700 border border-amber-200/60' });
+    if (smileMatch) badges.push({ label: 'Smile', value: `${smileMatch[1]}%`, color: Number(smileMatch[1]) >= 15 ? GOOD : ATTENTION });
     // Posture
     const postureMatch = line.match(/(?:Posture|tư thế).*?(\d+)%/i);
-    if (postureMatch) badges.push({ label: 'Posture', value: `${postureMatch[1]}%`, color: postureMatch[1] >= '70' ? 'bg-emerald-100/80 text-emerald-700 border border-emerald-200/60' : 'bg-amber-100/80 text-amber-700 border border-amber-200/60' });
+    if (postureMatch) badges.push({ label: 'Posture', value: `${postureMatch[1]}%`, color: Number(postureMatch[1]) >= 70 ? GOOD : ATTENTION });
     // Pace / WPM
     const paceMatch = line.match(
       /(\d+(?:\.\d+)?)\s*(?:WPM|words?\s*per\s*minute|từ\s*\/\s*phút|từ\s*phút|minutes?\s*per\s*word)/i
     );
     if (paceMatch) {
       const wpm = Math.round(parseFloat(paceMatch[1]));
-      badges.push({ label: 'Pace', value: `${wpm} WPM`, color: wpm >= 90 && wpm <= 150 ? 'bg-emerald-100/80 text-emerald-700 border border-emerald-200/60' : 'bg-amber-100/80 text-amber-700 border border-amber-200/60' });
+      badges.push({ label: 'Pace', value: `${wpm} WPM`, color: wpm >= 90 && wpm <= 150 ? GOOD : ATTENTION });
     }
     // Filler words
     const fillerMatch = line.match(/(?:Filler(?:\s*Words?)?|Từ\s*(?:thừa|đệm)|Fillers?)/i);
     const fillerValueMatch = line.match(/(\d+)/);
     if (fillerMatch && fillerValueMatch) {
       const fillerCount = parseInt(fillerValueMatch[1]);
-      badges.push({ label: 'Fillers', value: fillerValueMatch[1], color: fillerCount <= 8 ? 'bg-emerald-100/80 text-emerald-700 border border-emerald-200/60' : 'bg-amber-100/80 text-amber-700 border border-amber-200/60' });
+      badges.push({ label: 'Fillers', value: fillerValueMatch[1], color: fillerCount <= 8 ? GOOD : ATTENTION });
     }
     // Pauses
     const pauseMatch = line.match(/(?:Pause(?:s)?|Long\s*Pauses?|khoảng\s*dừng).*?(\d+)/i);
-    if (pauseMatch) badges.push({ label: 'Pauses', value: pauseMatch[1], color: parseInt(pauseMatch[1]) <= 3 ? 'bg-emerald-100/80 text-emerald-700 border border-emerald-200/60' : 'bg-amber-100/80 text-amber-700 border border-amber-200/60' });
+    if (pauseMatch) badges.push({ label: 'Pauses', value: pauseMatch[1], color: parseInt(pauseMatch[1]) <= 3 ? GOOD : ATTENTION });
     // Blink
     const blinkMatch = line.match(/(?:Blink|chớp mắt).*?(\d+)%/i);
-    if (blinkMatch) badges.push({ label: 'Blink', value: `${blinkMatch[1]}%`, color: parseInt(blinkMatch[1]) <= 7 ? 'bg-emerald-100/80 text-emerald-700 border border-emerald-200/60' : 'bg-amber-100/80 text-amber-700 border border-amber-200/60' });
+    if (blinkMatch) badges.push({ label: 'Blink', value: `${blinkMatch[1]}%`, color: parseInt(blinkMatch[1]) <= 7 ? GOOD : ATTENTION });
     // Tension
     const tensionMatch = line.match(/(?:Tension|căng thẳng).*?(\d+)%/i);
-    if (tensionMatch) badges.push({ label: 'Tension', value: `${tensionMatch[1]}%`, color: parseInt(tensionMatch[1]) <= 25 ? 'bg-emerald-100/80 text-emerald-700 border border-emerald-200/60' : 'bg-rose-100/80 text-rose-700 border border-rose-200/60' });
+    if (tensionMatch) badges.push({ label: 'Tension', value: `${tensionMatch[1]}%`, color: parseInt(tensionMatch[1]) <= 25 ? GOOD : CONCERN });
     // Head Yaw
     const yawMatch = line.match(/(?:Head Yaw|lắc đầu).*?(\d+\.?\d*)/i);
-    if (yawMatch) badges.push({ label: 'Head Move', value: yawMatch[1], color: parseFloat(yawMatch[1]) <= 5 ? 'bg-emerald-100/80 text-emerald-700 border border-emerald-200/60' : 'bg-amber-100/80 text-amber-700 border border-amber-200/60' });
+    if (yawMatch) badges.push({ label: 'Head Move', value: yawMatch[1], color: parseFloat(yawMatch[1]) <= 5 ? GOOD : ATTENTION });
   }
   return badges;
 }
@@ -166,7 +168,7 @@ function extractMetricBadges(lines: string[]): { label: string; value: string; c
 // ─── MetricBadge ─────────────────────────────────────────────────────────────
 const MetricBadge: React.FC<{ label: string; value: string; color: string }> = ({ label, value, color }) => (
   <div className={cn('inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium', color)}>
-    <span className="opacity-70">{label}</span>
+    <span>{label}</span>
     <span className="font-bold">{value}</span>
   </div>
 );
@@ -175,9 +177,7 @@ const MetricBadge: React.FC<{ label: string; value: string; color: string }> = (
 const ScoreGauge: React.FC<{ score: number; label?: string }> = ({ score, label }) => {
   const clamped = Math.min(100, Math.max(0, score));
   const color =
-    clamped >= 80 ? 'stroke-emerald-400' : clamped >= 55 ? 'stroke-amber-400' : 'stroke-rose-400';
-  const textColor =
-    clamped >= 80 ? 'text-emerald-600' : clamped >= 55 ? 'text-amber-600' : 'text-rose-600';
+    clamped >= 80 ? 'stroke-emerald-500' : clamped >= 55 ? 'stroke-amber-500' : 'stroke-red-500';
 
   return (
     <div className="flex flex-col items-center gap-1.5">
@@ -197,10 +197,10 @@ const ScoreGauge: React.FC<{ score: number; label?: string }> = ({ score, label 
           />
         </svg>
         <div className="absolute inset-0 flex items-center justify-center">
-          <span className={`text-lg font-bold ${textColor}`}>{clamped}</span>
+          <span className="text-lg font-bold text-foreground">{clamped}</span>
         </div>
       </div>
-      {label && <span className="text-[10px] text-muted-foreground uppercase tracking-wider">{label}</span>}
+      {label && <span className="text-xs text-muted-foreground">{label}</span>}
     </div>
   );
 };
@@ -247,10 +247,10 @@ const SectionCard: React.FC<{ section: ParsedSection }> = ({ section }) => {
   };
 
   return (
-    <Card className={cn('rounded-2xl border bg-gradient-to-br overflow-hidden', section.color)}>
+    <Card className="rounded-2xl border bg-card overflow-hidden">
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-sm font-bold">
-          <div className="flex items-center justify-center w-7 h-7 rounded-lg bg-background/80 shadow-sm">
+          <div className="flex items-center justify-center w-7 h-7 rounded-lg bg-secondary text-secondary-foreground">
             {section.icon}
           </div>
           <span>{section.title}</span>
@@ -272,7 +272,7 @@ const SectionCard: React.FC<{ section: ParsedSection }> = ({ section }) => {
         )}
 
         {isScoreSection ? (
-          <div className="rounded-2xl border border-white/60 bg-background/60 px-4 py-3 shadow-sm space-y-1.5">
+          <div className="rounded-xl bg-muted px-4 py-3 space-y-1.5">
             {section.lines.map((line, i) => {
               const alreadyBadged = badges.some((b) => line.includes(b.label) || line.includes(b.value));
               if (alreadyBadged && badges.length > 0 && line.length < 60) return null;
@@ -311,18 +311,18 @@ const SectionCard: React.FC<{ section: ParsedSection }> = ({ section }) => {
                 <div
                   key={i}
                   className={cn(
-                    'rounded-xl px-3.5 py-2.5 text-xs leading-relaxed',
+                    'rounded-xl px-3.5 py-2.5 text-sm leading-relaxed',
                     isPositive
-                      ? 'bg-emerald-50/80 border border-emerald-200/50'
+                      ? GOOD
                       : isWarning
-                      ? 'bg-amber-50/80 border border-amber-200/50'
+                      ? ATTENTION
                       : ''
                   )}
                 >
                   {normalizeLine(line).startsWith('- ') || normalizeLine(line).startsWith('* ') ? (
-                    <li className="ml-4 list-disc text-muted-foreground">{parseBold(stripBulletMarker(line))}</li>
+                    <li className={cn('ml-4 list-disc', !isPositive && !isWarning && 'text-muted-foreground')}>{parseBold(stripBulletMarker(line))}</li>
                   ) : (
-                    <p className={cn('text-muted-foreground', isPositive && 'text-emerald-700', isWarning && 'text-amber-700')}>
+                    <p className={cn(!isPositive && !isWarning && 'text-muted-foreground')}>
                       {parseBold(line)}
                     </p>
                   )}
