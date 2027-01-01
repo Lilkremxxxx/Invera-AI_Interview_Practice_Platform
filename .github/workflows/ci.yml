@@ -52,6 +52,7 @@ jobs:
           cache-dependency-path: BE/requirements*.txt
       - run: pip install -r BE/requirements.txt
       - run: bash tests/smoke/auth_postgres.sh
+      - run: bash tests/smoke/queue_postgres.sh
 
   frontend:
     runs-on: ubuntu-latest
