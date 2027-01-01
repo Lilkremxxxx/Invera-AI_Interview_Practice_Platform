@@ -234,7 +234,7 @@ const Sessions = () => {
                       <h4 className="font-medium text-foreground group-hover:text-accent transition-colors">
                         {roleLabelMap[session.role]?.en || session.role}
                       </h4>
-                      <div className="flex items-center gap-3 text-sm text-muted-foreground">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
                         <span>{levelLabels[session.level]?.en || session.level}</span>
                         <span>•</span>
                         <span>{session.question_count ?? 0} {t('sessions', 'questions')}</span>
