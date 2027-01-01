@@ -126,6 +126,8 @@ Camera analysis runs on the main thread, so it is the part most likely to make a
 | 4x | 23 / 94% | 63 / 72% |
 | 6x | 8 / 99% | 50 / 88% |
 
+One desktop, a development build and Chrome's fake camera, which shows no face. The comparison holds under these conditions; expect lower frame rates with a real face and on a real weak machine.
+
 Not measured yet: speech recognition accuracy on real Vietnamese and mixed clips (`experiments/stt-lab/`), and how well the AI scores agree with human graders (`eval/scoring/`). Both harnesses are ready and wait for human data.
 
 ## Project structure
