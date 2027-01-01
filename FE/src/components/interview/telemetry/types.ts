@@ -23,7 +23,9 @@ export interface TelemetryData {
 
 export type TelemetryLanguage = 'vi' | 'en';
 export type Emotion = 'neutral' | 'happy' | 'surprised' | 'stressed';
-export type FramingState = 'ok' | 'too-close' | 'too-far' | 'off-center' | 'too-dark' | 'missing';
+/** `loading` is the analysis models, which come before the camera. */
+export type CameraStatus = 'loading' | 'opening' | 'ready' | 'off' | 'blocked' | 'failed';
+export type FramingState ='ok' | 'too-close' | 'too-far' | 'off-center' | 'too-dark' | 'missing';
 
 /** What one analysed video frame contributes to the final telemetry. */
 export interface TelemetryFrame {

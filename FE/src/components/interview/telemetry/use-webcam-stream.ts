@@ -14,8 +14,10 @@ interface UseWebcamStreamOptions {
 /** Lifecycle of the camera + microphone stream. */
 export function useWebcamStream({ autoStart, onRelease, onCameraReady, onCameraClose }: UseWebcamStreamOptions) {
   const mediaStreamRef = useRef<MediaStream | null>(null);
-  const [cameraState, setCameraState] = useState<CameraState>('idle');
+  // Not idle: that means the user turned the camera off, and this one is about to open by itself.
+  const [cameraState, setCameraState] = useState<CameraState>('initializing');
   const [errorMessage, setErrorMessage] = useState('');
+  const [isBlocked, setIsBlocked] = useState(false);
   const cameraStateRef = useRef(cameraState);
 
   useEffect(() => {
@@ -54,6 +56,7 @@ export function useWebcamStream({ autoStart, onRelease, onCameraReady, onCameraC
       console.error('Error starting camera:', err);
       setCameraState('error');
       setErrorMessage(err instanceof Error ? err.message : 'Camera permission denied');
+      setIsBlocked((err as Error)?.name === 'NotAllowedError');
     }
   };
 
@@ -83,6 +86,6 @@ export function useWebcamStream({ autoStart, onRelease, onCameraReady, onCameraC
   }, []);
 
   return {
-    mediaStreamRef, cameraState, cameraStateRef, errorMessage, startCamera, stopCamera,
+    mediaStreamRef, cameraState, cameraStateRef, errorMessage, isBlocked, startCamera, stopCamera,
   };
 }
