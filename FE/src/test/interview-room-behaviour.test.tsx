@@ -352,15 +352,15 @@ describe("InterviewRoom behaviour", () => {
       expect(mocks.api.get).toHaveBeenCalledTimes(3);
     });
 
-    it("polls again as soon as each new session object lands, not every two seconds", async () => {
+    it("waits two seconds after each response before polling again", async () => {
       await openRoom();
       mocks.api.get.mockImplementation(
         () => new Promise((resolve) => setTimeout(() => resolve(buildSession()), 100)),
       );
       await flush(300_000);
       mocks.api.get.mockClear();
-      await flush(1_000, 100);
-      expect(mocks.api.get.mock.calls.length).toBeGreaterThanOrEqual(9);
+      await flush(10_500, 100); // a poll every 2.1 s: the response takes 100 ms
+      expect(mocks.api.get).toHaveBeenCalledTimes(5);
     });
 
     it("gives a follow-up its own 300 seconds and then submits it empty", async () => {
