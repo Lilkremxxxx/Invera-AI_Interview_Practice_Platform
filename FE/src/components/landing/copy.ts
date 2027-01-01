@@ -18,7 +18,7 @@ export const getLandingCopy = (language: LandingLanguage) => {
       ? 'Kể về một lần nhóm của bạn bị trễ hạn. Bạn đã làm gì?'
       : 'Tell me about a time your team was running late. What did you do?',
     roomCaption: vi ? 'Lời bạn nói' : 'Your words',
-    roomScore: vi ? 'Điểm câu này' : 'Score for this answer',
+    roomScore: vi ? 'Điểm câu trả lời' : 'Score for this answer',
     replay: vi ? 'Phát lại' : 'Replay',
 
     answer: vi
@@ -75,14 +75,14 @@ export const getLandingCopy = (language: LandingLanguage) => {
     dataBody: vi ? 'Bạn có thể xoá tài khoản trong phần Cài đặt.' : 'You can delete your account in Settings.',
     dataItems: vi
       ? [
-          ['Hình từ camera', 'Được phân tích ngay trong trình duyệt và không gửi đi.'],
+          ['Hình từ camera', 'Được phân tích ngay trong trình duyệt và không gửi đi. Chỉ các con số rút ra từ đó, như tỉ lệ nhìn vào camera, được gửi về.'],
           ['Phần âm thanh', 'Được gửi tới máy chủ Invera để chuyển thành chữ.'],
-          ['Phần chữ', 'Được lưu trong tài khoản của bạn và gửi tới một dịch vụ AI bên ngoài để chấm điểm.'],
+          ['Phần chữ', 'Được lưu trong tài khoản của bạn và gửi tới một dịch vụ AI bên ngoài để chấm điểm, cùng các con số từ camera.'],
         ]
       : [
-          ['The camera picture', 'It is analysed in your browser and is not sent.'],
+          ['The camera picture', 'It is analysed in your browser and is not sent. Only numbers taken from it are sent, such as how often you looked at the camera.'],
           ['The audio', 'It is sent to the Invera server to be turned into text.'],
-          ['The text', 'It is stored in your account and sent to an outside AI service for scoring.'],
+          ['The text', 'It is stored in your account and sent to an outside AI service for scoring, together with the numbers from the camera.'],
         ],
 
     pricing: vi ? 'Bảng giá' : 'Pricing',

@@ -15,7 +15,7 @@ export const RolesSection = () => {
         <div className="mt-14 grid gap-x-12 gap-y-12 sm:grid-cols-2 xl:grid-cols-3">
           {sessionMajors.map((major, index) => (
             <div key={major.id} className={cn(index === 0 && 'sm:row-span-2')}>
-              <h3 className="mb-3 text-muted-foreground">{major.name[language]}</h3>
+              <h3 className="mb-3 text-muted-foreground">{language === 'vi' ? `Ngành ${major.name.vi.toLowerCase()}` : major.name.en}</h3>
               <ul className="font-display text-xl font-semibold leading-[1.75] text-foreground sm:text-2xl sm:leading-[1.7]">
                 {roles.filter((role) => role.major === major.id).map((role) => <li key={role.id} className="text-balance">{role.name[language]}</li>)}
               </ul>

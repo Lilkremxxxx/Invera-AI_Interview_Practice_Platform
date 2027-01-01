@@ -535,7 +535,6 @@ const NewSession = () => {
                             isLockedLive && "opacity-70",
                           )}
                         >
-                          <span className="text-2xl block mb-1">{mode.icon}</span>
                           <p className="font-medium text-foreground">{mode.name[language]}</p>
                           <p className="text-xs text-muted-foreground">
                             {mode.description[language]}
