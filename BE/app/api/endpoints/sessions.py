@@ -674,7 +674,9 @@ async def _upsert_follow_up_question(
             ON CONFLICT (parent_answer_id) DO UPDATE
             SET follow_up_style = EXCLUDED.follow_up_style,
                 question_text = EXCLUDED.question_text,
-                generated_at = NOW()
+                generated_at = NOW(),
+                -- The old answer and its score belong to the old question.
+                answer_text = '', score = 0, score_source = NULL, feedback = '', telemetry_data = NULL, answered_at = NULL
             RETURNING id, session_id, parent_answer_id, follow_up_style, question_text,
                       answer_text, score::float AS score, feedback, telemetry_data,
                       generated_at, answered_at

@@ -177,6 +177,28 @@ async def run():
     answer = await pool.fetchrow("SELECT feedback, score_source FROM answers WHERE id = $1", clicked)
     check(tuple(answer) == ("Lỗi chấm điểm.", "error"), "a scoring error is stored with the source error")
 
+    # A regenerated follow-up is a new question: nothing of the old answer stays.
+    async def new_question(**_kwargs):
+        return {"follow_up_style": "clarify", "follow_up_question_text": "the new question"}
+
+    await pool.execute(
+        "INSERT INTO interview_follow_ups "
+        "(session_id, parent_answer_id, question_text, answer_text, score, score_source, feedback, telemetry_data, answered_at) "
+        "VALUES ($1, $2, 'the old question', 'old', 7, 'model', 'old', '{}', NOW())", session, clicked,
+    )
+    real_generate, sessions.generate_follow_up_question = sessions.generate_follow_up_question, new_question
+    question_row = await pool.fetchrow("SELECT * FROM questions WHERE id = $1", questions[3])
+    async with pool.acquire() as db:
+        await sessions._upsert_follow_up_question(
+            db=db, session_id=session, answer_id=clicked, answer_text="x", score=1.0, question_row=question_row, language="en",
+        )
+    sessions.generate_follow_up_question = real_generate
+    row = await pool.fetchrow(
+        "SELECT question_text, answer_text, score::float, score_source, feedback, telemetry_data, answered_at "
+        "FROM interview_follow_ups WHERE parent_answer_id = $1", clicked,
+    )
+    check(tuple(row) == ("the new question", "", 0.0, None, "", None, None), "a regenerated follow-up starts unanswered")
+
     # A new answer arrives while the real run_answer_job waits for a model call. Only the model calls are stand-ins;
     # they wait for an event, so the replacement always lands at the same point.
     async def replaced_during(held, question, label):

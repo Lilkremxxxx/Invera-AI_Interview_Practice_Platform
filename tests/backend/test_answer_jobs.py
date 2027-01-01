@@ -275,6 +275,30 @@ def test_a_run_that_lost_its_job_writes_nothing(db, services, monkeypatch):
     assert services["follow_up"] == 0
 
 
+def test_recording_the_main_answer_again_gives_an_unanswered_follow_up(client, db, services, monkeypatch):
+    async def generate(**kwargs):
+        return {"follow_up_question_text": f"Question {len(services['score'])}?", "follow_up_style": "clarify"}
+
+    monkeypatch.setattr(sessions, "_upsert_follow_up_question", UPSERT_FOLLOW_UP)
+    monkeypatch.setattr(sessions, "generate_follow_up_question", generate)
+    _post_voice(client, b"first take")
+    [answer_id] = db.jobs
+    _run(db, answer_id)
+    db.jobs[answer_id].update(status="done")
+    unanswered = {
+        "answer_text": "", "score": 0.0, "score_source": None, "feedback": "", "telemetry_data": None, "answered_at": None
+    }
+    assert db.follow_up_rows[answer_id] == {"question_text": "Question 1?", **unanswered}
+    db.follow_up_rows[answer_id].update(
+        answer_text="Because of latency", score=7.0, score_source="model", feedback="Good", telemetry_data="{}", answered_at=1.0
+    )
+
+    _post_voice(client, b"second take")
+    _run(db, answer_id)
+
+    assert db.follow_up_rows[answer_id] == {"question_text": "Question 2?", **unanswered}
+
+
 def test_a_replaced_run_does_not_write_its_follow_up_on_the_new_answer(client, db, services, monkeypatch):
     monkeypatch.setattr(sessions, "_upsert_follow_up_question", UPSERT_FOLLOW_UP)
     _post_voice(client)

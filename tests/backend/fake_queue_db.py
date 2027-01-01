@@ -13,7 +13,8 @@ class FakeQueueDb:
     def __init__(self):
         self.answers = {}
         self.jobs = {}
-        self.follow_ups = {}
+        self.follow_ups = {}  # when each was generated
+        self.follow_up_rows = {}
         self.fail_enqueue = False
 
     def add_answer(self, **values):
@@ -73,6 +74,14 @@ class FakeQueueDb:
             return {**job, "audio_file": json.loads(job["payload"]).get("audio_file")} if job else None
         if "INSERT INTO interview_follow_ups" in query:
             self.follow_ups[args[1]] = time.time()
+            new = {
+                "answer_text": "", "score": 0.0, "score_source": None, "feedback": "", "telemetry_data": None, "answered_at": None
+            }
+            row = self.follow_up_rows.setdefault(args[1], dict(new))
+            # On a conflict only the columns the statement names change; what they become is checked on real PostgreSQL.
+            named = query.split("DO UPDATE")[1].split("RETURNING")[0]
+            row.update({column: value for column, value in new.items() if re.search(rf"\b{column} = ", named)})
+            row["question_text"] = args[3]
             return {"parent_answer_id": args[1]}
         if "FROM sessions" in query:
             return {"id": args[0], "status": "IN_PROGRESS", "language": "vi", "major": None, "role": "backend", "level": "junior"}
