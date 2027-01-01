@@ -1,12 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 
 import { WebcamTelemetry } from '@/components/interview/WebcamTelemetry';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useToast } from '@/hooks/use-toast';
-import { sessionsApi, AnswerOut } from '@/lib/api';
-import { clearPendingSessionCompletion, markPendingSessionCompletion } from '@/lib/session-completion';
 import { CaptureControls } from './interview-room/CaptureControls';
 import { getRoomCopy, type RoomLanguage } from './interview-room/copy';
 import { EndSessionDialog } from './interview-room/EndSessionDialog';
@@ -15,9 +13,12 @@ import { BackgroundNotice, CompletingNotice, MicrophonePanel } from './interview
 import { RoomTopBar } from './interview-room/RoomTopBar';
 import { SessionNotFound } from './interview-room/SessionNotFound';
 import { TimeLimitBar } from './interview-room/TimeLimitBar';
+import { useAnswerReview } from './interview-room/use-answer-review';
+import { useAnswerSubmission } from './interview-room/use-answer-submission';
 import { useInterviewSession } from './interview-room/use-interview-session';
 import { useLeaveGuard } from './interview-room/use-leave-guard';
 import { useQuestionTimer } from './interview-room/use-question-timer';
+import { useSessionNavigation } from './interview-room/use-session-navigation';
 import { useSpeechCapture } from './interview-room/use-speech-capture';
 
 const InterviewRoom = () => {
@@ -30,43 +31,33 @@ const InterviewRoom = () => {
   useLeaveGuard(language, toast);
   const { session, setSession, loadError } = useInterviewSession(id);
   const [currentQuestion, setCurrentQuestion] = useState(0);
-  const [answer, setAnswer] = useState('');
+  const review = useAnswerReview();
 
   const sessionLanguage: RoomLanguage = session?.language === 'en' ? 'en' : 'vi';
   const roomLanguage: RoomLanguage = session?.language === 'en' ? 'en' : language;
-  const [showFeedback, setShowFeedback] = useState(false);
-  const [currentAnswer, setCurrentAnswer] = useState<AnswerOut | null>(null);
-  const [followUpAnswer, setFollowUpAnswer] = useState('');
-  const [pendingQuestionId, setPendingQuestionId] = useState<number | null>(null);
-  const [isSubmittingFollowUp, setIsSubmittingFollowUp] = useState(false);
-  const [isCompleting, setIsCompleting] = useState(false);
-  const [endDialogOpen, setEndDialogOpen] = useState(false);
   const questions = session?.questions || [];
   const totalQuestions = questions.length;
   const question = questions[currentQuestion];
 
-  function handleForceSubmitAnswer() {
-    if (capture.isRecording) {
-      capture.stop();
-    }
-    void submitAnswerInternal();
-  }
-
-  function handleForceSubmitFollowUp() {
-    void submitFollowUpInternal();
-  }
-
-
+  // The callbacks below run after render, so they may use hooks declared further down. Keep the order of
+  // these hooks: their effects run in the order the hooks are called.
   const timer = useQuestionTimer({
     id,
     session,
     currentQuestion,
-    currentAnswer,
-    showFeedback,
-    onTimeUp: (turn) => (turn === 'answer' ? handleForceSubmitAnswer() : handleForceSubmitFollowUp()),
+    currentAnswer: review.currentAnswer,
+    showFeedback: review.showFeedback,
+    onTimeUp: (turn) => {
+      if (turn === 'followup') {
+        void submission.submitFollowUp();
+        return;
+      }
+      if (capture.isRecording) {
+        capture.stop();
+      }
+      void submission.submitAnswer();
+    },
   });
-  const { remainingSeconds, questionTurnStartedAt, hasTimedOut, isTimeUp } = timer;
-
   const capture = useSpeechCapture({
     sessionId: id,
     mode: session?.mode,
@@ -75,42 +66,16 @@ const InterviewRoom = () => {
     roomLanguage,
     copy,
     toast,
-    isTimeUp,
-    onCaptured: () => void handleNextQuestion(),
+    isTimeUp: timer.isTimeUp,
+    onCaptured: () => void navigation.goToNextQuestion(),
   });
 
-  useEffect(() => {
-    if (!id || !showFeedback || pendingQuestionId == null || !session || session.status !== 'IN_PROGRESS') {
-      return;
-    }
-
-    let active = true;
-
-    const refreshCurrentAnswer = async () => {
-      try {
-        const refreshed = await sessionsApi.get(id);
-        if (!active) return;
-        setSession(refreshed);
-
-        const latestAnswer = refreshed.answers.find((item) => item.question_id === pendingQuestionId);
-        if (!latestAnswer) return;
-
-        setCurrentAnswer(latestAnswer);
-      } catch {
-        // Keep polling until the backend catches up.
-      }
-    };
-
-    void refreshCurrentAnswer();
-    const intervalId = window.setInterval(() => {
-      void refreshCurrentAnswer();
-    }, 2000);
-
-    return () => {
-      active = false;
-      window.clearInterval(intervalId);
-    };
-  }, [id, pendingQuestionId, session, showFeedback]);
+  const submission = useAnswerSubmission({
+    id, session, setSession, question, sessionLanguage, review, timer, copy, toast,
+  });
+  const navigation = useSessionNavigation({
+    id, currentQuestion, setCurrentQuestion, totalQuestions, review, timer, capture, navigate, copy, toast,
+  });
 
   if (loadError) {
     return <SessionNotFound copy={copy} />;
@@ -125,121 +90,14 @@ const InterviewRoom = () => {
     );
   }
 
-  const submitAnswerInternal = async () => {
-    if (!question || !id) return;
-
-    try {
-      const result = await sessionsApi.submitAnswer(id, {
-        question_id: question.id,
-        answer_text: answer,
-        output_language: sessionLanguage,
-        question_started_at: questionTurnStartedAt ? new Date(questionTurnStartedAt).toISOString() : undefined,
-      });
-      setCurrentAnswer(result);
-      setPendingQuestionId(result.question_id);
-      setFollowUpAnswer('');
-      setShowFeedback(true);
-      timer.clearTurn();
-    } catch (err) {
-      toast({
-        title: copy.submitError,
-        description: err instanceof Error ? err.message : copy.retry,
-        variant: 'destructive',
-      });
-    }
-  };
-
-  const submitFollowUpInternal = async () => {
-    if (!id || !currentAnswer?.follow_up_question_text || isSubmittingFollowUp) return;
-
-    setIsSubmittingFollowUp(true);
-    try {
-      const result = await sessionsApi.submitFollowUp(id, currentAnswer.id, {
-        answer_text: followUpAnswer,
-        output_language: sessionLanguage,
-        question_started_at: questionTurnStartedAt ? new Date(questionTurnStartedAt).toISOString() : undefined,
-      });
-      setCurrentAnswer(result);
-      setFollowUpAnswer('');
-      setPendingQuestionId(null);
-      setShowFeedback(true);
-      timer.clearTurn();
-    } catch (err) {
-      toast({
-        title: copy.submitError,
-        description: err instanceof Error ? err.message : copy.retry,
-        variant: 'destructive',
-      });
-    } finally {
-      setIsSubmittingFollowUp(false);
-    }
-  };
-
-  const handleNextQuestion = async () => {
-    timer.setHasTimedOut(false);
-    if (currentQuestion < totalQuestions - 1) {
-      setCurrentQuestion(currentQuestion + 1);
-      setAnswer('');
-      setFollowUpAnswer('');
-      setShowFeedback(false);
-      setCurrentAnswer(null);
-      setPendingQuestionId(null);
-      setIsSubmittingFollowUp(false);
-      timer.startTurn('answer');
-    } else {
-      // Last question — complete the session
-      setIsCompleting(true);
-      try {
-        await capture.waitForPendingUpload();
-        await sessionsApi.complete(id!, { generateReport: true });
-        sessionStorage.removeItem(`session_${id}`);
-        navigate('/app/sessions');
-      } catch (err) {
-        toast({
-          title: copy.submitError,
-          description: copy.completeError,
-          variant: 'destructive',
-        });
-        navigate('/app/sessions');
-      } finally {
-        setIsCompleting(false);
-      }
-    }
-  };
-
-  const handleEndSession = async () => {
-    setEndDialogOpen(false);
-    if (!id) {
-      navigate('/app/sessions');
-      return;
-    }
-
-    markPendingSessionCompletion(id);
-    void (async () => {
-      try {
-        await capture.waitForPendingUpload();
-        await sessionsApi.complete(id, { generateReport: false });
-        sessionStorage.removeItem(`session_${id}`);
-      } catch {
-        // Still return to the session list if the best-effort completion call fails.
-        clearPendingSessionCompletion();
-      } finally {
-        if (!capture.hasPendingUpload()) {
-          sessionStorage.removeItem(`session_${id}`);
-        }
-      }
-    })();
-    navigate('/app/sessions');
-  };
-
   return (
     <div className="min-h-screen bg-background">
       <EndSessionDialog
         copy={copy}
-        open={endDialogOpen}
-        onOpenChange={setEndDialogOpen}
-        isCompleting={isCompleting}
-        onConfirm={() => void handleEndSession()}
+        open={navigation.endDialogOpen}
+        onOpenChange={navigation.setEndDialogOpen}
+        isCompleting={navigation.isCompleting}
+        onConfirm={() => void navigation.endSession()}
       />
       {/* Top Bar */}
       <RoomTopBar
@@ -247,8 +105,8 @@ const InterviewRoom = () => {
         session={session}
         currentQuestion={currentQuestion}
         totalQuestions={totalQuestions}
-        remainingSeconds={remainingSeconds}
-        onEnd={() => setEndDialogOpen(true)}
+        remainingSeconds={timer.remainingSeconds}
+        onEnd={() => navigation.setEndDialogOpen(true)}
       />
 
       {/* Main Content */}
@@ -264,7 +122,7 @@ const InterviewRoom = () => {
               sessionLanguage={sessionLanguage}
               isRecording={capture.isRecording}
               isTranscribing={capture.isTranscribing}
-              isTimeUp={isTimeUp}
+              isTimeUp={timer.isTimeUp}
               recordingSecondsLeft={capture.recordingSecondsLeft}
               onStart={capture.start}
               onStop={capture.stop}
@@ -278,23 +136,23 @@ const InterviewRoom = () => {
               <WebcamTelemetry
                 isRecording={capture.isRecording}
                 language={sessionLanguage}
-                answerText={answer}
+                answerText={review.answer}
                 {...capture.webcamHandlers}
               />
             ) : (
               <MicrophonePanel roomLanguage={roomLanguage} />
             )}
 
-            {isCompleting && <CompletingNotice roomLanguage={roomLanguage} />}
+            {navigation.isCompleting && <CompletingNotice roomLanguage={roomLanguage} />}
           </div>
         </div>
       </div>
       
-      {hasTimedOut && (
+      {timer.hasTimedOut && (
         <TimeLimitBar
           roomLanguage={roomLanguage}
           hasNextQuestion={currentQuestion < totalQuestions - 1}
-          onNext={() => void handleNextQuestion()}
+          onNext={() => void navigation.goToNextQuestion()}
         />
       )}
     </div>
