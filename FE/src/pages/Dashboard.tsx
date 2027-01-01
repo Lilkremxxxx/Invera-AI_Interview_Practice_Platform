@@ -481,7 +481,7 @@ const Dashboard = () => {
                 <div className="space-y-4">
                   <div className="h-[220px]">
                     <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={telemetrySeries} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                      <LineChart data={telemetrySeries} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                         <CartesianGrid stroke="#e2e8f0" vertical={false} strokeDasharray="4 4" />
                         <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: '#64748b', fontSize: 12 }} />
                         <YAxis yAxisId="percent" tickLine={false} axisLine={false} width={36} domain={[0, 100]} tick={{ fill: '#64748b', fontSize: 12 }} />
