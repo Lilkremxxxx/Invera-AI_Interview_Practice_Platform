@@ -348,7 +348,7 @@ describe("WebcamTelemetry", () => {
       `);
     });
 
-    it("sends the duration, but the speech numbers from the moment recording started", async () => {
+    it("sends the duration and the speech numbers as they are when recording stops", async () => {
       const { rerender } = await openCamera();
       rerender(ui({ isRecording: true, answerText: "um so I built it" }));
       await seconds(10);
@@ -356,14 +356,16 @@ describe("WebcamTelemetry", () => {
       rerender(ui({ answerText: "um so I built it" }));
       await settle();
       expect(onRecordingStop.mock.calls[0][1]).toMatchObject({
-        speakingPace: 0, fillerWordsCount: 0, longPausesCount: 0, recordingDurationSec: 10,
+        speakingPace: 30, fillerWordsCount: 1, longPausesCount: 2, recordingDurationSec: 10,
       });
 
       rerender(ui({ isRecording: true }));
       await seconds(4);
       rerender(ui());
       await settle();
-      expect(onRecordingStop.mock.calls[1][1].recordingDurationSec).toBe(4);
+      expect(onRecordingStop.mock.calls[1][1]).toMatchObject({
+        speakingPace: 0, fillerWordsCount: 0, longPausesCount: 0, recordingDurationSec: 4,
+      });
     });
 
     it("reports the real duration when the recorder stops on its own", async () => {

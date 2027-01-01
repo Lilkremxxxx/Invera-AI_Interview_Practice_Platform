@@ -62,7 +62,7 @@ export const WebcamTelemetry: React.FC<WebcamTelemetryProps> = ({
     onError: camera.setErrorMessage,
   });
   const { signals, startTracking, stopTracking } = tracking;
-  const { speechWpm, fillerCount } = speech.stats;
+  const { speechWpm, fillerCount } = speech;
   const coaching = useLiveCoaching({
     isRecording,
     language,
@@ -83,10 +83,9 @@ export const WebcamTelemetry: React.FC<WebcamTelemetryProps> = ({
     coaching.setConfidenceScore(100);
     startRecorder({
       onChunk: onRecordingChunk,
-      // speech.stats is the value from the render in which recording started, not the latest one.
       onStop: (videoBlob) => onRecordingStop(videoBlob, summarizeTelemetry(
         tracking.telemetryHistory.current,
-        speech.stats,
+        speech.statsRef.current,
         tracking.handGesturesCountRef.current,
         speech.getRecordingDurationSec(),
       )),

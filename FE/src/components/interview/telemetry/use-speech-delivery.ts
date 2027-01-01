@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { countFillerWords, countWords, wordsPerMinute } from './speech';
-import type { TelemetryLanguage } from './types';
+import type { SpeechStats, TelemetryLanguage } from './types';
 
 interface UseSpeechDeliveryOptions {
   isRecording: boolean;
@@ -73,8 +73,14 @@ export function useSpeechDelivery({ isRecording, answerText, language }: UseSpee
     setFillerCount(countFillerWords(answerText || '', language));
   }, [answerText, language, isRecording]);
 
+  // The state above is back to 0 by the time the recorder's onstop reads the numbers, so keep the last ones.
+  const statsRef = useRef<SpeechStats>({ speechWpm: 0, fillerCount: 0, pauseCount: 0 });
+  useEffect(() => {
+    if (isRecording) statsRef.current = { speechWpm, fillerCount, pauseCount };
+  }, [isRecording, speechWpm, fillerCount, pauseCount]);
+
   // Read from the recorder's onstop, which comes after isRecording has turned false.
   const getRecordingDurationSec = () => Math.max(1, Math.round((Date.now() - recordingStartedAtRef.current) / 1000));
 
-  return { stats: { speechWpm, fillerCount, pauseCount }, recordingSecondsRef, getRecordingDurationSec };
+  return { speechWpm, fillerCount, statsRef, recordingSecondsRef, getRecordingDurationSec };
 }
