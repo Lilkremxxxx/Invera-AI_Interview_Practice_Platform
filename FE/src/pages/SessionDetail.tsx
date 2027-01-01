@@ -40,7 +40,7 @@ const SessionDetail = () => {
   return (
     <div className="space-y-10">
       <ReviewHeader session={session} copy={copy} canExport={canExportSessions(user)} onContinue={() => navigate(`/app/interview/${id}`)} />
-      <ScoreSummary session={session} copy={copy} />
+      <ScoreSummary session={session} state={state} copy={copy} />
       <ReviewNotice state={state} turns={turns} copy={copy} />
       {state !== 'empty' && (
         <div className="grid items-start gap-10 xl:grid-cols-2">

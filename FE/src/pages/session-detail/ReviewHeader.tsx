@@ -16,7 +16,7 @@ export function ReviewHeader({ session, copy, canExport, onContinue }: {
   const { isExporting, exportAs } = useSessionExport(session.id, copy.exportFailed);
   const status = session.status !== 'COMPLETED'
     ? copy.statusInProgress
-    : session.evaluation_report ? copy.statusCompleted : copy.statusGrading;
+    : session.evaluation_report || session.avg_score == null ? copy.statusCompleted : copy.statusGrading;
 
   return (
     <header className="space-y-4">

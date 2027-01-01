@@ -353,6 +353,15 @@ async def run():
     check({row.session_id: row.avg_score for row in overview.sessions} == want, "average: telemetry overview")
     everyone = await admin.admin_list_sessions(db=pool, _=None, search="average@example.invalid")
     check({uuid.UUID(row["id"]): row["avg_score"] for row in everyone["items"]} == want, "average: admin sessions")
+    async with pool.acquire() as db:
+        positive = [float(row["score"]) for row in await db.fetch("SELECT score FROM answers WHERE score > 0")]
+        average = (await admin.admin_stats(db=db, _=None))["avg_score"]
+        check(abs(average - sum(positive) / len(positive)) <= 0.051, "average: admin statistics")
+        undo = db.transaction()
+        await undo.start()
+        await db.execute("UPDATE answers SET score = 0")
+        check((await admin.admin_stats(db=db, _=None))["avg_score"] is None, "average: admin statistics without a score")
+        await undo.rollback()
     for rated, average in want.items():
         bundle = await sessions._load_session_bundle(pool, session_id=rated, user_id=other)
         check(bundle["avg_score"] == average, f"average: one session, {average}")

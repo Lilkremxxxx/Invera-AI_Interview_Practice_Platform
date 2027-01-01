@@ -111,6 +111,19 @@ describe("AdminDashboard and QuestionBank components", () => {
     expect(mockNavigate).toHaveBeenCalledWith("/admin/sessions");
   });
 
+  it("AdminDashboard does not show a missing average as 0", async () => {
+    getStats.mockResolvedValue({ total_users: 1, total_answers: 0, avg_score: null });
+    getUsers.mockResolvedValue([]);
+
+    render(
+      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <AdminDashboard />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("Average score: —")).toBeTruthy();
+  });
+
   it("AdminQuestionBank fetches and renders questions with pagination controls", async () => {
     getQuestions.mockResolvedValue({
       items: [

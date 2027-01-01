@@ -1,8 +1,8 @@
 import type { SessionDetail } from '@/lib/api';
 import type { ReviewCopy } from './copy';
-import { overallScore } from './review-model';
+import { overallScore, type ReviewState } from './review-model';
 
-export function ScoreSummary({ session, copy }: { session: SessionDetail; copy: ReviewCopy }) {
+export function ScoreSummary({ session, state, copy }: { session: SessionDetail; state: ReviewState; copy: ReviewCopy }) {
   const { value, scored, total } = overallScore(session);
   const answered = session.question_count ? `${total}/${session.question_count}` : total;
   const facts = [
@@ -17,7 +17,7 @@ export function ScoreSummary({ session, copy }: { session: SessionDetail; copy: 
         <p className="text-sm">{copy.averageScore}</p>
         <p data-testid="overall-score" className="mt-1 text-white">
           {value == null ? (
-            <span className="text-2xl font-semibold">{copy.noScore}</span>
+            <span className="text-2xl font-semibold">{state === 'partial' ? copy.notScored : copy.noScore}</span>
           ) : (
             <>
               <span className="text-6xl font-extrabold tabular-nums tracking-tight">{value.toFixed(1)}</span>

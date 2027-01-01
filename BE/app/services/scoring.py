@@ -1800,8 +1800,10 @@ async def _score_with_deepseek(request: ScoringRequest) -> ScoredAnswer:
         "candidate_answer": request.answer_text,
         "rubric_criteria": criteria_payload,
     }
-    if request.telemetry_data:
-        user_payload_dict["candidate_video_telemetry"] = request.telemetry_data
+    # The room cannot measure pauses and always reports 0. A copy, because the caller stores the original.
+    telemetry = {key: value for key, value in (request.telemetry_data or {}).items() if key != "longPausesCount" or value}
+    if telemetry:
+        user_payload_dict["candidate_video_telemetry"] = telemetry
     if request.resume_text:
         user_payload_dict["candidate_resume_context"] = {
             "source": "uploaded_resume",

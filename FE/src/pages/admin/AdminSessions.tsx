@@ -57,6 +57,7 @@ export default function AdminSessions() {
     allStatuses: language === 'vi' ? 'Mọi trạng thái' : 'All Statuses',
     completed: language === 'vi' ? 'Hoàn thành' : 'Completed',
     inProgress: language === 'vi' ? 'Đang phỏng vấn' : 'In Progress',
+    notScored: language === 'vi' ? 'Không có điểm' : 'Not scored',
     userHeader: language === 'vi' ? 'Người dùng' : 'User',
     detailsHeader: language === 'vi' ? 'Chi tiết phiên' : 'Session details',
     statusHeader: language === 'vi' ? 'Trạng thái' : 'Status',
@@ -170,7 +171,7 @@ export default function AdminSessions() {
             <BarChart3 className="w-4 h-4 text-accent" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-accent">{stats?.avg_score ?? 0} / 10</div>
+            <div className="text-2xl font-bold text-accent">{stats?.avg_score != null ? `${stats.avg_score} / 10` : '—'}</div>
           </CardContent>
         </Card>
       </div>
@@ -275,7 +276,7 @@ export default function AdminSessions() {
                           {session.avg_score !== null ? (
                             <span className="font-bold text-accent text-base">{session.avg_score} <span className="text-xs font-normal text-muted-foreground">/ 10</span></span>
                           ) : (
-                            <span className="text-muted-foreground">-</span>
+                            <span className="text-muted-foreground">{session.status === 'COMPLETED' ? copy.notScored : '-'}</span>
                           )}
                         </td>
                         <td className="px-6 py-4 text-right text-xs text-muted-foreground">

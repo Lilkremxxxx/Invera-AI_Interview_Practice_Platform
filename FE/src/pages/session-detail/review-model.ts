@@ -1,4 +1,4 @@
-import { ApiError, getLocalizedQuestionText, type AnswerOut, type QuestionOut, type SessionDetail } from '@/lib/api';
+import { ApiError, getLocalizedQuestionText, type AnswerOut, type QuestionOut, type ScoreSource, type SessionDetail } from '@/lib/api';
 import { parseStructuredFeedback, type FeedbackCriterion, type ParsedFeedback } from '@/lib/feedback';
 import { locateQuote } from '@/lib/quote';
 
@@ -7,6 +7,7 @@ export type ReviewState = 'loading' | 'notFound' | 'error' | 'empty' | 'scoring'
 export type TurnStatus = 'unanswered' | 'pending' | 'failed' | 'scored';
 
 // The API has no status field for an answer. These are the texts BE/app/api/endpoints/sessions.py stores instead.
+// A failed answer also has the source 'error', except on rows from before that column.
 const PENDING_FEEDBACK = 'PENDING';
 const FAILED_FEEDBACK = ['Lỗi chấm điểm.', 'Lỗi xử lý.', 'Lỗi chấm follow-up.'];
 const PENDING_TRANSCRIPT = 'Đang xử lý...';
@@ -23,6 +24,8 @@ export interface ReviewTurn {
   questionText: string | null;
   transcript: string;
   score: number | null;
+  /** The AI did not grade this one: the score comes from keywords. */
+  estimated: boolean;
   status: TurnStatus;
   feedback: ParsedFeedback | null;
   telemetry: AnswerOut['telemetry_data'];
@@ -41,7 +44,8 @@ export interface CriterionGroup {
   mentions: CriterionMention[];
 }
 
-function turnStatus(transcript: string, feedback: string | null | undefined): TurnStatus {
+function turnStatus(transcript: string, feedback: string | null | undefined, source: ScoreSource | null | undefined): TurnStatus {
+  if (source === 'error') return 'failed';
   if (!feedback || feedback === PENDING_FEEDBACK) return 'pending';
   if (FAILED_FEEDBACK.includes(feedback.trim()) || transcript.trim() === FAILED_TRANSCRIPT) return 'failed';
   return 'scored';
@@ -50,7 +54,7 @@ function turnStatus(transcript: string, feedback: string | null | undefined): Tu
 /** The stored placeholders are not something the person said. */
 const spokenText = (text: string) => ([PENDING_TRANSCRIPT, FAILED_TRANSCRIPT].includes(text.trim()) ? '' : text);
 
-const answerStatus = (answer: AnswerOut) => turnStatus(answer.answer_text, answer.feedback);
+const answerStatus = (answer: AnswerOut) => turnStatus(answer.answer_text, answer.feedback, answer.score_source);
 
 const isNotFound = (error: unknown) => error instanceof ApiError && [403, 404, 422].includes(error.status);
 
@@ -79,7 +83,7 @@ export function pollInterval(session: SessionDetail | undefined): number | false
   return waitingForReport || waitingForAnswer ? POLL_INTERVAL_MS : false;
 }
 
-/** The backend average counts a pending or failed answer as 0, so it is used only when every answer has a score. */
+/** The backend average counts a pending answer, and an old failed one without a source, as 0, so it is used only when every answer has a score. */
 export function overallScore(session: SessionDetail) {
   const scored = session.answers.filter((answer) => answerStatus(answer) === 'scored');
   const total = session.answers.length;
@@ -100,6 +104,7 @@ export function buildTurns(session: SessionDetail, language: ReviewLanguage): Re
       questionText: question ? getLocalizedQuestionText(question, language) : null,
       transcript: spokenText(answer.answer_text),
       score: status === 'scored' ? answer.score : null,
+      estimated: status === 'scored' && answer.score_source === 'fallback',
       status,
       feedback: status === 'scored' ? parseStructuredFeedback(answer.feedback) : null,
       telemetry: answer.telemetry_data,
@@ -107,7 +112,7 @@ export function buildTurns(session: SessionDetail, language: ReviewLanguage): Re
     if (!answer.follow_up_question_text) return [turn];
 
     const followUpText = answer.follow_up_answer_text ?? '';
-    const followUpStatus = followUpText ? turnStatus(followUpText, answer.follow_up_feedback) : 'unanswered';
+    const followUpStatus = followUpText ? turnStatus(followUpText, answer.follow_up_feedback, answer.follow_up_score_source) : 'unanswered';
     return [turn, {
       key: `${answer.id}-follow-up`,
       number: index + 1,
@@ -116,6 +121,7 @@ export function buildTurns(session: SessionDetail, language: ReviewLanguage): Re
       questionText: answer.follow_up_question_text,
       transcript: spokenText(followUpText),
       score: followUpStatus === 'scored' ? answer.follow_up_score ?? null : null,
+      estimated: followUpStatus === 'scored' && answer.follow_up_score_source === 'fallback',
       status: followUpStatus,
       feedback: followUpStatus === 'scored' ? parseStructuredFeedback(answer.follow_up_feedback!) : null,
       telemetry: answer.follow_up_telemetry_data,

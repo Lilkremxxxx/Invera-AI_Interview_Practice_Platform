@@ -71,7 +71,7 @@ def test_every_average_in_sql_uses_the_shared_rule():
     # Both already leave out every 0, and an error is always stored as 0.
     assert by_hand == [
         "SELECT ROUND(AVG(a.score)::numeric, 1)::float",
-        "COALESCE(ROUND(AVG(CASE WHEN score > 0 THEN score END)::numeric, 1)::float, 0.0) AS avg_score",
+        "ROUND(AVG(CASE WHEN score > 0 THEN score END)::numeric, 1)::float AS avg_score",
     ]
 
 

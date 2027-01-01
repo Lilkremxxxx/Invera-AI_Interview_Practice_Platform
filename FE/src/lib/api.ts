@@ -226,7 +226,7 @@ export interface AdminStats {
   total_sessions: number;
   completed_sessions: number;
   total_answers: number;
-  avg_score: number;
+  avg_score: number | null;
   total_questions: number;
   active_users: number;
   total_revenue?: number;
@@ -354,12 +354,16 @@ export interface AdminQuestionGenerateRequest {
   output_language?: 'vi' | 'en';
 }
 
+/** error: nothing was judged and the stored score is a placeholder 0. null: old rows, or not scored yet. */
+export type ScoreSource = 'model' | 'guard' | 'fallback' | 'error';
+
 export interface AnswerOut {
   id: string;
   session_id: string;
   question_id: number;
   answer_text: string;
   score: number;
+  score_source?: ScoreSource | null;
   feedback: string;
   telemetry_data?: {
     gazeRatio?: number;
@@ -382,6 +386,7 @@ export interface AnswerOut {
   follow_up_question_text?: string | null;
   follow_up_answer_text?: string | null;
   follow_up_score?: number | null;
+  follow_up_score_source?: ScoreSource | null;
   follow_up_feedback?: string | null;
   follow_up_telemetry_data?: {
     gazeRatio?: number;
@@ -459,6 +464,7 @@ export interface TelemetryAnswerPointOut {
   question_id: number;
   is_follow_up: boolean;
   score?: number | null;
+  score_source?: ScoreSource | null;
   submitted_at?: string | null;
   telemetry_data?: AnswerOut["telemetry_data"] | null;
 }
