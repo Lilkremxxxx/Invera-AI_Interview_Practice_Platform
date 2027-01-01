@@ -113,6 +113,50 @@ Tiêu chí chấm:
     );
   });
 
+  it('reads the free-tier checklist, which has no details after the level', () => {
+    const parsed = parseStructuredFeedback(`
+Tóm tắt: Trả lời đúng ý chính.
+
+Tiêu chí chấm:
+- Hiểu vấn đề và bối cảnh - strong
+- Giải pháp/kết luận/khuyến nghị - weak
+
+💡 Nâng cấp lên gói Basic hoặc Pro để xem chi tiết đánh giá từng tiêu chí và lộ trình cải thiện!
+    `.trim());
+
+    expect(parsed.criteria).toEqual([
+      { title: 'Hiểu vấn đề và bối cảnh', assessment: 'strong', quote: undefined, evidence: '', missing: undefined },
+      { title: 'Giải pháp/kết luận/khuyến nghị', assessment: 'weak', quote: undefined, evidence: '', missing: undefined },
+    ]);
+    expect(parsed.upgradeHint).toBe(
+      'Nâng cấp lên gói Basic hoặc Pro để xem chi tiết đánh giá từng tiêu chí và lộ trình cải thiện!'
+    );
+  });
+
+  it('separates critical warnings and the upgrade line from the sections', () => {
+    const parsed = parseStructuredFeedback(`
+Summary: The answer covers the main idea.
+
+⚠️ Answer is off-target or did not address the question asked.
+
+Scoring criteria:
+- Communication - mixed: Quote: “we shipped on time” | Evaluation: Clear.
+
+💡 Upgrade to Pro to unlock strengths, gaps, priority improvements, and stronger answer outlines!
+    `.trim());
+
+    expect(parsed.warnings).toEqual(['Answer is off-target or did not address the question asked.']);
+    expect(parsed.criteria).toHaveLength(1);
+    expect(parsed.upgradeHint).toMatch(/^Upgrade to Pro/);
+    expect(parsed.fallbackParagraphs).toEqual([]);
+  });
+
+  it('keeps every line of feedback that has no known section', () => {
+    const parsed = parseStructuredFeedback('⚠️ Lưu ý.\nChưa thể tạo nhận xét chi tiết.');
+    expect(parsed.isStructured).toBe(false);
+    expect(parsed.fallbackParagraphs).toEqual(['⚠️ Lưu ý.', 'Chưa thể tạo nhận xét chi tiết.']);
+  });
+
   it('renders Pace and Fillers badges from Vietnamese verbal delivery variants', () => {
     render(
       React.createElement(EvaluationReport, {

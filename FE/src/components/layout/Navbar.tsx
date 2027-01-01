@@ -2,6 +2,8 @@ import { Link, useLocation } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Menu, X, Globe } from 'lucide-react';
 import { useState } from 'react';
+import { primaryAction } from '@/components/landing/primary-action';
+import { useAuthContext } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { BrandIcon } from '@/components/layout/BrandIcon';
 
@@ -10,6 +12,11 @@ export const Navbar = () => {
   const location = useLocation();
   const isLanding = location.pathname === '/';
   const { t, language, setLanguage } = useLanguage();
+  const { isAuthenticated } = useAuthContext();
+  const action = primaryAction(isAuthenticated, language);
+  const secondary = isAuthenticated
+    ? { to: '/app', label: t('sidebar', 'dashboard') }
+    : { to: '/login', label: t('nav', 'login') };
 
   const toggleLanguage = () => {
     setLanguage(language === 'vi' ? 'en' : 'vi');
@@ -26,7 +33,7 @@ export const Navbar = () => {
           {/* Logo */}
           <Link 
             to="/" 
-            className="flex items-center gap-2.5 group focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 rounded-lg"
+            className="flex min-h-11 items-center gap-2.5 group focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 rounded-lg"
           >
             <BrandIcon className="w-9 h-9 shadow-md transition-transform group-hover:-translate-y-0.5" />
             <span className="font-bold text-xl text-foreground group-hover:text-accent transition-colors">
@@ -38,19 +45,19 @@ export const Navbar = () => {
           <div className="hidden md:flex items-center gap-1">
             <Link 
               to="/#features" 
-              className="px-4 py-2 text-sm font-semibold text-foreground/80 hover:text-foreground hover:bg-accent/10 rounded-lg transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+              className="inline-flex min-h-11 items-center px-4 py-2 text-sm font-semibold text-foreground/80 hover:text-foreground hover:bg-accent/10 rounded-lg transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
             >
               {t('nav', 'features')}
             </Link>
             <Link 
               to="/#pricing" 
-              className="px-4 py-2 text-sm font-semibold text-foreground/80 hover:text-foreground hover:bg-accent/10 rounded-lg transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+              className="inline-flex min-h-11 items-center px-4 py-2 text-sm font-semibold text-foreground/80 hover:text-foreground hover:bg-accent/10 rounded-lg transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
             >
               {t('nav', 'pricing')}
             </Link>
             <Link 
               to="/#faq" 
-              className="px-4 py-2 text-sm font-semibold text-foreground/80 hover:text-foreground hover:bg-accent/10 rounded-lg transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+              className="inline-flex min-h-11 items-center px-4 py-2 text-sm font-semibold text-foreground/80 hover:text-foreground hover:bg-accent/10 rounded-lg transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
             >
               {t('nav', 'faq')}
             </Link>
@@ -61,36 +68,37 @@ export const Navbar = () => {
             <button
               onClick={toggleLanguage}
               title={language === 'vi' ? 'Switch to English' : 'Chuyển sang Tiếng Việt'}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-background/50 hover:bg-accent/15 border border-border hover:border-accent/40 text-xs font-semibold font-mono tracking-wider transition-all duration-300 shadow-sm hover:shadow-[0_0_12px_rgba(172,66,60,0.15)] text-foreground/90 hover:text-foreground focus:outline-none focus:ring-2 focus:ring-accent/50"
+              className="flex min-h-11 items-center gap-1.5 px-3 py-1.5 rounded-full bg-background/50 hover:bg-accent/15 border border-border hover:border-accent/40 text-xs font-semibold font-mono tracking-wider transition-all duration-300 shadow-sm hover:shadow-[0_0_12px_rgba(172,66,60,0.15)] text-foreground/90 hover:text-foreground focus:outline-none focus:ring-2 focus:ring-accent/50"
             >
-              <Globe className="w-3.5 h-3.5 text-accent animate-pulse" />
-              <span className={language === 'vi' ? 'text-accent font-bold font-sans' : 'text-foreground/50'}>VI</span>
-              <span className="text-border/60">|</span>
-              <span className={language === 'en' ? 'text-accent font-bold font-sans' : 'text-foreground/50'}>EN</span>
+              <Globe className="w-3.5 h-3.5 text-teal-800 dark:text-accent" />
+              <span className={language === 'vi' ? 'text-teal-800 dark:text-accent font-bold font-sans' : 'text-muted-foreground'}>VI</span>
+              <span aria-hidden className="text-border/60">|</span>
+              <span className={language === 'en' ? 'text-teal-800 dark:text-accent font-bold font-sans' : 'text-muted-foreground'}>EN</span>
             </button>
             <Button 
               variant="ghost" 
               size="sm" 
               asChild
-              className="font-semibold"
+              className="h-11 font-semibold hover:text-foreground"
             >
-              <Link to="/login">{t('nav', 'login')}</Link>
+              <Link to={secondary.to}>{secondary.label}</Link>
             </Button>
             <Button 
               variant="accent" 
               size="sm" 
               asChild
-              className="font-semibold shadow-md hover:shadow-lg"
+              className="h-11 font-semibold text-sidebar shadow-md hover:shadow-lg"
             >
-              <Link to="/signup">{t('nav', 'signup')}</Link>
+              <Link to={action.to}>{action.label}</Link>
             </Button>
           </div>
 
           {/* Mobile Menu Button */}
           <button
-            className="md:hidden p-2 text-foreground hover:bg-accent/10 rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="md:hidden p-2.5 text-foreground hover:bg-accent/10 rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             onClick={() => setIsOpen(!isOpen)}
-            aria-label="Toggle menu"
+            aria-label={t('sidebar', 'openMenu')}
+            aria-expanded={isOpen}
           >
             {isOpen ? (
               <X className="w-6 h-6" />
@@ -133,16 +141,16 @@ export const Navbar = () => {
                     toggleLanguage();
                     setIsOpen(false);
                   }}
-                  className="w-full flex items-center justify-center gap-2 font-semibold border-accent/40 text-accent bg-accent/5 hover:bg-accent/15 focus:ring-2 focus:ring-accent transition-all duration-300"
+                  className="h-11 w-full gap-2 font-semibold hover:text-foreground"
                 >
-                  <Globe className="w-4 h-4 animate-pulse" />
+                  <Globe className="w-4 h-4" />
                   <span>{language === 'vi' ? 'Chuyển sang English' : 'Switch to Tiếng Việt'}</span>
                 </Button>
-                <Button variant="outline" size="sm" asChild className="w-full font-semibold">
-                  <Link to="/login">{t('nav', 'login')}</Link>
+                <Button variant="outline" size="sm" asChild className="h-11 w-full font-semibold hover:text-foreground">
+                  <Link to={secondary.to}>{secondary.label}</Link>
                 </Button>
-                <Button variant="accent" size="sm" asChild className="w-full font-semibold">
-                  <Link to="/signup">{t('nav', 'signup')}</Link>
+                <Button variant="accent" size="sm" asChild className="h-11 w-full font-semibold text-sidebar">
+                  <Link to={action.to}>{action.label}</Link>
                 </Button>
               </div>
             </div>
