@@ -23,6 +23,7 @@ jobs:
 
   postgres:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     services:
       postgres:
         # Same major version as production.

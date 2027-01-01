@@ -27,6 +27,8 @@ import os
 import time
 import uuid
 
+from fastapi import HTTPException
+
 from app import main
 from app.api.endpoints import sessions
 from app.db.session import close_pool, create_pool
@@ -147,6 +149,80 @@ async def run():
     answer = await pool.fetchrow("SELECT * FROM answers WHERE id = $1", clicked)
     check(answer["feedback"] not in ("PENDING", "Lỗi xử lý.", "Lỗi chấm điểm."), "the answer is scored")
 
+    # A new answer arrives while the real run_answer_job waits for a model call. Only the model calls are stand-ins;
+    # they wait for an event, so the replacement always lands at the same point.
+    async def replaced_during(held, question, label):
+        reached, release = asyncio.Event(), asyncio.Event()
+
+        async def wait_here():
+            reached.set()
+            await release.wait()
+
+        async def score(_request):
+            if held == "score":
+                await wait_here()
+            return 9.0, "score of the old recording"
+
+        async def follow_up(**_kwargs):
+            if held == "follow-up":
+                await wait_here()
+            return {"follow_up_style": "clarify", "follow_up_question_text": "about the old recording"}
+
+        async def queue(kind, text, payload, key):
+            async with pool.acquire() as db:
+                return await sessions._queue_answer_job(
+                    db, kind=kind, session_id=session, question_id=question, answer_text=text, telemetry_json=None,
+                    payload={"language": "en", "feedback_language": "en", "force_feedback_language": True, **payload}, dedupe_key=key,
+                )
+
+        real = sessions.score_answer, sessions.generate_follow_up_question, sessions.transcribe_audio_bytes
+        sessions.score_answer, sessions.generate_follow_up_question = score, follow_up
+        sessions.transcribe_audio_bytes = lambda **_kwargs: "words of the old recording"
+        try:
+            audio = job_queue.save_audio(user, b"x", "a.webm")
+            answer_id = (await queue("voice", "Đang xử lý...", {"audio_file": audio}, "old"))["id"]
+            old = await job_queue.claim(pool, ("voice",))
+            assert old["answer_id"] == answer_id
+            run_old = asyncio.create_task(sessions.run_answer_job(pool, old))
+            await asyncio.wait_for(reached.wait(), 10)
+            await queue("text", "", {}, "empty")
+            check((await job(answer_id))["run_id"] == old["run_id"], f"{label}: an empty text does not replace the recording")
+            await queue("text", "the new answer", {}, "new")
+            release.set()
+            await asyncio.wait_for(run_old, 10)
+            await job_queue._finish(pool, old, "done")
+        finally:
+            sessions.score_answer, sessions.generate_follow_up_question, sessions.transcribe_audio_bytes = real
+        row = await pool.fetchrow("SELECT answer_text, feedback FROM answers WHERE id = $1", answer_id)
+        check((row["answer_text"], row["feedback"]) == ("the new answer", "PENDING"), f"{label}: the replaced run does not touch the new answer")
+        check(
+            await pool.fetchval("SELECT COUNT(*) FROM interview_follow_ups WHERE parent_answer_id = $1", answer_id) == 0,
+            f"{label}: the replaced run writes no follow-up",
+        )
+        check((await job(answer_id))["status"] == "queued", f"{label}: the new job is still waiting")
+        await pool.execute("DELETE FROM answers WHERE id = $1", answer_id)
+
+    await replaced_during("score", questions[2], "replaced while scoring")
+    await replaced_during("follow-up", questions[2], "replaced while writing the follow-up")
+
+    # The upload limit counts only the first run of recordings that arrived since this process started.
+    async def accepts_upload():
+        try:
+            await sessions._check_stt_capacity(pool, uuid.uuid4())
+            return True
+        except HTTPException:
+            return False
+
+    waiting = [await add(2, kind="voice") for _ in range(sessions.STT_MAX_PENDING)]
+    check(not await accepts_upload(), "upload limit: new recordings count")
+    for change, label in (
+        ("status = 'queued', attempts = 1", "retries do not count"),
+        ("status = 'queued', attempts = 0, created_at = NOW() - INTERVAL '1 day'", "work recovered after a restart does not count"),
+    ):
+        await pool.execute(f"UPDATE jobs SET {change} WHERE answer_id = ANY($1::uuid[])", waiting)
+        check(await accepts_upload(), f"upload limit: {label}")
+    await pool.execute("DELETE FROM answers WHERE id = ANY($1::uuid[])", waiting)
+
     # Attempts are bounded, both for errors and for a process that dies every time.
     job_queue.RETRY_DELAY_SECONDS = 0
     seen = []
@@ -222,7 +298,7 @@ start_server() {
   (cd BE && exec python -m uvicorn app.main:app --host 127.0.0.1 --port 9101) >>"$LOG" 2>&1 &
   server_pid=$!
   for _ in $(seq 1 60); do
-    curl -fs "$BASE/healthz" >/dev/null 2>&1 && return 0
+    curl --max-time 5 -fs "$BASE/healthz" >/dev/null 2>&1 && return 0
     sleep 1
   done
   fail "the server did not start"
@@ -250,7 +326,7 @@ recogniser_started() {  # recogniser_started <n>
 stop_recogniser() { kill "$(tail -1 "$WORK/recogniser.pids")" 2>/dev/null || true; }
 
 record() {  # record <question id>; prints the response
-  curl -s -X POST -H "$ORIGIN" -H "Authorization: Bearer $TOKEN" \
+  curl --max-time 30 -s -X POST -H "$ORIGIN" -H "Authorization: Bearer $TOKEN" \
     -F "audio=@$WORK/answer.webm;type=audio/webm" -F language=en -F "question_id=$1" "$BASE/api/sessions/$SESSION/stt"
 }
 
@@ -293,16 +369,17 @@ wait_for "the next process finishes it" "done 1 false" "$(state "${QUESTIONS[1]}
 
 echo "== typed answer =="
 type_answer() {
-  curl -s -o /dev/null -w '%{http_code}' -X POST -H "$ORIGIN" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  curl --max-time 30 -s -o /dev/null -w '%{http_code}' -X POST -H "$ORIGIN" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
     -d "{\"question_id\": ${QUESTIONS[2]}, \"answer_text\": \"I used a queue in Postgres to keep jobs safe\"}" "$BASE/api/sessions/$SESSION/answers"
 }
 same "typed answer accepted" "$(type_answer)" 200
 wait_for "typed answer scored" "done 1 false" "$(state "${QUESTIONS[2]}")"
-open_session() { curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "$BASE/api/sessions/$SESSION"; }
+open_session() { curl --max-time 30 -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "$BASE/api/sessions/$SESSION"; }
 # The app stores a question set with every new session; old sessions can lack one and take another query.
 same "a session without a question set loads" "$(open_session)" 200
 sql "insert into session_question_sets (session_id, question_id, position) select '$SESSION', id, row_number() over (order by id) from questions"
 same "a session with its question set loads" "$(open_session)" 200
+same "recordings were stored where the script looks" "$(test -d "$ROOT/private_uploads/interview-jobs" && echo yes || echo no)" yes
 same "no recording is left behind" "$(find "$ROOT/private_uploads/interview-jobs" -type f | wc -l | tr -d ' ')" 0
 
 kill "$server_pid"; wait "$server_pid" 2>/dev/null || true
