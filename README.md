@@ -62,7 +62,7 @@ An answer's life: the browser uploads the audio, the API stores it with a row in
 - JWT auth; email-verification codes are limited to 5 attempts and login to 10 failures per 15 minutes. Wrong email and wrong password return the same error.
 - Google sign-in requires a verified Google email. Linking Google to an unverified local account invalidates the old password. The token is returned in the URL fragment and removed from history.
 - Payments: the PayOS webhook is HMAC-verified. Order status only moves from `pending` once, inside a transaction, so concurrent callbacks can't credit a plan twice.
-- Content-Security-Policy without third-party script hosts: the camera models, the WebAssembly runtime and the font are served from our own origin, and the models are checked against pinned SHA-256 hashes at build time.
+- Content-Security-Policy whose only outside script host is Cloudflare's visitor counter. The camera models, the WebAssembly runtime and the font are served from our own origin, and the models are checked against pinned SHA-256 hashes at build time.
 - Internal errors are logged server-side and never returned to clients. API docs are off unless `API_DOCS_ENABLED=true`.
 
 ## Tech stack
