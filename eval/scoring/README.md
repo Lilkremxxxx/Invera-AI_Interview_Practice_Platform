@@ -18,7 +18,7 @@ The product scores six criteria from 1 to 5. Python, not the model, turns them i
 2. cap it if the model raised a critical flag: `safety_violation` 4.0, `off_target` 5.0, `fabrication` 5.5, `core_error` 6.0;
 3. round to one decimal.
 
-The overall score is shown on a 0 to 10 scale, but a model-scored answer bottoms out at 2.0 when every criterion is at least 1, as the rubric says. The product does not enforce the 1 to 5 range on the model's reply, so the harness counts replies that break it and keeps them in the table, because users get those scores too. Answers under 15 words or made of random characters never reach the model. A guard gives them 0.0 to 2.5 and no criterion scores.
+The overall score is shown on a 0 to 10 scale, but a model-scored answer bottoms out at 2.0 when every criterion is at least 1, as the rubric says. A reply with a criterion score that is not a number from 1 to 5, or with no criterion score at all, is unusable: the product falls back to its keyword score and the harness excludes the answer. A fraction such as 3.5, or a left-out criterion, is accepted by the product, so the harness keeps those and counts them. Answers under 15 words or made of random characters never reach the model. A guard gives them 0.0 to 2.5 and no criterion scores.
 
 The harness calls the product's `score_answer` and reads the criterion scores as they pass through. It contains no copy of the rubric. The human overall score goes through the same product code from the human's own six scores and flags.
 
@@ -47,7 +47,7 @@ Things to know:
 - Without `--call-llm` the harness never calls the model. If a reply is not cached, it stops and names the answer.
 - Importing the product's settings also reads `BE/.env` if that file exists, so a key stored there counts as set.
 - The cache key covers the whole request. Changing the rubric, the prompt, the reference answer or `DEEPSEEK_MODEL` means a new call.
-- In the product, a failed or unreadable model reply silently becomes a keyword-based score. The harness excludes those answers and prints how many there were. A failed call is retried on the next `--call-llm` run. An unreadable reply stays cached, because retrying until it works would hide the problem; delete its file in `cache/` if you do want a retry.
+- In the product, a failed or unreadable model reply becomes a keyword-based score. `ScoredAnswer.source` and a warning in the log say so, but the user is not told. The harness excludes those answers and prints how many there were. A failed call is retried on the next `--call-llm` run. An unreadable reply stays cached, because retrying until it works would hide the problem; delete its file in `cache/` if you do want a retry.
 
 ## Prepare the data
 
@@ -94,7 +94,7 @@ Weighted kappa is computed without rounding. On whole scores it equals the usual
 
 - **One or two graders are not the truth.** The table measures closeness to these graders.
 - **Overall scores share a formula.** Both sides use the product's weights, so the table does not test whether the weights themselves are right.
-- **The model chooses its weights.** The product applies the question type that the model echoes back. The result file records both types (`task_type`, `model_task_type`), so a mismatch is visible.
+- **The model may see another question type.** The product weighs by the type it detects itself. The result file also records the type the model echoes back (`model_task_type`), so a mismatch is visible.
 - **One reply per answer.** The model is not fully repeatable. This run does not measure how much a score changes on a second try.
 - **No résumé and no webcam data.** In the product, an uploaded résumé and webcam measurements can also influence the model. They are left out for privacy and because a grader cannot see them.
 - **Guard rows can miss by design.** A human's lowest possible overall is 2.0 and the guard goes down to 0.0, so those answers sit on their own line.
