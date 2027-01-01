@@ -19,12 +19,13 @@ Only the frontend changes. What the backend accepts was read from `BE/app/api/en
 5. **Question audio.** `use-question-audio.ts`: the clip, or else a voice of the browser that runs on the device and
    speaks the session language, or else a short message. Only local voices, because questions made from a CV have no clip
    and a remote voice would send their text to the browser vendor. It stops on Record, on a new question and on leaving.
-6. **Analysis rate.** 8 times a second by the clock instead of every third screen frame.
+6. **Analysis rate.** 8 times a second by the clock instead of every third screen frame, and never more than half of the
+   main thread: on a slow phone one analysis can take longer than 125 ms.
 
 `fidgetRatio` is a sum over frames, so it depends on the rate and on the length of the answer. Its formula stays; the
 effect is reported. All other ratios and averages are per frame.
 
-Order: one commit each, test first, 3 and 2 before 4. Then a browser walk at 390 and 1440 px in both modes against a stub
+Order: as numbered, one commit each, test first. Then a browser walk at 390 and 1440 px in both modes against a stub
 with the backend's rules, the strict CSP of `main.py`, and a new measurement of frame rate and main-thread load.
 
 Out of scope: backend, `LiveInterviewRoom` (it also sends made-up camera numbers without analysis), the shared toast.

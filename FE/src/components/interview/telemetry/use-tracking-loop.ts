@@ -61,7 +61,7 @@ export function useTrackingLoop({
     if (trackingStartedRef.current || !canAnalyseRef.current) return;
     trackingStartedRef.current = true;
 
-    let lastAnalysisAt = -Infinity;
+    let nextAnalysisAt = 0;
     const process = (now: number) => {
       if (!isRecordingRef.current || (cameraStateRef.current !== 'ready' && !mediaStreamRef.current)) {
         trackingStartedRef.current = false;
@@ -76,11 +76,11 @@ export function useTrackingLoop({
         return;
       }
 
-      if (now - lastAnalysisAt < ANALYSIS_INTERVAL_MS) {
+      if (now < nextAnalysisAt) {
         animationFrameId.current = requestAnimationFrame(process);
         return;
       }
-      lastAnalysisAt = now;
+      const startedAt = performance.now();
 
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
       if (ctx) {
@@ -178,6 +178,8 @@ export function useTrackingLoop({
         }
       }
 
+      // Never more than half of the time, or a slow phone has nothing left for the buttons.
+      nextAnalysisAt = now + Math.max(ANALYSIS_INTERVAL_MS, 2 * (performance.now() - startedAt));
       animationFrameId.current = requestAnimationFrame(process);
     };
 

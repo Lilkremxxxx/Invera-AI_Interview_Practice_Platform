@@ -622,6 +622,15 @@ describe("WebcamTelemetry", () => {
     expect(mediapipe.detectFace.mock.calls.length / 2).toBeLessThanOrEqual(8.5);
   });
 
+  it("leaves the main thread half of the time on a device where one analysis takes 200 ms", async () => {
+    mediapipe.detectFace.mockImplementation(() => { vi.advanceTimersByTime(200); return noFace; });
+    mediapipe.detectPose.mockReturnValue(noPose);
+    const { rerender } = await openCamera();
+    rerender(ui({ isRecording: true }));
+    for (let i = 0; i < 40; i += 1) await raf(50);
+    expect(mediapipe.detectFace).toHaveBeenCalledTimes(5); // in 2 seconds: 5 x 200 ms of work
+  });
+
   it("says so when a detector throws, and tries again with the next recording", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const { rerender } = await openCamera();
