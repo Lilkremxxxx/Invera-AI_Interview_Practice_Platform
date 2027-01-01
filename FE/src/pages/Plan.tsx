@@ -473,8 +473,8 @@ export default function Plan() {
                 </div>
                 <p className="text-xs leading-relaxed text-muted-foreground">
                   {isVi 
-                    ? 'Việc ôn tập và ghi chép lại các lỗi sai sau mỗi session giúp tăng khả năng phản xạ và ghi nhớ kiến thức lên tới 80%. Hãy bám sát kế hoạch hành động trong Checklist hàng ngày.'
-                    : 'Reviewing and addressing gaps after each session boosts mock interview retention and performance by up to 80%. Follow the customized daily checklist steps regularly.'}
+                    ? 'Sau mỗi phiên, hãy xem lại và ghi chép các lỗi sai, rồi làm theo checklist hàng ngày.'
+                    : 'After each session, review your mistakes and take notes, then follow the daily checklist.'}
                 </p>
               </Card>
 

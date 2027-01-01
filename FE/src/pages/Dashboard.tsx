@@ -93,112 +93,7 @@ const levelLabels: Record<string, { vi: string; en: string }> = {
   senior: { vi: 'Senior', en: 'Senior' },
 };
 
-type DemoRole = 'frontend' | 'backend' | 'product';
 type DemoRange = '7d' | '30d';
-
-const trendDataFallback: Record<DemoRole, Record<DemoRange, Array<{ label: string; score: number; readiness: number }>>> = {
-  frontend: {
-    '7d': [
-      { label: 'Mon', score: 66, readiness: 51 },
-      { label: 'Tue', score: 70, readiness: 55 },
-      { label: 'Wed', score: 72, readiness: 58 },
-      { label: 'Thu', score: 75, readiness: 61 },
-      { label: 'Fri', score: 78, readiness: 66 },
-      { label: 'Sat', score: 80, readiness: 69 },
-      { label: 'Sun', score: 83, readiness: 73 },
-    ],
-    '30d': [
-      { label: 'W1', score: 62, readiness: 48 },
-      { label: 'W2', score: 69, readiness: 54 },
-      { label: 'W3', score: 76, readiness: 63 },
-      { label: 'W4', score: 84, readiness: 72 },
-    ],
-  },
-  backend: {
-    '7d': [
-      { label: 'Mon', score: 61, readiness: 49 },
-      { label: 'Tue', score: 64, readiness: 52 },
-      { label: 'Wed', score: 68, readiness: 56 },
-      { label: 'Thu', score: 71, readiness: 60 },
-      { label: 'Fri', score: 74, readiness: 64 },
-      { label: 'Sat', score: 77, readiness: 66 },
-      { label: 'Sun', score: 79, readiness: 69 },
-    ],
-    '30d': [
-      { label: 'W1', score: 58, readiness: 45 },
-      { label: 'W2', score: 65, readiness: 51 },
-      { label: 'W3', score: 72, readiness: 59 },
-      { label: 'W4', score: 79, readiness: 68 },
-    ],
-  },
-  product: {
-    '7d': [
-      { label: 'Mon', score: 69, readiness: 57 },
-      { label: 'Tue', score: 72, readiness: 61 },
-      { label: 'Wed', score: 75, readiness: 64 },
-      { label: 'Thu', score: 78, readiness: 68 },
-      { label: 'Fri', score: 80, readiness: 71 },
-      { label: 'Sat', score: 82, readiness: 74 },
-      { label: 'Sun', score: 85, readiness: 78 },
-    ],
-    '30d': [
-      { label: 'W1', score: 65, readiness: 54 },
-      { label: 'W2', score: 71, readiness: 60 },
-      { label: 'W3', score: 78, readiness: 68 },
-      { label: 'W4', score: 86, readiness: 77 },
-    ],
-  },
-};
-
-const strengthDataFallback: Record<DemoRole, Array<{ skill: string; score: number }>> = {
-  frontend: [
-    { skill: 'React patterns', score: 88 },
-    { skill: 'Accessibility', score: 82 },
-    { skill: 'System design', score: 71 },
-    { skill: 'Behavioral stories', score: 76 },
-  ],
-  backend: [
-    { skill: 'API design', score: 86 },
-    { skill: 'SQL reasoning', score: 79 },
-    { skill: 'Distributed systems', score: 73 },
-    { skill: 'Behavioral stories', score: 70 },
-  ],
-  product: [
-    { skill: 'Product sense', score: 90 },
-    { skill: 'Metrics thinking', score: 84 },
-    { skill: 'Execution stories', score: 77 },
-    { skill: 'Stakeholder alignment', score: 81 },
-  ],
-};
-
-const sessionsDataFallback: Record<DemoRole, Array<{ title: string; score: number; status: 'strong' | 'mixed' }>> = {
-  frontend: [
-    { title: 'React hooks drill', score: 86, status: 'strong' },
-    { title: 'Accessibility round', score: 79, status: 'mixed' },
-    { title: 'System design warm-up', score: 74, status: 'mixed' },
-  ],
-  backend: [
-    { title: 'REST API deep dive', score: 83, status: 'strong' },
-    { title: 'Postgres troubleshooting', score: 78, status: 'mixed' },
-    { title: 'Caching architecture', score: 75, status: 'mixed' },
-  ],
-  product: [
-    { title: 'North-star metrics', score: 88, status: 'strong' },
-    { title: 'Prioritization review', score: 81, status: 'strong' },
-    { title: 'Execution breakdown', score: 76, status: 'mixed' },
-  ],
-};
-
-const getCategoryForRole = (roleId: string): DemoRole => {
-  const id = roleId.toLowerCase();
-  if (id === 'frontend' || id === 'fullstack' || id === 'ux_designer' || id.includes('front') || id.includes('fullstack') || id.includes('ux') || id.includes('design')) {
-    return 'frontend';
-  }
-  if (id === 'backend' || id === 'data_scientist' || id === 'machine_learning_engineer' || id === 'devops_engineer' || id.includes('back') || id.includes('devops') || id.includes('data') || id.includes('machine') || id.includes('ml') || id.includes('science') || id.includes('system') || id.includes('engineer')) {
-    return 'backend';
-  }
-  return 'product';
-};
 
 const Dashboard = () => {
   const { t, language } = useLanguage();
@@ -252,7 +147,7 @@ const Dashboard = () => {
     kpiCompletedSessions: language === 'vi' ? 'Phiên hoàn thành' : 'Completed sessions',
     kpiQuestionsAnswered: language === 'vi' ? 'Câu hỏi đã trả lời' : 'Questions answered',
     chartTitle: language === 'vi' ? 'Tiến độ theo thời gian' : 'Progress over time',
-    chartBody: language === 'vi' ? 'Điểm trả lời và mức độ sẵn sàng tăng dần qua các phiên luyện.' : 'Answer quality and readiness trend upward as practice sessions accumulate.',
+    chartBody: language === 'vi' ? 'Điểm trung bình của từng phiên đã hoàn thành.' : 'The average score of each completed session.',
     strengthsTitle: language === 'vi' ? 'Phân tích kỹ năng' : 'Skill breakdown',
     strengthsBody: language === 'vi' ? 'Giao tiếp mắt và độ tự tin lấy từ số đo camera trong các phiên đã hoàn thành.' : 'Eye contact and confidence now reflect your actual camera telemetry across completed sessions.',
     sessionsTitle: language === 'vi' ? 'Các phiên phỏng vấn gần đây' : 'Recent mock sessions',
@@ -264,7 +159,6 @@ const Dashboard = () => {
     inProgress: language === 'vi' ? 'Đang thực hiện' : 'In progress',
     completed: language === 'vi' ? 'Hoàn thành' : 'Completed',
     notScored: language === 'vi' ? 'Không có điểm' : 'Not scored',
-    demoNotice: language === 'vi' ? 'Đang hiển thị dữ liệu mẫu. Hãy thực hiện phỏng vấn để cập nhật tiến độ thực tế.' : 'Showing demo data. Complete actual interviews to view your live stats.',
     telemetryTitle: language === 'vi' ? 'Tiến bộ camera theo thời gian' : 'Camera progress over time',
     telemetryBody: language === 'vi' ? 'Theo dõi giao tiếp mắt, tư thế, độ tự tin và các dấu hiệu căng thẳng qua nhiều buổi luyện tập.' : 'Track eye contact, posture, confidence, and stress signals across practice sessions.',
     telemetryEmpty: language === 'vi' ? 'Chưa có đủ dữ liệu camera để hiển thị phần này.' : 'Not enough camera telemetry yet to build this dashboard.',
@@ -387,26 +281,8 @@ const Dashboard = () => {
       ];
     }
 
-    const cat = getCategoryForRole(roleFilter);
-    const baseSkills = strengthDataFallback[cat];
-    if (hasRealData && avgScore === null) return [];
-    if (avgScore === null) {
-      return baseSkills.map(skill => ({
-        skill: skill.skill,
-        score: 0,
-      }));
-    }
-
-    const scale = avgScore / 10;
-    return baseSkills.map(skill => ({
-      skill: skill.skill,
-      score: Math.max(10, Math.min(100, Math.round(skill.score * (scale / 0.8)))),
-    }));
-  }, [avgScore, copy.fillersLabel, copy.postureLabel, copy.telemetryConfidenceLabel, copy.telemetryTrendLabel, hasRealData, roleFilter, telemetrySessions]);
-
-  const strongestSkill = useMemo(() => {
-    return [...strengths].sort((a, b) => b.score - a.score)[0];
-  }, [strengths]);
+    return [];
+  }, [copy.fillersLabel, copy.postureLabel, copy.telemetryConfidenceLabel, copy.telemetryTrendLabel, telemetrySessions]);
 
   // Progress chart data on scale [0, 10]
   const trend = useMemo(() => {
@@ -425,11 +301,9 @@ const Dashboard = () => {
       const label = `${day}/${month}`;
       
       const scoreVal = s.avg_score!;
-      const readinessVal = Math.max(1.0, Math.min(10.0, Number((scoreVal - 1.2).toFixed(1))));
       return {
         label,
         score: Number(scoreVal.toFixed(1)),
-        readiness: readinessVal,
       };
     });
   }, [scoredSessions, hasRealData]);
@@ -745,15 +619,6 @@ const Dashboard = () => {
                         activeDot={{ r: 6, fill: '#14b8a6' }}
                         isAnimationActive={animate}
                       />
-                      <Area 
-                        type="monotone" 
-                        dataKey="readiness" 
-                        name={language === 'vi' ? 'Độ sẵn sàng' : 'Readiness'}
-                        stroke="#14b8a6" 
-                        strokeWidth={2} 
-                        fill="transparent" 
-                        isAnimationActive={animate}
-                      />
                     </AreaChart>
                   </ResponsiveContainer>
                 )}
@@ -769,7 +634,7 @@ const Dashboard = () => {
                 <div className="mt-6 h-[220px]">
                   {strengths.length === 0 ? (
                     <div className="flex h-full items-center justify-center rounded-3xl border border-dashed border-slate-200 bg-slate-50 p-6 text-sm text-slate-500">
-                      {copy.notScored}
+                      {copy.telemetryEmpty}
                     </div>
                   ) : (
                   <ResponsiveContainer width="100%" height="100%">

@@ -277,7 +277,10 @@ describe("Dashboard telemetry chart", () => {
     renderDashboard();
 
     expect(await screen.findByText("4.0/10")).toBeInTheDocument();
-    expect(JSON.parse(screen.getByTestId("area-chart").dataset.chart!).map((point: any) => point.score)).toEqual([0, 8]);
+    expect(JSON.parse(screen.getByTestId("area-chart").dataset.chart!)).toEqual([{ label: "10/06", score: 0 }, { label: "12/06", score: 8 }]);
+    // Skills are only known from the camera.
+    expect(screen.queryByText(/React patterns/)).not.toBeInTheDocument();
+    expect(screen.getAllByText("Not enough camera telemetry yet to build this dashboard.")).toHaveLength(2);
   });
 
   it.each([["with a report", "done"], ["without a report", null]])(
@@ -293,8 +296,8 @@ describe("Dashboard telemetry chart", () => {
       expect(row).toHaveTextContent("Not scored");
       expect(row).not.toHaveTextContent(/waiting|needs work/i);
       expect(screen.queryByTestId("area-chart")).not.toBeInTheDocument();
-      // The average, the progress chart, the skill bars and the row itself.
-      expect(screen.getAllByText("Not scored")).toHaveLength(4);
+      // The average, the progress chart and the row itself.
+      expect(screen.getAllByText("Not scored")).toHaveLength(3);
     },
   );
 

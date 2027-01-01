@@ -119,6 +119,11 @@ describe("NewSession configuration", () => {
     );
 
     await screen.findByText(/frontend developer/i, isButton);
+    // The catalog has one role. The others get no made-up number.
+    await waitFor(() => expect(button(/^Technology$/)).toHaveTextContent("30"));
+    expect(button(/frontend developer/i)).toHaveTextContent("30 questions");
+    expect(button(/backend developer/i)).not.toHaveTextContent(/\d/);
+    expect(button(/^Finance$/)).not.toHaveTextContent(/\d/);
 
     expect(button(/english/i)).toBeInTheDocument();
     expect(button(/vietnamese/i)).toBeInTheDocument();
