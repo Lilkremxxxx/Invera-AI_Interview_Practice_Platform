@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 
 /** Downloads the MediaPipe runtime plus the face and pose models once, on mount. */
-export function useMediaPipeModels(onError: (message: string) => void) {
+export function useMediaPipeModels() {
   const faceLandmarkerRef = useRef<any>(null);
   const poseLandmarkerRef = useRef<any>(null);
   const [isModelsLoaded, setIsModelsLoaded] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [loadingProgress, setLoadingProgress] = useState(0);
 
   useEffect(() => {
@@ -52,9 +53,7 @@ export function useMediaPipeModels(onError: (message: string) => void) {
         setLoadingProgress(100);
       } catch (err) {
         console.error('Failed to load MediaPipe models:', err);
-        if (active) {
-          onError(err instanceof Error ? err.message : 'Model load failed');
-        }
+        if (active) setLoadFailed(true);
       }
     }
 
@@ -65,5 +64,5 @@ export function useMediaPipeModels(onError: (message: string) => void) {
     };
   }, []);
 
-  return { faceLandmarkerRef, poseLandmarkerRef, isModelsLoaded, loadingProgress };
+  return { faceLandmarkerRef, poseLandmarkerRef, isModelsLoaded, loadFailed, loadingProgress };
 }

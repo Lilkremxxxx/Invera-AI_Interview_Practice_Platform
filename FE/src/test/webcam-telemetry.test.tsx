@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -28,12 +30,16 @@ class FakeMediaRecorder {
   start = vi.fn(() => { this.state = "recording"; });
   stop = vi.fn(() => {
     this.state = "inactive";
-    this.ondataavailable?.({ data: new Blob(["tail"]) });
-    this.onstop?.();
+    // Like a real recorder: both events come later, after React has run the effects of the same update.
+    queueMicrotask(() => {
+      this.ondataavailable?.({ data: new Blob(["tail"]) });
+      this.onstop?.();
+    });
   });
   constructor(public stream: MediaStream, public options: MediaRecorderOptions) {
     FakeMediaRecorder.instances.push(this);
   }
+  get mimeType() { return `${this.options.mimeType};codecs=opus`; }
 }
 
 const NOW = new Date("2026-05-05T00:00:00.000Z");
@@ -138,7 +144,8 @@ describe("WebcamTelemetry", () => {
     vi.stubGlobal("cancelAnimationFrame", (id: number) => rafQueue.delete(id));
 
     tracks = [{ stop: vi.fn() }, { stop: vi.fn() }];
-    getUserMedia = vi.fn(async () => ({ getTracks: () => tracks }));
+    getUserMedia = vi.fn(async () => ({ getTracks: () => tracks, getAudioTracks: () => [tracks[0]] }));
+    vi.stubGlobal("MediaStream", class { constructor(public tracks: unknown[]) {} });
     Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia } });
     vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
     vi.spyOn(HTMLMediaElement.prototype, "pause").mockReturnValue(undefined);
@@ -146,12 +153,15 @@ describe("WebcamTelemetry", () => {
 
     draw = [];
     pixel = 200;
+    let painted = false; // a cleared canvas reads back as black, whatever the camera sees
     const context = new Proxy({} as Record<string, unknown>, {
       get: (_target, name: string) => (...args: number[]) => {
         if (name === "getImageData") {
           draw.push(`getImageData(${args.join()})`);
-          return { data: new Uint8ClampedArray(64).fill(pixel) };
+          return { data: new Uint8ClampedArray(64).fill(painted ? pixel : 0) };
         }
+        if (name === "drawImage") painted = true;
+        if (name === "clearRect") painted = false;
         draw.push(`${name}(${args.map((arg) => (typeof arg === "number" ? Math.round(arg * 100) / 100 : `[${arg}]`)).join()})`);
       },
       set: (_target, name: string, value) => { draw.push(`${name}=${value}`); return true; },
@@ -176,6 +186,9 @@ describe("WebcamTelemetry", () => {
         expect(container.querySelector("video")).not.toBeNull();
       });
       expect(mediapipe.forVisionTasks).toHaveBeenCalledWith("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.8/wasm");
+      // The script from npm and the wasm from the CDN are one release; the site's CSP allows only this wasm path.
+      const { dependencies } = JSON.parse(readFileSync("package.json", "utf8"));
+      expect(dependencies["@mediapipe/tasks-vision"]).toBe("0.10.8");
       expect(mediapipe.createFace).toHaveBeenCalledWith("vision", {
         baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task" },
         outputFaceBlendshapes: true,
@@ -194,15 +207,21 @@ describe("WebcamTelemetry", () => {
       expect(rafQueue.size).toBe(0);
     });
 
-    it("stays on the loading card when a model fails to load", async () => {
+    it("opens the camera without analysis, and says so, when a model fails to load", async () => {
       const log = vi.spyOn(console, "error").mockImplementation(() => {});
       mediapipe.createFace.mockRejectedValue(new Error("no wasm"));
-      render(ui());
-      await vi.waitFor(() => expect(log).toHaveBeenCalledWith("Failed to load MediaPipe models:", expect.any(Error)));
+      const { rerender } = await openCamera();
+      expect(log).toHaveBeenCalledWith("Failed to load MediaPipe models:", expect.any(Error));
+      expect(screen.queryByText("Loading machine learning models...")).not.toBeInTheDocument();
+      expect(screen.getByRole("status")).toHaveTextContent("Camera analysis is unavailable. You can still record your answers.");
+      expect(onCameraReady).toHaveBeenCalledTimes(1);
+
+      rerender(ui({ isRecording: true }));
+      await raf();
+      expect(screen.queryByText(/WPM|Analyzing/)).not.toBeInTheDocument();
+      rerender(ui());
       await settle();
-      expect(screen.getByText("55% completed")).toBeInTheDocument();
-      expect(screen.queryByText("no wasm")).not.toBeInTheDocument();
-      expect(getUserMedia).not.toHaveBeenCalled();
+      expect(onRecordingStop).toHaveBeenCalledTimes(1);
     });
 
     it("shows the camera error and lets the user retry", async () => {
@@ -219,13 +238,33 @@ describe("WebcamTelemetry", () => {
       expect(container.querySelector("video")).not.toBeNull();
     });
 
-    it("reopens the camera right after Stop Camera", async () => {
-      await openCamera();
+    it("stays off after Stop Camera until the user starts it again", async () => {
+      const { container } = await openCamera();
       fireEvent.click(screen.getByRole("button", { name: "Stop Camera" }));
       await settle();
       tracks.forEach((track) => expect(track.stop).toHaveBeenCalledTimes(1));
       expect(onCameraClose).toHaveBeenCalledTimes(1);
+      expect(getUserMedia).toHaveBeenCalledTimes(1);
+      expect(screen.getByText("Camera is off")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Start Camera" }));
+      await settle();
       expect(getUserMedia).toHaveBeenCalledTimes(2);
+      expect(container.querySelector("video")).not.toBeNull();
+    });
+
+    it("releases a camera that is granted after the room was left", async () => {
+      let grant!: (stream: unknown) => void;
+      getUserMedia.mockReturnValue(new Promise((resolve) => { grant = resolve; }));
+      const { unmount } = render(ui());
+      await vi.waitFor(async () => {
+        await settle();
+        expect(getUserMedia).toHaveBeenCalledTimes(1);
+      });
+      unmount();
+      await act(async () => grant({ getTracks: () => tracks }));
+      tracks.forEach((track) => expect(track.stop).toHaveBeenCalledTimes(1));
+      expect(onCameraReady).not.toHaveBeenCalled();
     });
 
     it("stops the tracks and the loop on unmount", async () => {
@@ -240,11 +279,12 @@ describe("WebcamTelemetry", () => {
   });
 
   describe("recording", () => {
-    it("records with vp9 in 1250 ms chunks and falls back to plain webm", async () => {
+    it("records only the microphone track, in 1250 ms chunks, as webm or else mp4", async () => {
       const { rerender } = await openCamera();
       rerender(ui({ isRecording: true }));
       const [recorder] = FakeMediaRecorder.instances;
-      expect(recorder.options).toEqual({ mimeType: "video/webm;codecs=vp9" });
+      expect(recorder.stream).toEqual({ tracks: [tracks[0]] });
+      expect(recorder.options).toEqual({ mimeType: "audio/webm" });
       expect(recorder.start).toHaveBeenCalledWith(1250);
       expect(onRecordingStart).toHaveBeenCalledTimes(1);
       expect(screen.getByRole("button", { name: "Stop Camera" })).toBeDisabled();
@@ -252,14 +292,18 @@ describe("WebcamTelemetry", () => {
       recorder.ondataavailable!({ data: new Blob(["head-"]) });
       recorder.ondataavailable!({ data: new Blob([]) });
       rerender(ui());
+      await settle();
       expect(onRecordingChunk).toHaveBeenCalledTimes(2);
       expect(onRecordingStop).toHaveBeenCalledTimes(1);
       const [blob] = onRecordingStop.mock.calls[0];
-      expect([blob.size, blob.type]).toEqual([9, "video/webm"]);
+      expect([blob.size, blob.type]).toEqual([9, "audio/webm"]);
 
-      FakeMediaRecorder.isTypeSupported.mockReturnValue(false);
+      FakeMediaRecorder.isTypeSupported.mockImplementation((type) => type === "audio/mp4"); // Safari before 18.4
       rerender(ui({ isRecording: true }));
-      expect(FakeMediaRecorder.instances[1].options).toEqual({ mimeType: "video/webm" });
+      expect(FakeMediaRecorder.instances[1].options).toEqual({ mimeType: "audio/mp4" });
+      rerender(ui());
+      await settle();
+      expect(onRecordingStop.mock.calls[1][0].type).toBe("audio/mp4");
     });
 
     it("does nothing when asked to record without a camera", () => {
@@ -275,12 +319,13 @@ describe("WebcamTelemetry", () => {
       rerender(ui({ isRecording: true }));
       await seconds(3);
       rerender(ui());
+      await settle();
       expect(onRecordingStop.mock.calls[0][1]).toEqual({
         gazeRatio: 1, smileRatio: 0, slouchRatio: 0, handGestures: 0, fidgetRatio: 0,
         happyRatio: 0, stressedRatio: 0, neutralRatio: 1, surprisedRatio: 0,
         speakingPace: 0, fillerWordsCount: 0, longPausesCount: 0,
         bodyPostureScore: 1, presentationConfidence: 55,
-        blinkRatio: 0, avgHeadYaw: 0, avgTensionScore: 0, recordingDurationSec: 0,
+        blinkRatio: 0, avgHeadYaw: 0, avgTensionScore: 0, recordingDurationSec: 3,
       });
     });
 
@@ -298,6 +343,7 @@ describe("WebcamTelemetry", () => {
       await analyse(noFace, noPose);
       await seconds(2);
       rerender(ui());
+      await settle();
       expect(onRecordingStop.mock.calls[0][1]).toMatchInlineSnapshot(`
         {
           "avgHeadYaw": 2.8,
@@ -312,7 +358,7 @@ describe("WebcamTelemetry", () => {
           "longPausesCount": 0,
           "neutralRatio": 0.5,
           "presentationConfidence": 42,
-          "recordingDurationSec": 0,
+          "recordingDurationSec": 2,
           "slouchRatio": 0.17,
           "smileRatio": 0.17,
           "speakingPace": 0,
@@ -322,14 +368,23 @@ describe("WebcamTelemetry", () => {
       `);
     });
 
-    it("keeps the speech numbers from the moment recording started, and a zero duration", async () => {
+    it("sends the duration and the speech numbers as they are when recording stops", async () => {
       const { rerender } = await openCamera();
       rerender(ui({ isRecording: true, answerText: "um so I built it" }));
       await seconds(10);
       expect(screen.getByText("30 WPM")).toBeInTheDocument();
       rerender(ui({ answerText: "um so I built it" }));
+      await settle();
       expect(onRecordingStop.mock.calls[0][1]).toMatchObject({
-        speakingPace: 0, fillerWordsCount: 0, longPausesCount: 0, recordingDurationSec: 0,
+        speakingPace: 30, fillerWordsCount: 1, longPausesCount: 2, recordingDurationSec: 10,
+      });
+
+      rerender(ui({ isRecording: true }));
+      await seconds(4);
+      rerender(ui());
+      await settle();
+      expect(onRecordingStop.mock.calls[1][1]).toMatchObject({
+        speakingPace: 0, fillerWordsCount: 0, longPausesCount: 0, recordingDurationSec: 4,
       });
     });
 
@@ -337,7 +392,7 @@ describe("WebcamTelemetry", () => {
       const { rerender } = await openCamera();
       rerender(ui({ isRecording: true }));
       await seconds(7);
-      act(() => FakeMediaRecorder.instances[0].stop());
+      await act(async () => FakeMediaRecorder.instances[0].stop());
       expect(onRecordingStop.mock.calls[0][1].recordingDurationSec).toBe(7);
     });
   });
@@ -403,11 +458,11 @@ describe("WebcamTelemetry", () => {
       expect(hud()[1]).toBe("45%");
     });
 
-    it("counts both the word and the phrase for 'kiểu như'", async () => {
+    it("takes points off once for 'kiểu như'", async () => {
       const { rerender } = await openCamera({ language: "vi" });
       rerender(ui({ language: "vi", isRecording: true }));
       rerender(ui({ language: "vi", isRecording: true, answerText: "ừm kiểu như vậy" }));
-      expect(hud()[1]).toBe("48%");
+      expect(hud()[1]).toBe("51%");
     });
   });
 
@@ -418,7 +473,9 @@ describe("WebcamTelemetry", () => {
     expect(draw).toMatchInlineSnapshot(`
       [
         "clearRect(0,0,640,480)",
+        "drawImage([[object HTMLVideoElement]],0,0,640,480)",
         "getImageData(224,96,192,288)",
+        "clearRect(0,0,640,480)",
         "save()",
         "strokeStyle=rgba(16, 185, 129, 0.7)",
         "lineWidth=2.5",
@@ -455,7 +512,7 @@ describe("WebcamTelemetry", () => {
     `);
   });
 
-  it("stops analysing, silently, after a detector throws", async () => {
+  it("says so when a detector throws, and tries again with the next recording", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const { rerender } = await openCamera();
     rerender(ui({ isRecording: true }));
@@ -465,6 +522,15 @@ describe("WebcamTelemetry", () => {
     await raf();
     expect(log).toHaveBeenCalledWith("MediaPipe tracking failed:", expect.any(Error));
     expect(rafQueue.size).toBe(0);
-    expect(screen.queryByText("gpu lost")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Camera analysis is unavailable. You can still record your answers.");
+    expect(screen.queryByText(/WPM|Analyzing/)).not.toBeInTheDocument();
+
+    rerender(ui());
+    await settle();
+    expect(onRecordingStop).toHaveBeenCalledTimes(1);
+    rerender(ui({ isRecording: true }));
+    await analyse(face());
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getByText("Analyzing presentation...")).toBeInTheDocument();
   });
 });

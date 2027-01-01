@@ -53,7 +53,8 @@ const InterviewRoom = () => {
         return;
       }
       if (capture.isRecording) {
-        capture.stop();
+        capture.stop(); // the recording is the answer: a written one would overwrite it
+        return;
       }
       void submission.submitAnswer();
     },
@@ -62,6 +63,7 @@ const InterviewRoom = () => {
     sessionId: id,
     mode: session?.mode,
     question,
+    questionNumber: currentQuestion + 1,
     sessionLanguage,
     roomLanguage,
     copy,
@@ -121,7 +123,7 @@ const InterviewRoom = () => {
               roomLanguage={roomLanguage}
               sessionLanguage={sessionLanguage}
               isRecording={capture.isRecording}
-              isTranscribing={capture.isTranscribing}
+              isTranscribing={navigation.isCompleting}
               isTimeUp={timer.isTimeUp}
               recordingSecondsLeft={capture.recordingSecondsLeft}
               onStart={capture.start}

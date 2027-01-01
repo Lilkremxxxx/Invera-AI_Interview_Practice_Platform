@@ -25,7 +25,7 @@ export const MicrophonePanel = ({ roomLanguage }: { roomLanguage: RoomLanguage }
       <Mic className="w-8 h-8 text-accent" />
     </div>
     <h4 className="font-semibold text-foreground">
-      {roomLanguage === 'vi' ? 'Chế độ camera' : 'Camera mode'}
+      {roomLanguage === 'vi' ? 'Chế độ micro' : 'Microphone mode'}
     </h4>
     <p className="text-sm text-muted-foreground max-w-md">
       {roomLanguage === 'vi'

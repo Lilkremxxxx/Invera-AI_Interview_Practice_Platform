@@ -1,10 +1,11 @@
 import type { FramingState, TelemetryLanguage } from './types';
 
 const FILLERS: Record<TelemetryLanguage, string[]> = {
-  vi: ['ừm', 'à', 'thì', 'là', 'kiểu', 'kiểu như', 'ờ', 'dạ'],
-  en: ['uh', 'um', 'like', 'you know', 'actually', 'basically'],
+  vi: ['ừm', 'à', 'thì', 'là', 'kiểu', 'ờ', 'dạ'],
+  en: ['uh', 'um', 'like', 'actually', 'basically'],
 };
-const FILLER_PHRASE: Record<TelemetryLanguage, RegExp> = { vi: /kiểu như/g, en: /you know/g };
+// Only phrases without a word from the list above: "kiểu như" already counts as "kiểu".
+const FILLER_PHRASE: Partial<Record<TelemetryLanguage, RegExp>> = { en: /you know/g };
 
 export const countWords = (text: string) => text.trim().split(/\s+/).filter(Boolean).length;
 
@@ -21,7 +22,8 @@ export function countFillerWords(text: string, language: TelemetryLanguage): num
       count++;
     }
   });
-  return count + (lower.match(FILLER_PHRASE[language])?.length ?? 0);
+  const phrase = FILLER_PHRASE[language];
+  return count + ((phrase && lower.match(phrase)?.length) ?? 0);
 }
 
 export interface LiveSignals {

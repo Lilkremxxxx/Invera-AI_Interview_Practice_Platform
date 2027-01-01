@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 import type { toast as toastFn } from '@/hooks/use-toast';
 import { sessionsApi, type QuestionOut, type SessionDetail } from '@/lib/api';
@@ -27,13 +27,22 @@ export function useAnswerSubmission({
     ? new Date(timer.questionTurnStartedAt).toISOString()
     : undefined;
 
-  // setSession stores a new object, which re-runs this effect, so the next poll starts as soon as one lands.
+  // A reply that lands after the room moved on must not touch the next question's timer or review state.
+  const openQuestionIdRef = useRef(question?.id);
   useEffect(() => {
-    if (!id || !showFeedback || pendingQuestionId == null || !session || session.status !== 'IN_PROGRESS') {
+    openQuestionIdRef.current = question?.id;
+  }, [question?.id]);
+
+  const isInProgress = session?.status === 'IN_PROGRESS';
+
+  // Must not depend on the session object: every poll stores a new one.
+  useEffect(() => {
+    if (!id || !showFeedback || pendingQuestionId == null || !isInProgress) {
       return;
     }
 
     let active = true;
+    let timeoutId: number | undefined;
 
     const refreshCurrentAnswer = async () => {
       try {
@@ -42,24 +51,20 @@ export function useAnswerSubmission({
         setSession(refreshed);
 
         const latestAnswer = refreshed.answers.find((item) => item.question_id === pendingQuestionId);
-        if (!latestAnswer) return;
-
-        review.setCurrentAnswer(latestAnswer);
+        if (latestAnswer) review.setCurrentAnswer(latestAnswer);
       } catch {
         // Keep polling until the backend catches up.
       }
+      if (active) timeoutId = window.setTimeout(refreshCurrentAnswer, 2000);
     };
 
     void refreshCurrentAnswer();
-    const intervalId = window.setInterval(() => {
-      void refreshCurrentAnswer();
-    }, 2000);
 
     return () => {
       active = false;
-      window.clearInterval(intervalId);
+      window.clearTimeout(timeoutId);
     };
-  }, [id, pendingQuestionId, session, showFeedback]);
+  }, [id, pendingQuestionId, isInProgress, showFeedback]);
 
   const showSubmitError = (err: unknown) => {
     toast({
@@ -79,6 +84,7 @@ export function useAnswerSubmission({
         output_language: sessionLanguage,
         question_started_at: questionStartedAt,
       });
+      if (openQuestionIdRef.current !== question.id) return;
       review.setCurrentAnswer(result);
       review.setPendingQuestionId(result.question_id);
       review.setFollowUpAnswer('');
@@ -99,6 +105,7 @@ export function useAnswerSubmission({
         output_language: sessionLanguage,
         question_started_at: questionStartedAt,
       });
+      if (openQuestionIdRef.current !== question?.id) return;
       review.setCurrentAnswer(result);
       review.setFollowUpAnswer('');
       review.setPendingQuestionId(null);

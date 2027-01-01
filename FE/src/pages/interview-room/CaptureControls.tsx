@@ -25,12 +25,10 @@ export const CaptureControls = ({
       <h4 className="font-semibold text-foreground">
         {mode === 'camera'
           ? (roomLanguage === 'vi' ? 'Điều khiển camera' : 'Camera controls')
-          : (roomLanguage === 'vi' ? 'Điều khiển ghi hình' : 'Camera controls')}
+          : (roomLanguage === 'vi' ? 'Điều khiển ghi âm' : 'Microphone controls')}
       </h4>
       <Badge variant="secondary" className="rounded-full px-3 py-1">
-        {mode === 'camera'
-          ? (roomLanguage === 'vi' ? 'Camera' : 'Camera')
-          : (roomLanguage === 'vi' ? 'Camera' : 'Camera')}
+        {mode === 'camera' ? 'Camera' : (roomLanguage === 'vi' ? 'Micro' : 'Microphone')}
       </Badge>
     </div>
 
@@ -62,19 +60,19 @@ export const CaptureControls = ({
 
     <div className="flex flex-wrap items-center gap-2 rounded-xl border border-accent/20 bg-accent/5 px-3 py-2 text-sm">
       <Badge variant="secondary" className="rounded-full border border-accent/20 bg-background/80 px-3 py-1 text-foreground">
-        {isRecording ? (
-          mode === 'camera' ? <Video className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />
-        ) : (
+        {isTranscribing ? (
           <Loader2 className="w-3.5 h-3.5 animate-spin" />
+        ) : (
+          mode === 'camera' ? <Video className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />
         )}
         {isRecording
           ? (mode === 'camera' ? (roomLanguage === 'vi' ? 'Đang ghi hình...' : 'Recording...') : copy.recording)
-          : copy.transcribing}
+          : isTranscribing ? copy.transcribing : copy.notRecording}
       </Badge>
       <span className="text-muted-foreground">
         {isRecording
           ? `${copy.recordingLimit} ${formatCountdown(recordingSecondsLeft)}`
-          : copy.takeSeconds}
+          : isTranscribing ? copy.takeSeconds : `${copy.recordingMax} ${formatCountdown(recordingSecondsLeft)}`}
       </span>
     </div>
   </div>
