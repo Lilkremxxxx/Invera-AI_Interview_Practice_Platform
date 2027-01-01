@@ -13,12 +13,12 @@ from dataclasses import dataclass
 import json
 import logging
 import re
-from typing import Any, Iterable
+from typing import Any, Iterable, Literal
 import unicodedata
 
 from app.core.config import settings
 from app.core.text_processing import normalize_supported_language, sanitize_user_text, select_response_language
-from app.services.deepseek_client import DeepSeekAPIError, create_chat_completion
+from app.services.deepseek_client import create_chat_completion
 
 logger = logging.getLogger(__name__)
 
@@ -71,18 +71,29 @@ class ScoringRequest:
     resume_text: str | None = None
 
 
+# "guard": empty, too short or random characters, never sent to the model. "fallback": the keyword heuristic.
+ScoreSource = Literal["model", "guard", "fallback"]
+
+
 class ScoredAnswer(tuple[float, str]):
-    """Unpacks as (score, feedback); `criteria` adds the per-criterion quotes the plan may see."""
+    """Unpacks as (score, feedback); `criteria` adds the per-criterion quotes the plan may see.
+
+    `source` names the path that produced the score. The feedback text does not show it.
+    """
 
     criteria: list[dict[str, Any]]
+    source: ScoreSource | None
 
-    def __new__(cls, score: float, feedback: str, criteria: list[dict[str, Any]]) -> ScoredAnswer:
+    def __new__(
+        cls, score: float, feedback: str, criteria: list[dict[str, Any]], source: ScoreSource | None = None
+    ) -> ScoredAnswer:
         scored = super().__new__(cls, (score, feedback))
         scored.criteria = criteria
+        scored.source = source
         return scored
 
-    def __getnewargs__(self) -> tuple[float, str, list[dict[str, Any]]]:
-        return self[0], self[1], self.criteria  # copy and pickle rebuild through __new__
+    def __getnewargs__(self) -> tuple[float, str, list[dict[str, Any]], ScoreSource | None]:
+        return self[0], self[1], self.criteria, self.source  # copy and pickle rebuild through __new__
 
 
 def _tokenize(text: str) -> set[str]:
@@ -960,13 +971,13 @@ def _verify_criterion_quotes(result: dict[str, Any], request: ScoringRequest) ->
     return result
 
 
-def _scored_answer(result: dict[str, Any], plan_tier: str) -> ScoredAnswer:
+def _scored_answer(result: dict[str, Any], plan_tier: str, source: ScoreSource) -> ScoredAnswer:
     fields = ["name", "assessment"]
     if not _is_free_tier(plan_tier):
         fields += ["quote", "quote_verified", "quote_start", "quote_end"]
     shown = [] if result.get("is_weak_guard") else result["criteria"][:6]
     criteria = [{field: item[field] for field in fields} for item in shown]
-    return ScoredAnswer(result["score"], _format_feedback(result, plan_tier), criteria)
+    return ScoredAnswer(result["score"], _format_feedback(result, plan_tier), criteria, source)
 
 
 def _short_answer_word_limit(language: str) -> int:
@@ -1803,7 +1814,7 @@ async def _score_with_deepseek(request: ScoringRequest) -> ScoredAnswer:
         temperature=0.1,
     )
     normalized = _normalize_model_response(response["content"], request)
-    return _scored_answer(_verify_criterion_quotes(normalized, request), request.plan_tier)
+    return _scored_answer(_verify_criterion_quotes(normalized, request), request.plan_tier, "model")
 
 
 def _very_short_vietnamese_answer(request: ScoringRequest) -> dict[str, Any] | None:
@@ -1858,28 +1869,30 @@ async def score_answer(request: ScoringRequest) -> ScoredAnswer:
             if effective_request.preferred_language == "vi"
             else "You have not provided an answer yet. Please try again.",
             [],
+            "guard",
         )
 
     short_answer = _very_short_vietnamese_answer(effective_request)
     if short_answer is not None:
-        return _scored_answer(short_answer, effective_request.plan_tier)
+        return _scored_answer(short_answer, effective_request.plan_tier, "guard")
 
     quick_guard = _quick_guard_result(effective_request)
     if quick_guard is not None:
-        return _scored_answer(quick_guard, effective_request.plan_tier)
+        return _scored_answer(quick_guard, effective_request.plan_tier, "guard")
 
+    reason = "ModelDisabled"
     if _deepseek_is_enabled():
         try:
             return await _score_with_deepseek(effective_request)
-        except (DeepSeekAPIError, ValueError, json.JSONDecodeError) as exc:
-            logger.warning("DeepSeek scoring failed; falling back to heuristic scorer: %s", exc)
-        except Exception:
-            logger.exception("Unexpected DeepSeek scoring failure; falling back to heuristic scorer.")
+        except Exception as exc:
+            # The class only: the message or traceback can hold the provider's response or the candidate's words.
+            reason = type(exc).__name__
+    logger.warning("Scoring fell back to the keyword heuristic: %s", reason)
 
     heuristic = _heuristic_result(effective_request)
     heuristic = _fill_missing_criterion_quotes(heuristic, effective_request.answer_text)
     heuristic = _verify_criterion_quotes(heuristic, effective_request)
-    return _scored_answer(heuristic, effective_request.plan_tier)
+    return _scored_answer(heuristic, effective_request.plan_tier, "fallback")
 
 
 def _deepseek_is_enabled() -> bool:

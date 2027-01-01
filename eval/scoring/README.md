@@ -47,7 +47,7 @@ Things to know:
 - Without `--call-llm` the harness never calls the model. If a reply is not cached, it stops and names the answer.
 - Importing the product's settings also reads `BE/.env` if that file exists, so a key stored there counts as set.
 - The cache key covers the whole request. Changing the rubric, the prompt, the reference answer or `DEEPSEEK_MODEL` means a new call.
-- In the product, a failed or unreadable model reply silently becomes a keyword-based score. The harness excludes those answers and prints how many there were. A failed call is retried on the next `--call-llm` run. An unreadable reply stays cached, because retrying until it works would hide the problem; delete its file in `cache/` if you do want a retry.
+- In the product, a failed or unreadable model reply becomes a keyword-based score. `ScoredAnswer.source` and a warning in the log say so, but the user is not told. The harness excludes those answers and prints how many there were. A failed call is retried on the next `--call-llm` run. An unreadable reply stays cached, because retrying until it works would hide the problem; delete its file in `cache/` if you do want a retry.
 
 ## Prepare the data
 
