@@ -1,0 +1,15 @@
+# The root .gitignore drops every *.md except README.md and PROCESS.md.
+!*.md
+
+# Fetched by fetch.mjs, never committed.
+/models/
+/vendor/
+/clips/public/
+*.wav
+*.flac
+*.mp3
+*.m4a
+*.webm
+*.onnx
+*.ort
+*.bin
