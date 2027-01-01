@@ -41,7 +41,7 @@ vi.mock("../components/interview/WebcamTelemetry", () => ({
     isRecording: boolean;
     onCameraReady?: (stream: MediaStream) => void;
     onRecordingStart: (stream: MediaStream) => void;
-    onRecordingStop: (videoBlob: Blob, telemetry: Record<string, unknown>) => void;
+    onRecordingStop: (audioBlob: Blob, telemetry: Record<string, unknown>) => void;
   }) => {
     const startedRef = React.useRef(false);
 
@@ -68,7 +68,7 @@ vi.mock("../components/interview/WebcamTelemetry", () => ({
       if (!isRecording && startedRef.current) {
         startedRef.current = false;
         onRecordingStop(
-          new Blob(["video"], { type: "video/webm" }),
+          new Blob(["audio"], { type: "audio/webm" }),
           {
             gazeRatio: 0.8,
             smileRatio: 0.2,

@@ -41,7 +41,7 @@ vi.mock("../components/interview/WebcamTelemetry", () => ({
   }: {
     isRecording: boolean;
     onRecordingStart: (stream: MediaStream) => void;
-    onRecordingStop: (videoBlob: Blob, telemetry: Record<string, unknown>) => void;
+    onRecordingStop: (audioBlob: Blob, telemetry: Record<string, unknown>) => void;
   }) => {
     const startedRef = React.useRef(false);
 
@@ -60,7 +60,7 @@ vi.mock("../components/interview/WebcamTelemetry", () => ({
       if (!isRecording && startedRef.current) {
         startedRef.current = false;
         onRecordingStop(
-          new Blob(["video"], { type: "video/webm" }),
+          new Blob(["audio"], { type: "audio/mp4" }),
           {
             gazeRatio: 0.81,
             smileRatio: 0.19,
@@ -222,6 +222,8 @@ describe("LiveInterviewRoom", () => {
         101,
       );
     });
+    const file = submitVideoAnswer.mock.calls[0][1] as File;
+    expect([file.name, file.type]).toEqual(["live-answer-101.mp4", "audio/mp4"]);
     expect(screen.getAllByText("Transitioning").length).toBeGreaterThan(0);
     expect(screen.getByText("Saving your answer and preparing the next step.")).toBeInTheDocument();
 

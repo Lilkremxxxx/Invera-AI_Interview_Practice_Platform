@@ -1,22 +1,20 @@
 import { type RefObject, useRef } from 'react';
 
+import { createAudioRecorder, toAudioBlob } from './audio-recording';
+
 interface RecordingCallbacks {
   onChunk?: (chunk: Blob) => void;
-  onStop: (videoBlob: Blob) => void;
+  onStop: (audioBlob: Blob) => void;
 }
 
-/** Records the webcam stream to one webm blob. */
+/** Records the microphone track of the webcam stream to one blob. The picture never leaves the browser. */
 export function useWebcamRecorder(mediaStreamRef: RefObject<MediaStream | null>) {
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
 
   const startRecorder = ({ onChunk, onStop }: RecordingCallbacks) => {
     chunksRef.current = [];
-    const recorder = new MediaRecorder(mediaStreamRef.current, {
-      mimeType: MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
-        ? 'video/webm;codecs=vp9'
-        : 'video/webm',
-    });
+    const recorder = createAudioRecorder(new MediaStream(mediaStreamRef.current.getAudioTracks()));
 
     recorder.ondataavailable = (e) => {
       if (e.data.size > 0) {
@@ -26,9 +24,9 @@ export function useWebcamRecorder(mediaStreamRef: RefObject<MediaStream | null>)
     };
 
     recorder.onstop = () => {
-      const videoBlob = new Blob(chunksRef.current, { type: 'video/webm' });
+      const audioBlob = toAudioBlob(chunksRef.current, recorder);
       chunksRef.current = [];
-      onStop(videoBlob);
+      onStop(audioBlob);
     };
 
     mediaRecorderRef.current = recorder;

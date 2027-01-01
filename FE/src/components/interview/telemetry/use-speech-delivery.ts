@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { countFillerWords, countWords, wordsPerMinute } from './speech';
-import type { TelemetryLanguage } from './types';
+import type { SpeechStats, TelemetryLanguage } from './types';
 
 interface UseSpeechDeliveryOptions {
   isRecording: boolean;
@@ -29,7 +29,6 @@ export function useSpeechDelivery({ isRecording, answerText, language }: UseSpee
   useEffect(() => {
     if (!isRecording) {
       recordingSecondsRef.current = 0;
-      recordingStartedAtRef.current = 0;
       lastWordCountRef.current = 0;
       lastSpeechTimeRef.current = Date.now();
       setSpeechWpm(0);
@@ -38,9 +37,7 @@ export function useSpeechDelivery({ isRecording, answerText, language }: UseSpee
       return;
     }
 
-    if (recordingStartedAtRef.current === 0) {
-      recordingStartedAtRef.current = Date.now();
-    }
+    recordingStartedAtRef.current = Date.now();
 
     const interval = setInterval(() => {
       recordingSecondsRef.current += 1;
@@ -76,9 +73,14 @@ export function useSpeechDelivery({ isRecording, answerText, language }: UseSpee
     setFillerCount(countFillerWords(answerText || '', language));
   }, [answerText, language, isRecording]);
 
-  const getRecordingDurationSec = () => (recordingStartedAtRef.current > 0
-    ? Math.max(1, Math.round((Date.now() - recordingStartedAtRef.current) / 1000))
-    : recordingSecondsRef.current);
+  // The state above is back to 0 by the time the recorder's onstop reads the numbers, so keep the last ones.
+  const statsRef = useRef<SpeechStats>({ speechWpm: 0, fillerCount: 0, pauseCount: 0 });
+  useEffect(() => {
+    if (isRecording) statsRef.current = { speechWpm, fillerCount, pauseCount };
+  }, [isRecording, speechWpm, fillerCount, pauseCount]);
 
-  return { stats: { speechWpm, fillerCount, pauseCount }, recordingSecondsRef, getRecordingDurationSec };
+  // Read from the recorder's onstop, which comes after isRecording has turned false.
+  const getRecordingDurationSec = () => Math.max(1, Math.round((Date.now() - recordingStartedAtRef.current) / 1000));
+
+  return { speechWpm, fillerCount, statsRef, recordingSecondsRef, getRecordingDurationSec };
 }

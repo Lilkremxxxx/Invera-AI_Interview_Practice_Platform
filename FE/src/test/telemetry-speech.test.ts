@@ -22,8 +22,9 @@ describe("speech counting", () => {
     expect(countFillerWords("Ừm dạ, em làm web", "vi")).toBe(2);
   });
 
-  it("counts 'kiểu như' twice: once as the word, once as the phrase", () => {
-    expect(countFillerWords("kiểu như vậy", "vi")).toBe(2);
+  it("counts 'kiểu như' once, like 'kiểu' on its own", () => {
+    expect(countFillerWords("kiểu như vậy", "vi")).toBe(1);
+    expect(countFillerWords("kiểu vậy", "vi")).toBe(1);
   });
 });
 

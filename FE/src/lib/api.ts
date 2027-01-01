@@ -76,7 +76,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   // 401 → phiên hết hạn hoặc không hợp lệ (/auth/me, /auth/login: để caller xử lý)
   if (response.status === 401 && path !== '/auth/me' && path !== '/auth/login') {
     window.location.href = '/login';
-    throw new Error(uiMessage('sessionExpired'));
+    throw new ApiError(uiMessage('sessionExpired'), 401);
   }
 
   if (!response.ok) {

@@ -36,10 +36,11 @@ export function useSessionNavigation({
       review.reset();
       timer.startTurn('answer');
     } else {
-      // Last question — complete the session
+      // Last question — complete the session. Time must not run out on it while its upload is awaited.
+      timer.clearTurn();
       setIsCompleting(true);
       try {
-        await capture.waitForPendingUpload();
+        await capture.waitForPendingUploads();
         await sessionsApi.complete(id!, { generateReport: true });
         sessionStorage.removeItem(`session_${id}`);
         navigate('/app/sessions');
@@ -66,14 +67,14 @@ export function useSessionNavigation({
     markPendingSessionCompletion(id);
     void (async () => {
       try {
-        await capture.waitForPendingUpload();
+        await capture.waitForPendingUploads();
         await sessionsApi.complete(id, { generateReport: false });
         sessionStorage.removeItem(`session_${id}`);
       } catch {
         // Still return to the session list if the best-effort completion call fails.
         clearPendingSessionCompletion();
       } finally {
-        if (!capture.hasPendingUpload()) {
+        if (!capture.hasPendingUploads()) {
           sessionStorage.removeItem(`session_${id}`);
         }
       }

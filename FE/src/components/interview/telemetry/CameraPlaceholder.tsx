@@ -26,7 +26,7 @@ export const CameraPlaceholder = ({ copy, cameraState, errorMessage }: CameraPla
         <p className="text-xs text-muted-foreground max-w-xs">{errorMessage}</p>
       </div>
     ) : (
-      <p className="text-sm text-muted-foreground">Camera chưa bật</p>
+      <p className="text-sm text-muted-foreground">{copy.cameraOff}</p>
     )}
   </div>
 );

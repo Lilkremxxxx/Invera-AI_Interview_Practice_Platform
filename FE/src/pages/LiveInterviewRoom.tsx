@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AlertCircle, Bot, Loader2, Mic, Play, RefreshCw, Square, Video } from 'lucide-react';
 
+import { toAudioFile } from '@/components/interview/telemetry/audio-recording';
 import { WebcamTelemetry, type TelemetryData } from '@/components/interview/WebcamTelemetry';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -348,12 +349,12 @@ const LiveInterviewRoom = () => {
     connectLiveAgent();
   };
 
-  const handleRecordingStop = async (videoBlob: Blob, telemetry: TelemetryData) => {
+  const handleRecordingStop = async (audioBlob: Blob, telemetry: TelemetryData) => {
     if (!id || !currentQuestion) return;
     setIsSubmitting(true);
     try {
-      const videoFile = new File([videoBlob], `live-answer-${currentQuestion.id}.webm`, { type: videoBlob.type || 'video/webm' });
-      await sessionsApi.submitVideoAnswer(id, videoFile, telemetry, sessionLanguage, currentQuestion.id);
+      const audioFile = toAudioFile(audioBlob, `live-answer-${currentQuestion.id}`);
+      await sessionsApi.submitVideoAnswer(id, audioFile, telemetry, sessionLanguage, currentQuestion.id);
 
       if (currentIndex >= totalQuestions - 1) {
         await sessionsApi.complete(id, { generateReport: true });

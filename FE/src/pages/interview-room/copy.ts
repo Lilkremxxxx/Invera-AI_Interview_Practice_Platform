@@ -11,6 +11,11 @@ export const getRoomCopy = (language: RoomLanguage) => ({
   sessionList: language === 'vi' ? 'Danh sách sessions' : 'Sessions list',
   newSession: language === 'vi' ? 'Tạo session mới' : 'Create a new session',
   submitError: language === 'vi' ? 'Lỗi nộp bài' : 'Unable to submit answer',
+  uploadRetrying: language === 'vi' ? 'chưa gửi được câu trả lời' : 'answer not sent yet',
+  uploadRetryingBody: language === 'vi'
+    ? 'Đang tự động gửi lại. Vui lòng giữ trang này mở.'
+    : 'Sending it again automatically. Please keep this page open.',
+  uploadFailed: language === 'vi' ? 'câu trả lời chưa được lưu' : 'answer not saved',
   retry: language === 'vi' ? 'Vui lòng thử lại.' : 'Please try again.',
   completeError: language === 'vi' ? 'Không thể hoàn thành session.' : 'Unable to complete the session.',
   questionLabel: language === 'vi' ? 'Câu' : 'Question',
@@ -22,8 +27,10 @@ export const getRoomCopy = (language: RoomLanguage) => ({
   cancel: language === 'vi' ? 'Hủy' : 'Cancel',
   confirm: language === 'vi' ? 'Xác nhận kết thúc' : 'End session',
   stop: language === 'vi' ? 'Dừng' : 'Stop',
-  record: language === 'vi' ? 'Ghi hình' : 'Record',
+  record: language === 'vi' ? 'Ghi âm' : 'Record',
   recording: language === 'vi' ? 'Đang ghi âm...' : 'Recording...',
+  notRecording: language === 'vi' ? 'Chưa ghi' : 'Not recording',
+  recordingMax: language === 'vi' ? 'Tối đa' : 'Up to',
   recordingLimit: language === 'vi' ? 'Tự dừng sau' : 'Auto-stop in',
   recordingLimitReached: language === 'vi' ? 'Đã chạm giới hạn ghi âm, đang chuyển sang văn bản.' : 'Recording limit reached, transcribing now.',
   transcribing: language === 'vi' ? 'Đang chuyển giọng nói thành văn bản...' : 'Transcribing your recording...',
