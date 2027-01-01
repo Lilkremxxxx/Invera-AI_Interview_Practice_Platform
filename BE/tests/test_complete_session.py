@@ -50,7 +50,7 @@ class FakeDb:
                 "evaluation_report": None,
                 "practice_plan": None,
             }
-        if "SELECT AVG(score)::float AS avg_score, COUNT(*)::int AS cnt FROM answers" in query:
+        if "AS avg_score, COUNT(*)::int AS cnt FROM answers" in query:
             return {"avg_score": 8.5, "cnt": 1}
         return None
 

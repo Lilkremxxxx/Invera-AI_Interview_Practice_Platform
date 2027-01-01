@@ -69,10 +69,21 @@ class ScoringRequest:
     telemetry_data: dict[str, Any] | None = None
     plan_tier: str = "pro"
     resume_text: str | None = None
+    # Set it when question_text also holds the candidate's words: the question type must come from questions alone.
+    questions_only: str | None = None
+
+    @property
+    def type_text(self) -> str:
+        return self.question_text if self.questions_only is None else self.questions_only
 
 
+# The values of the score_source columns (migration 028); NULL there means not scored yet, or scored before the column.
 # "guard": empty, too short or random characters, never sent to the model. "fallback": the keyword heuristic.
-ScoreSource = Literal["model", "guard", "fallback"]
+# "error": the callers write it with the 0 they store when scoring or the whole job failed; score_answer never returns it.
+ScoreSource = Literal["model", "guard", "fallback", "error"]
+# The one rule for averages, for queries that name the table `answers a`: an "error" was never judged, so its 0 does not
+# count, and only errors give NULL (no average). NULL sources count. _load_session_bundle repeats the rule in Python.
+AVERAGE_SCORE = "AVG(a.score) FILTER (WHERE a.score_source IS DISTINCT FROM 'error')"
 
 
 class ScoredAnswer(tuple[float, str]):
@@ -728,7 +739,7 @@ def _normalize_model_response(content: str, request: ScoringRequest) -> dict[str
     if not isinstance(result, dict):
         raise ValueError("DeepSeek scoring output must be a JSON object.")
 
-    task_type = _detect_task_type(request.category, request.question_text, request.role, request.major)
+    task_type = _detect_task_type(request.category, request.type_text, request.role, request.major)
     # Kept as the model wrote it, for the evaluation harness. It must not pick the weights.
     result["question_type"] = result.get("question_type") or task_type
     if result["question_type"] != task_type:
@@ -985,7 +996,7 @@ def _short_answer_result(request: ScoringRequest, word_count: int) -> dict[str, 
     language = request.preferred_language
     word_limit = _short_answer_word_limit(language)
     score = _clamp_score(min(2.5, max(0.4, round((word_count / max(word_limit, 1)) * 2.5, 1))))
-    question_type = _detect_question_type(request.category, request.question_text)
+    question_type = _detect_question_type(request.category, request.type_text)
 
     if language == "vi":
         summary = "Câu trả lời quá ngắn để HR đánh giá cách tư duy, mức độ hiểu bài, và khả năng trình bày của bạn."
@@ -1063,7 +1074,7 @@ def _short_answer_result(request: ScoringRequest, word_count: int) -> dict[str, 
 
 def _off_topic_result(request: ScoringRequest, relevance: float) -> dict[str, Any]:
     language = request.preferred_language
-    question_type = _detect_question_type(request.category, request.question_text)
+    question_type = _detect_question_type(request.category, request.type_text)
 
     if language == "vi":
         return {
@@ -1137,7 +1148,7 @@ def _off_topic_result(request: ScoringRequest, relevance: float) -> dict[str, An
 
 def _low_quality_answer_result(request: ScoringRequest) -> dict[str, Any]:
     language = request.preferred_language
-    question_type = _detect_question_type(request.category, request.question_text)
+    question_type = _detect_question_type(request.category, request.type_text)
 
     if language == "vi":
         return {
@@ -1287,7 +1298,7 @@ def _heuristic_metrics(request: ScoringRequest) -> dict[str, Any]:
     ideal_tokens = _tokenize(request.ideal_answer)
     words = _word_count(answer_text)
     sentences = _sentence_count(answer_text)
-    question_type = _detect_question_type(request.category, request.question_text)
+    question_type = _detect_question_type(request.category, request.type_text)
     normalized_answer = answer_text.lower()
 
     overlap_question = len(answer_tokens & question_tokens) / max(len(question_tokens), 1) if question_tokens else 0.0
@@ -1686,7 +1697,7 @@ def _heuristic_result(request: ScoringRequest) -> dict[str, Any]:
         ]
 
     # Calculate overall score programmatically based on the new 6 criteria
-    task_type = _detect_task_type(request.category, request.question_text, request.role, request.major)
+    task_type = _detect_task_type(request.category, request.type_text, request.role, request.major)
     base_weights = _TASK_TYPE_WEIGHTS.get(task_type, _TASK_TYPE_WEIGHTS["theory"])
     adjusted_weights = _adjust_weights_by_level(base_weights, request.level)
     
@@ -1753,7 +1764,7 @@ def keyword_score_answer(
 
 
 async def _score_with_deepseek(request: ScoringRequest) -> ScoredAnswer:
-    task_type = _detect_task_type(request.category, request.question_text, request.role, request.major)
+    task_type = _detect_task_type(request.category, request.type_text, request.role, request.major)
     base_weights = _TASK_TYPE_WEIGHTS.get(task_type, _TASK_TYPE_WEIGHTS["theory"])
     adjusted_weights = _adjust_weights_by_level(base_weights, request.level)
     criteria_payload = []
@@ -1857,6 +1868,7 @@ async def score_answer(request: ScoringRequest) -> ScoredAnswer:
         telemetry_data=request.telemetry_data,
         plan_tier=request.plan_tier,
         resume_text=sanitize_user_text(request.resume_text) if request.resume_text else None,
+        questions_only=request.questions_only,
     )
 
     if not effective_request.answer_text.strip():

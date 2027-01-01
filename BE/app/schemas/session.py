@@ -62,6 +62,7 @@ class TelemetryAnswerPoint(BaseModel):
     question_id: int
     is_follow_up: bool = False
     score: Optional[float] = None
+    score_source: Optional[str] = None
     submitted_at: Optional[datetime] = None
     telemetry_data: Optional[dict] = None
 

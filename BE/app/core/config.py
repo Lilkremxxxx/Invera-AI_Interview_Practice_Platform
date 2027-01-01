@@ -128,6 +128,7 @@ class Settings:
     kokoro_tts_voice: str = os.getenv("KOKORO_TTS_VOICE", "af_sarah")
     kokoro_tts_speed: float = float(os.getenv("KOKORO_TTS_SPEED", "1.0"))
     kokoro_tts_language: str = os.getenv("KOKORO_TTS_LANGUAGE", "en-us")
+    question_audio_dir_raw: str | None = os.getenv("QUESTION_AUDIO_DIR")
     gemini_live_enabled: bool = os.getenv("GEMINI_LIVE_ENABLED", "true").lower() == "true"
     gemini_live_api_key: str | None = os.getenv("GEMINI_LIVE_API_KEY")
     gemini_live_model: str = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.1-flash-live-preview")
@@ -225,6 +226,12 @@ class Settings:
     @cached_property
     def interview_tts_dir(self) -> Path:
         return self.uploads_dir / "interview-tts"
+
+    @cached_property
+    def question_audio_dir(self) -> Path:
+        if self.question_audio_dir_raw:
+            return Path(self.question_audio_dir_raw)
+        return self.private_uploads_dir / "question-audio"
 
     @cached_property
     def cors_allowed_origins(self) -> list[str]:

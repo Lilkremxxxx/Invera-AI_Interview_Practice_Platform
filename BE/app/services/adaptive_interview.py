@@ -5,7 +5,7 @@ from typing import Any
 
 from app.core.text_processing import sanitize_user_text
 from app.services.deepseek_client import DeepSeekAPIError, create_chat_completion
-from app.services.scoring import ScoringRequest, score_answer
+from app.services.scoring import ScoredAnswer, ScoringRequest, score_answer
 
 
 def follow_up_style_for_score(score: float) -> str:
@@ -175,7 +175,7 @@ async def score_follow_up_answer(
     force_language: bool,
     telemetry_data: dict[str, Any] | None = None,
     plan_tier: str = "pro",
-) -> tuple[float, str]:
+) -> ScoredAnswer:
     combined_question_text = (
         f"Original question: {sanitize_user_text(original_question_text)}\n"
         f"Original answer: {sanitize_user_text(original_answer_text)}\n"
@@ -199,5 +199,6 @@ async def score_follow_up_answer(
             force_language=force_language,
             telemetry_data=telemetry_data,
             plan_tier=plan_tier,
+            questions_only=f"{sanitize_user_text(original_question_text)}\n{sanitize_user_text(follow_up_question_text)}",
         )
     )

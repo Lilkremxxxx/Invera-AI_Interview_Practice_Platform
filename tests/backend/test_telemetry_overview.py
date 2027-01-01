@@ -35,6 +35,7 @@ class FakeTelemetryDb:
                     "position": 1,
                     "question_id": 10,
                     "answer_score": 7.2,
+                    **({"answer_score_source": "fallback"} if "a.score_source AS answer_score_source" in query else {}),
                     "answer_submitted_at": datetime(2026, 6, 10, 0, 5, tzinfo=timezone.utc),
                     "answer_telemetry_data": {
                         "gazeRatio": 0.62,
@@ -47,6 +48,7 @@ class FakeTelemetryDb:
                     },
                     "follow_up_id": uuid.UUID("33333333-3333-3333-3333-333333333333"),
                     "follow_up_score": 8.0,
+                    **({"follow_up_score_source": "model"} if "fu.score_source AS follow_up_score_source" in query else {}),
                     "follow_up_submitted_at": datetime(2026, 6, 10, 0, 7, tzinfo=timezone.utc),
                     "follow_up_telemetry_data": {
                         "gazeRatio": 0.7,
@@ -95,3 +97,4 @@ def test_telemetry_overview_returns_session_summary_and_answer_drilldown():
     assert session["summary"]["blink"] == 4
     assert [point["label"] for point in session["answers"]] == ["Q1", "Q1b"]
     assert session["answers"][1]["is_follow_up"] is True
+    assert [(point["score"], point["score_source"]) for point in session["answers"]] == [(7.2, "fallback"), (8.0, "model")]
