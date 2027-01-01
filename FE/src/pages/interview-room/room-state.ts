@@ -25,8 +25,8 @@ export function getRoomPhase({
   return device;
 }
 
-/** Never "speaking": nothing in this room has a voice. */
-export function getOrbState(phase: RoomPhase): OrbState {
+export function getOrbState(phase: RoomPhase, isReadingQuestion: boolean): OrbState {
+  if (isReadingQuestion) return 'speaking';
   if (phase === 'recording') return 'listening';
   return ['loading', 'opening', 'sending', 'completing'].includes(phase) ? 'thinking' : 'idle';
 }

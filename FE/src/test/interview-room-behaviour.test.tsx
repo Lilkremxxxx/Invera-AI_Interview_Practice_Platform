@@ -543,6 +543,150 @@ describe("InterviewRoom behaviour", () => {
     });
   });
 
+  describe("question audio", () => {
+    class FakeAudio {
+      static instances: FakeAudio[] = [];
+      /** What play() does: a 404 rejects it. */
+      static play = async () => {};
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      play = vi.fn(() => FakeAudio.play());
+      pause = vi.fn();
+      constructor(public src: string) { FakeAudio.instances.push(this); }
+    }
+    class FakeUtterance {
+      voice: unknown; lang = "";
+      onstart: (() => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: ((event: { error: string }) => void) | null = null;
+      constructor(public text: string) {}
+    }
+    const speech = { getVoices: vi.fn(), speak: vi.fn(), cancel: vi.fn() };
+    const voice = (name: string, lang: string, localService = true) => ({ name, lang, localService });
+    const orb = () => document.querySelector(".orb-face")!.getAttribute("data-state");
+    const spoken = (index = 0) => speech.speak.mock.calls[index][0] as FakeUtterance;
+    const listen = /listen to the question/i;
+    const stopReading = /stop reading/i;
+
+    beforeEach(() => {
+      FakeAudio.instances = [];
+      FakeAudio.play = async () => {};
+      Object.values(speech).forEach((fn) => fn.mockReset());
+      speech.getVoices.mockReturnValue([]);
+      vi.stubGlobal("Audio", FakeAudio);
+      vi.stubGlobal("SpeechSynthesisUtterance", FakeUtterance);
+      vi.stubGlobal("speechSynthesis", speech);
+    });
+    const withoutClip = () => { FakeAudio.play = async () => { throw new DOMException("404", "NotSupportedError"); }; };
+
+    it("plays the clip only on request, shows the orb speaking, and stops on request or at the end", async () => {
+      await openRoom();
+      await flush(10_000);
+      expect(FakeAudio.instances).toHaveLength(0);
+
+      await click(listen);
+      const [audio] = FakeAudio.instances;
+      expect(audio.src).toBe("/api/sessions/s1/questions/1/audio");
+      expect(orb()).toBe("speaking");
+      await click(stopReading);
+      expect(audio.pause).toHaveBeenCalledTimes(1);
+      expect(orb()).toBe("idle");
+
+      await click(listen);
+      act(() => FakeAudio.instances[1].onended!());
+      expect(orb()).toBe("idle");
+      expect(button(listen)).toBeEnabled();
+      expect(speech.speak).not.toHaveBeenCalled();
+    });
+
+    it("is silent before the microphone opens, and stays off while recording", async () => {
+      await openRoom();
+      await click(listen);
+      const [audio] = FakeAudio.instances;
+      getUserMedia.mockImplementation(async () => {
+        expect(audio.pause).toHaveBeenCalledTimes(1);
+        return micStream;
+      });
+      await click(/^record$/i);
+      expect(getUserMedia).toHaveBeenCalledTimes(1);
+      expect(orb()).toBe("listening");
+      expect(button(listen)).toBeDisabled();
+    });
+
+    it("does not start late: a clip that loads after Record, the next question or leaving stays silent", async () => {
+      let loaded!: () => void;
+      FakeAudio.play = () => new Promise<void>((resolve) => { loaded = resolve; });
+      const { unmount } = await openRoom();
+      await click(listen);
+      expect(orb()).toBe("idle");
+      await click(/^record$/i);
+      await act(async () => loaded());
+      expect(orb()).toBe("listening");
+
+      await click(/^stop$/i);
+      await click(listen);
+      expect(FakeAudio.instances[1].src).toBe("/api/sessions/s1/questions/2/audio");
+      unmount();
+      expect(FakeAudio.instances[1].pause).toHaveBeenCalledTimes(1);
+    });
+
+    it("stops when the next question opens", async () => {
+      await openRoom();
+      await flush(300_000, 10_000);
+      await click(listen);
+      await click(/next question/i);
+      expect(FakeAudio.instances[0].pause).toHaveBeenCalledTimes(1);
+      expect(orb()).toBe("idle");
+    });
+
+    it("reads the question with a voice of the device when there is no clip, in the language of the session", async () => {
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
+      withoutClip();
+      const local = voice("local", "vi_VN");
+      speech.getVoices.mockReturnValue([voice("english", "en-US"), voice("remote", "vi-VN", false), local]);
+      await openRoom(buildSession({ language: "vi" }));
+      await click(listen);
+      expect(spoken()).toMatchObject({ text: "First question", voice: local });
+      expect(orb()).toBe("idle");
+      act(() => spoken().onstart!());
+      expect(orb()).toBe("speaking");
+      act(() => spoken().onend!());
+      expect(orb()).toBe("idle");
+
+      await click(listen); // known to have no clip, so it speaks at once: Safari wants that inside the click
+      expect(FakeAudio.instances).toHaveLength(1);
+      expect(speech.speak).toHaveBeenCalledTimes(2);
+      speech.cancel.mockClear();
+      await click(/^record$/i);
+      expect(speech.cancel).toHaveBeenCalled();
+      expect(log).not.toHaveBeenCalled();
+    });
+
+    it("says so when there is neither a clip nor a voice, and allows another try", async () => {
+      withoutClip();
+      speech.getVoices.mockReturnValue([voice("remote", "en-US", false), voice("vietnamese", "vi-VN")]);
+      await openRoom();
+      await click(listen);
+      expect(speech.speak).not.toHaveBeenCalled();
+      expect(screen.getByText("This question cannot be read aloud in this browser.")).toBeInTheDocument();
+
+      FakeAudio.play = async () => {};
+      await click(listen);
+      expect(orb()).toBe("speaking");
+      expect(screen.queryByText(/cannot be read aloud/)).not.toBeInTheDocument();
+    });
+
+    it("does not need speech synthesis to exist", async () => {
+      vi.stubGlobal("speechSynthesis", undefined);
+      withoutClip();
+      await openRoom();
+      await click(listen);
+      expect(screen.getByText("This question cannot be read aloud in this browser.")).toBeInTheDocument();
+      await click(/^record$/i);
+      expect(orb()).toBe("listening");
+    });
+  });
+
   describe("focus and announcements", () => {
     it("moves the focus to the new question, but not when the room opens", async () => {
       await openRoom();

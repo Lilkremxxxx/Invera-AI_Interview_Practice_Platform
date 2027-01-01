@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Camera, Check, ChevronRight, CircleAlert, CloudUpload, Mic, Square } from 'lucide-react';
+import { Camera, Check, ChevronRight, CircleAlert, CloudUpload, Mic, Square, Volume2, VolumeX } from 'lucide-react';
 
 import { InterviewerOrb } from '@/components/orb/InterviewerOrb';
 import { Button } from '@/components/ui/button';
@@ -9,10 +9,12 @@ import { cn } from '@/lib/utils';
 import { formatCountdown, type RoomCopy, type RoomLanguage } from './copy';
 import { createMicLevel } from './mic-level';
 import { getOrbState, type RoomPhase } from './room-state';
+import { useQuestionAudio } from './use-question-audio';
 import type { SpeechCapture, UploadStatus } from './use-speech-capture';
 
 interface RoomStageProps {
   copy: RoomCopy;
+  sessionId: string;
   phase: RoomPhase;
   mode: string;
   question: QuestionOut | undefined;
@@ -31,7 +33,7 @@ const RECORDING_ENDS_SOON_SECONDS = 10;
 const primaryButton = 'w-full text-sidebar sm:w-auto sm:min-w-64';
 
 export function RoomStage({
-  copy, phase, mode, question, questionNumber, isLast, sessionLanguage, isLastMinute, capture,
+  copy, sessionId, phase, mode, question, questionNumber, isLast, sessionLanguage, isLastMinute, capture,
   onStartCamera, onNext, preview,
 }: RoomStageProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -59,6 +61,10 @@ export function RoomStage({
     if (phase === 'off') actionRef.current?.focus();
   }, [phase]);
 
+  const questionText = question ? getLocalizedQuestionText(question, sessionLanguage) : '';
+  const reader = useQuestionAudio({ sessionId, questionId: question?.id, text: questionText, language: sessionLanguage });
+  const isReading = reader.status === 'starting' || reader.status === 'playing';
+
   const hasCamera = mode === 'camera';
   const status = copy.status(phase, { mode, isLast });
   const isRecording = phase === 'recording';
@@ -81,13 +87,24 @@ export function RoomStage({
           lang={sessionLanguage}
           className="mx-auto mt-2 max-w-2xl scroll-mt-24 text-balance break-words text-xl font-semibold leading-8 text-white outline-none focus-visible:rounded-lg focus-visible:ring-2 focus-visible:ring-sidebar-foreground sm:text-2xl sm:leading-9"
         >
-          {question && getLocalizedQuestionText(question, sessionLanguage)}
+          {questionText}
         </h1>
+        {/* Off from the moment Record is pressed, or the microphone would hear it. */}
+        <Button
+          variant="outline"
+          className="mt-3 h-11 border-sidebar-foreground/60 bg-transparent hover:bg-sidebar-accent hover:text-white"
+          disabled={!question || isRecording || isFinishing || phase === 'opening'}
+          onClick={isReading ? reader.stop : () => void reader.play()}
+        >
+          {isReading ? <VolumeX aria-hidden /> : <Volume2 aria-hidden />}
+          {isReading ? copy.stopReading : copy.listenToQuestion}
+        </Button>
+        <p aria-live="polite" className="text-sm">{reader.status === 'unavailable' && copy.cannotRead}</p>
       </div>
 
       <div className="flex justify-center">
         <InterviewerOrb
-          state={getOrbState(phase)}
+          state={getOrbState(phase, reader.status === 'playing')}
           level={level}
           size={hasCamera ? 128 : 176}
           tier={hasCamera && !reduced ? 'css' : undefined}
@@ -146,7 +163,10 @@ export function RoomStage({
             className={cn(primaryButton, 'aria-disabled:opacity-50')}
             disabled={isFinishing}
             aria-disabled={isWaiting || undefined}
-            onClick={isWaiting ? undefined : () => void capture.start()}
+            onClick={isWaiting ? undefined : () => {
+              reader.stop();
+              void capture.start();
+            }}
           >
             <Mic aria-hidden />
             {copy.record}

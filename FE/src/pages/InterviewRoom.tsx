@@ -99,6 +99,7 @@ const InterviewRoom = () => {
       <main className="mx-auto max-w-6xl p-4 sm:px-6">
         <RoomStage
           copy={copy}
+          sessionId={session.id}
           phase={phase}
           mode={session.mode}
           question={question}

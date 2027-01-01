@@ -23,7 +23,8 @@ describe("room phase", () => {
     ["session being completed", { isCompleting: true }, "completing", "thinking"],
   ])("%s", (_name, overrides, phase, orb) => {
     expect(getRoomPhase(facts(overrides))).toBe(phase);
-    expect(getOrbState(phase)).toBe(orb);
+    expect(getOrbState(phase, false)).toBe(orb);
+    expect(getOrbState(phase, true)).toBe("speaking");
   });
 });
 
