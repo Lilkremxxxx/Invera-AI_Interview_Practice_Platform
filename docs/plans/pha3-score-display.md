@@ -31,7 +31,7 @@ An average is null only when no answer was judged. A pending answer still counts
   "Completed" instead of "Needs work" or "Waiting". The camera drill-down says "Not scored" for an `error` answer.
 - `interview-progress.ts`: a missing score is null, not 0.
 - Sessions, Plan, admin sessions: "Not scored" for a completed session. A session in progress keeps its dash.
-- Admin average: the query turns "no scores" into 0.0. Return null, and say "Not scored".
+- Admin average over the whole system: the query turns "no scores" into 0.0. Return null and show a dash.
 
 ## Not in this change
 

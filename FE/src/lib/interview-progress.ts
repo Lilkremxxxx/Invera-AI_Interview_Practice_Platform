@@ -1,3 +1,5 @@
+import type { ScoreSource } from "@/lib/api";
+
 type TelemetrySnapshot = {
   gazeRatio?: number | null;
   bodyPostureScore?: number | null;
@@ -20,6 +22,7 @@ type TelemetryHistoryAnswer = {
   question_id: number;
   is_follow_up?: boolean;
   score?: number | null;
+  score_source?: ScoreSource | null;
   submitted_at?: string | null;
   telemetry_data?: TelemetrySnapshot | null;
 };
@@ -62,7 +65,7 @@ export interface TelemetryImprovementSummary {
 export interface TelemetrySessionSeriesPoint {
   sessionId: string;
   label: string;
-  avgScore: number;
+  avgScore: number | null;
   gaze: number;
   posture: number;
   wpm: number;
@@ -75,7 +78,8 @@ export interface TelemetrySessionSeriesPoint {
 
 export interface TelemetryAnswerReplayPoint extends TelemetryProgressPoint {
   isFollowUp: boolean;
-  score: number;
+  /** null: nothing was judged. */
+  score: number | null;
   submittedAt: string | null;
   blink: number;
   tension: number;
@@ -154,7 +158,7 @@ export function buildTelemetrySessionSeries(sessions: TelemetryHistorySession[])
     return {
       sessionId: session.session_id,
       label: Number.isNaN(date.getTime()) ? `S${index + 1}` : `${day}/${month}`,
-      avgScore: typeof session.avg_score === "number" ? Number(session.avg_score.toFixed(1)) : 0,
+      avgScore: typeof session.avg_score === "number" ? Number(session.avg_score.toFixed(1)) : null,
       gaze: session.summary.gaze,
       posture: session.summary.posture,
       wpm: session.summary.wpm,
@@ -181,7 +185,7 @@ export function buildTelemetryAnswerReplay(session: TelemetryHistorySession | nu
       fillers: toWholeNumber(snapshot?.fillerWordsCount),
       confidence: toWholeNumber(snapshot?.presentationConfidence, 100),
       isFollowUp: Boolean(answer.is_follow_up),
-      score: typeof answer.score === "number" ? Number(answer.score.toFixed(1)) : 0,
+      score: typeof answer.score === "number" && answer.score_source !== "error" ? Number(answer.score.toFixed(1)) : null,
       submittedAt: answer.submitted_at ?? null,
       blink: toPercent(snapshot?.blinkRatio),
       tension: toPercent(snapshot?.avgTensionScore),

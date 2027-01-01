@@ -96,7 +96,7 @@ export function AdminDashboard() {
     total_sessions: 0,
     completed_sessions: 0,
     total_answers: 0,
-    avg_score: 0,
+    avg_score: null,
     total_questions: 0,
     active_users: 0,
     total_revenue: 0,
@@ -144,7 +144,7 @@ export function AdminDashboard() {
       title: copy.answers,
       value: safeStats.total_answers,
       icon: CheckCircle,
-      desc: `${copy.avgScore}: ${formatScore(safeStats.avg_score ?? 0)}`,
+      desc: `${copy.avgScore}: ${formatScore(safeStats.avg_score)}`,
       path: null
     },
   ];

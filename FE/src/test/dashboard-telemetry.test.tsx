@@ -262,4 +262,56 @@ describe("Dashboard telemetry chart", () => {
     expect(screen.getByText("No progress data yet. Complete actual interviews to view.")).toBeInTheDocument();
     expect(screen.getByText("noSessions")).toBeInTheDocument();
   });
+
+  const completed = (id: string, day: string, avg_score: number | null, evaluation_report: string | null = "done") => ({
+    id, user_id: "user-1", role: "frontend", level: "junior", mode: "camera", status: "COMPLETED",
+    created_at: `2026-06-${day}T10:00:00Z`, completed_at: `2026-06-${day}T10:30:00Z`, avg_score, question_count: 1, evaluation_report,
+  });
+
+  it("leaves a session without an average out of the average and the chart, and keeps a real zero", async () => {
+    listSessions.mockResolvedValue([completed("none", "14", null), completed("good", "12", 8), completed("zero", "10", 0)]);
+    telemetryOverview.mockResolvedValue({ sessions: [] });
+
+    renderDashboard();
+
+    expect(await screen.findByText("4.0/10")).toBeInTheDocument();
+    expect(JSON.parse(screen.getByTestId("area-chart").dataset.chart!).map((point: any) => point.score)).toEqual([0, 8]);
+  });
+
+  it.each([["with a report", "done"], ["without a report", null]])(
+    "says a completed session %s was not scored, instead of waiting or needs work",
+    async (_, report) => {
+      listSessions.mockResolvedValue([completed("none", "14", null, report)]);
+      telemetryOverview.mockResolvedValue({ sessions: [] });
+
+      renderDashboard();
+
+      const row = (await screen.findByText("Completed")).closest("a");
+      expect(row).toHaveAttribute("href", "/app/sessions/none");
+      expect(row).toHaveTextContent("Not scored");
+      expect(row).not.toHaveTextContent(/waiting|needs work/i);
+      expect(screen.queryByTestId("area-chart")).not.toBeInTheDocument();
+      // The average, the progress chart, the skill bars and the row itself.
+      expect(screen.getAllByText("Not scored")).toHaveLength(4);
+    },
+  );
+
+  it("does not show 0 for an answer that failed in the camera drill-down", async () => {
+    const answer = (label: string, score_source: string) => ({
+      label, question_id: 1, is_follow_up: false, score: 0, score_source, submitted_at: null, telemetry_data: { gazeRatio: 0.5 },
+    });
+    listSessions.mockResolvedValue([completed("none", "14", 0)]);
+    telemetryOverview.mockResolvedValue({
+      sessions: [{
+        session_id: "none", role: "frontend", level: "junior", mode: "camera", created_at: "2026-06-14T10:00:00Z", avg_score: 0,
+        summary: { gaze: 50, posture: 50, wpm: 100, fillers: 1, confidence: 50, blink: 1, tension: 1, answer_count: 2 },
+        answers: [answer("Q1", "error"), answer("Q2", "guard")],
+      }],
+    });
+
+    renderDashboard();
+
+    expect(await screen.findByText("Main answer · Not scored")).toBeInTheDocument();
+    expect(screen.getByText("Main answer · 0.0/10")).toBeInTheDocument();
+  });
 });

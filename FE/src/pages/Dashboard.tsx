@@ -260,6 +260,8 @@ const Dashboard = () => {
     range7d: language === 'vi' ? '7 ngày' : '7 days',
     range30d: language === 'vi' ? '30 ngày' : '30 days',
     inProgress: language === 'vi' ? 'Đang thực hiện' : 'In progress',
+    completed: language === 'vi' ? 'Hoàn thành' : 'Completed',
+    notScored: language === 'vi' ? 'Chưa có điểm' : 'Not scored',
     demoNotice: language === 'vi' ? 'Đang hiển thị dữ liệu mẫu. Hãy thực hiện phỏng vấn để cập nhật tiến độ thực tế.' : 'Showing demo data. Complete actual interviews to view your live stats.',
     telemetryTitle: language === 'vi' ? 'Tiến bộ camera theo thời gian' : 'Camera progress over time',
     telemetryBody: language === 'vi' ? 'Theo dõi eye contact, posture, confidence và các dấu hiệu căng thẳng qua nhiều buổi luyện tập.' : 'Track eye contact, posture, confidence, and stress signals across practice sessions.',
@@ -321,15 +323,17 @@ const Dashboard = () => {
 
   const hasRealData = completedSessions.length > 0;
 
+  // The average is null when no answer could be scored. That is not a 0, so these sessions stay out of every figure.
+  const scoredSessions = useMemo(() => completedSessions.filter((s) => s.avg_score != null), [completedSessions]);
+
   // Real KPIs calculations
   const totalSessionsCount = filteredSessions.length;
   const completedCount = completedSessions.length;
   
   const avgScore = useMemo(() => {
-    if (completedSessions.length === 0) return null;
-    const sum = completedSessions.reduce((acc, s) => acc + (s.avg_score ?? 0), 0);
-    return sum / completedSessions.length;
-  }, [completedSessions]);
+    if (scoredSessions.length === 0) return null;
+    return scoredSessions.reduce((acc, s) => acc + s.avg_score!, 0) / scoredSessions.length;
+  }, [scoredSessions]);
 
   const questionsAnsweredCount = useMemo(() => {
     return filteredSessions.reduce((sum, s) => sum + (s.question_count ?? 0), 0);
@@ -340,7 +344,7 @@ const Dashboard = () => {
     if (hasRealData) {
       return {
         totalSessions: totalSessionsCount,
-        avgScore: avgScore !== null ? `${avgScore.toFixed(1)}/10` : '—/10',
+        avgScore: avgScore !== null ? `${avgScore.toFixed(1)}/10` : copy.notScored,
         completedSessions: completedCount,
         questionsAnswered: questionsAnsweredCount,
       };
@@ -352,7 +356,7 @@ const Dashboard = () => {
         questionsAnswered: 0,
       };
     }
-  }, [hasRealData, totalSessionsCount, avgScore, completedCount, questionsAnsweredCount]);
+  }, [hasRealData, totalSessionsCount, avgScore, completedCount, questionsAnsweredCount, copy.notScored]);
 
   const telemetrySessions = useMemo(() => {
     const days = rangeFilter === '7d' ? 7 : 30;
@@ -380,7 +384,8 @@ const Dashboard = () => {
 
     const cat = getCategoryForRole(roleFilter);
     const baseSkills = strengthDataFallback[cat];
-    if (!hasRealData || avgScore === null) {
+    if (hasRealData && avgScore === null) return [];
+    if (avgScore === null) {
       return baseSkills.map(skill => ({
         skill: skill.skill,
         score: 0,
@@ -404,7 +409,7 @@ const Dashboard = () => {
       return [];
     }
 
-    const sorted = [...completedSessions].sort(
+    const sorted = [...scoredSessions].sort(
       (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
     );
 
@@ -414,7 +419,7 @@ const Dashboard = () => {
       const month = String(dateObj.getMonth() + 1).padStart(2, '0');
       const label = `${day}/${month}`;
       
-      const scoreVal = s.avg_score ?? 0;
+      const scoreVal = s.avg_score!;
       const readinessVal = Math.max(1.0, Math.min(10.0, Number((scoreVal - 1.2).toFixed(1))));
       return {
         label,
@@ -422,7 +427,7 @@ const Dashboard = () => {
         readiness: readinessVal,
       };
     });
-  }, [completedSessions, hasRealData]);
+  }, [scoredSessions, hasRealData]);
 
   const telemetrySeries = useMemo(
     () => buildTelemetrySessionSeries(telemetrySessions),
@@ -667,7 +672,7 @@ const Dashboard = () => {
                             <div>
                               <div className="text-sm font-semibold text-slate-900">{point.label}</div>
                               <div className="text-xs text-slate-500">
-                                {point.isFollowUp ? 'Follow-up' : 'Main answer'} · {point.score.toFixed(1)}/10
+                                {point.isFollowUp ? 'Follow-up' : 'Main answer'} · {point.score === null ? copy.notScored : `${point.score.toFixed(1)}/10`}
                               </div>
                             </div>
                             <div className="text-right text-xs text-slate-500">
@@ -695,7 +700,7 @@ const Dashboard = () => {
               <div className="h-[250px] w-full">
                 {trend.length === 0 ? (
                   <div className="flex h-full items-center justify-center rounded-3xl border border-dashed border-slate-200 bg-slate-50 p-6 text-sm text-slate-500">
-                    {language === 'vi' ? 'Chưa có dữ liệu tiến độ. Hãy thực hiện phỏng vấn để cập nhật.' : 'No progress data yet. Complete actual interviews to view.'}
+                    {hasRealData ? copy.notScored : language === 'vi' ? 'Chưa có dữ liệu tiến độ. Hãy thực hiện phỏng vấn để cập nhật.' : 'No progress data yet. Complete actual interviews to view.'}
                   </div>
                 ) : (
                   <ResponsiveContainer width="100%" height="100%">
@@ -752,6 +757,11 @@ const Dashboard = () => {
                 <div className="text-xl font-bold text-slate-900">{copy.strengthsTitle}</div>
                 <div className="mt-1 text-sm text-slate-500 leading-relaxed">{copy.strengthsBody}</div>
                 <div className="mt-6 h-[220px]">
+                  {strengths.length === 0 ? (
+                    <div className="flex h-full items-center justify-center rounded-3xl border border-dashed border-slate-200 bg-slate-50 p-6 text-sm text-slate-500">
+                      {copy.notScored}
+                    </div>
+                  ) : (
                   <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={strengths} layout="vertical" barCategoryGap={12} margin={{ left: -10, right: 30 }}>
                       <XAxis type="number" hide domain={[0, 100]} />
@@ -786,6 +796,7 @@ const Dashboard = () => {
                       </Bar>
                     </BarChart>
                   </ResponsiveContainer>
+                  )}
                 </div>
               </div>
 
@@ -823,25 +834,27 @@ const Dashboard = () => {
                             <div className="mt-1.5 text-sm text-teal-300 font-medium">
                               {session.avg_score != null 
                                 ? `${session.avg_score.toFixed(1)}/10 score` 
-                                : (session.status === 'COMPLETED' ? (language === 'vi' ? 'Đợi chấm điểm' : 'Waiting for grading') : copy.inProgress)}
+                                : (session.status === 'COMPLETED' ? copy.notScored : copy.inProgress)}
                             </div>
                           </div>
                           <div
                             className={`rounded-full px-2.5 py-0.5 text-2xs md:text-xs font-semibold ${
-                              session.status === 'COMPLETED'
+                              session.status === 'COMPLETED' && session.avg_score != null
                                 ? session.evaluation_report
-                                  ? (session.avg_score ?? 0) >= 7
+                                  ? session.avg_score >= 7
                                     ? 'bg-teal-400/20 text-teal-200'
                                     : 'bg-amber-300/15 text-amber-100'
                                   : 'bg-blue-400/20 text-blue-200'
                                 : 'bg-blue-400/20 text-blue-200'
                             }`}
                           >
-                            {session.status === 'COMPLETED'
-                              ? session.evaluation_report
-                                ? ((session.avg_score ?? 0) >= 7 ? copy.strong : copy.mixed)
-                                : (language === 'vi' ? 'Đợi AI chấm điểm' : 'Waiting for AI grading')
-                              : copy.inProgress}
+                            {session.status !== 'COMPLETED'
+                              ? copy.inProgress
+                              : session.avg_score == null
+                                ? copy.completed
+                                : session.evaluation_report
+                                  ? (session.avg_score >= 7 ? copy.strong : copy.mixed)
+                                  : (language === 'vi' ? 'Đợi AI chấm điểm' : 'Waiting for AI grading')}
                           </div>
                         </div>
                       </Link>

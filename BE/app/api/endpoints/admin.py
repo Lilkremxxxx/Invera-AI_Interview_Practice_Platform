@@ -453,7 +453,7 @@ async def admin_stats(
         a AS (
             SELECT 
                 COUNT(*)::int AS total_answers, 
-                COALESCE(ROUND(AVG(CASE WHEN score > 0 THEN score END)::numeric, 1)::float, 0.0) AS avg_score 
+                ROUND(AVG(CASE WHEN score > 0 THEN score END)::numeric, 1)::float AS avg_score
             FROM answers
         ),
         q AS (
