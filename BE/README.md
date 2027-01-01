@@ -5,7 +5,7 @@ This is the backend service for the **Invera AI Interview Practice Platform**, h
 
 ## Key Features
 - **FastAPI Framework**: High-performance async API.
-- **Video Interview Core**: Real-time STT capabilities built using Vosk and advanced transcript cleanup algorithms.
+- **Speech-to-text**: answers are transcribed with whisper.cpp, then cleaned up.
 - **AI Evaluation**: Integration with DeepSeek and LLM providers for real-time answer scoring, feedback, and Q&A generation.
 - **Telemetry & Analytics**: Comprehensive logging of user answers, interaction telemetry, and video interview performance metrics.
 - **Admin Endpoints**: Secure routes for managing questions, sessions, and system telemetry.
@@ -14,7 +14,7 @@ This is the backend service for the **Invera AI Interview Practice Platform**, h
 - **Python 3.11+**
 - **FastAPI** & **Uvicorn**
 - **PostgreSQL** (via asyncpg)
-- **Vosk** (for Speech-to-Text)
+- **whisper.cpp** (speech-to-text)
 - **Pydantic**, **Pytest**
 
 ## Installation & Running
