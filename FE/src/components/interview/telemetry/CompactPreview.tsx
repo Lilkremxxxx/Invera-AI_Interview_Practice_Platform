@@ -37,7 +37,7 @@ export const CompactPreview = ({
         <VideoOff className="h-8 w-8" aria-hidden />
       )}
     </div>
-    {analysisUnavailable && <p role="status" className="mt-2 text-sm">{copy.analysisUnavailable}</p>}
+    {analysisUnavailable && status === 'ready' && <p role="status" className="mt-2 text-sm">{copy.analysisUnavailable}</p>}
     {status === 'ready' && (
       <Button
         variant="ghost"
