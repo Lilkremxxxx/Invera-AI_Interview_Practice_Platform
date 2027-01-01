@@ -59,6 +59,11 @@ vi.mock("../lib/api", () => ({
   },
 }));
 
+// Not getByRole with a name: that computes the name of every button on the page, which took 90% of this file's time.
+const isButton = { selector: "button, button *" };
+const button = (text: RegExp) => screen.getByText(text, isButton).closest("button")!;
+const buttons = (text: RegExp) => screen.getAllByText(text, isButton).map((element) => element.closest("button")!);
+
 describe("NewSession configuration", () => {
   beforeEach(() => {
     navigate.mockClear();
@@ -113,26 +118,26 @@ describe("NewSession configuration", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByRole("button", { name: /frontend developer/i });
+    await screen.findByText(/frontend developer/i, isButton);
 
-    expect(screen.getByRole("button", { name: /english/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /vietnamese/i })).toBeInTheDocument();
+    expect(button(/english/i)).toBeInTheDocument();
+    expect(button(/vietnamese/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /english/i }));
-    fireEvent.click(screen.getByRole("button", { name: /frontend developer/i }));
-    fireEvent.click(screen.getByRole("button", { name: /next/i }));
+    fireEvent.click(button(/english/i));
+    fireEvent.click(button(/frontend developer/i));
+    fireEvent.click(button(/next/i));
     fireEvent.click(screen.getByText(/junior/i));
-    fireEvent.click(screen.getByRole("button", { name: /next/i }));
+    fireEvent.click(button(/next/i));
 
-    expect(screen.getAllByRole("button", { name: /camera/i })[0]).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: /live session/i })[0]).toBeInTheDocument();
+    expect(buttons(/camera/i)[0]).toBeInTheDocument();
+    expect(buttons(/live session/i)[0]).toBeInTheDocument();
     expect(screen.getAllByText(/5 min\s*\/\s*question/i).length).toBeGreaterThan(0);
 
-    fireEvent.click(screen.getByRole("button", { name: /^10$/ }));
-    fireEvent.click(screen.getByRole("button", { name: /easy/i }));
-    fireEvent.click(screen.getAllByRole("button", { name: /camera/i })[0]);
+    fireEvent.click(button(/^10$/));
+    fireEvent.click(button(/easy/i));
+    fireEvent.click(buttons(/camera/i)[0]);
 
-    fireEvent.click(screen.getAllByRole("button", { name: /startInterview/i })[1]);
+    fireEvent.click(buttons(/startInterview/i)[1]);
 
     await waitFor(() => {
       expect(createSession).toHaveBeenCalledTimes(1);
@@ -166,14 +171,14 @@ describe("NewSession configuration", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByRole("button", { name: /frontend developer/i });
+    await screen.findByText(/frontend developer/i, isButton);
 
-    fireEvent.click(screen.getByRole("button", { name: /frontend developer/i }));
-    fireEvent.click(screen.getByRole("button", { name: /next/i }));
+    fireEvent.click(button(/frontend developer/i));
+    fireEvent.click(button(/next/i));
     fireEvent.click(screen.getByText(/junior/i));
-    fireEvent.click(screen.getByRole("button", { name: /next/i }));
+    fireEvent.click(button(/next/i));
 
-    fireEvent.click(screen.getAllByRole("button", { name: /live session/i })[0]);
+    fireEvent.click(buttons(/live session/i)[0]);
 
     await waitFor(() => {
       expect(navigate).toHaveBeenCalledWith("/app/upgrade");
@@ -196,19 +201,19 @@ describe("NewSession configuration", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByRole("button", { name: /frontend developer/i });
+    await screen.findByText(/frontend developer/i, isButton);
 
-    fireEvent.click(screen.getByRole("button", { name: /frontend developer/i }));
-    fireEvent.click(screen.getByRole("button", { name: /next/i }));
+    fireEvent.click(button(/frontend developer/i));
+    fireEvent.click(button(/next/i));
     fireEvent.click(screen.getByText(/junior/i));
-    fireEvent.click(screen.getByRole("button", { name: /next/i }));
+    fireEvent.click(button(/next/i));
 
-    expect(screen.getByRole("button", { name: /live session/i })).toBeInTheDocument();
+    expect(button(/live session/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getAllByRole("button", { name: /live session/i })[0]);
-    fireEvent.click(screen.getByRole("button", { name: /^10$/ }));
-    fireEvent.click(screen.getByRole("button", { name: /easy/i }));
-    fireEvent.click(screen.getAllByRole("button", { name: /startInterview/i })[1]);
+    fireEvent.click(buttons(/live session/i)[0]);
+    fireEvent.click(button(/^10$/));
+    fireEvent.click(button(/easy/i));
+    fireEvent.click(buttons(/startInterview/i)[1]);
 
     await waitFor(() => {
       expect(createSession).toHaveBeenCalledWith(
