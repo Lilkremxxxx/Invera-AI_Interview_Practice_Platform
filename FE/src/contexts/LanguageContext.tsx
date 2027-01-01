@@ -242,6 +242,19 @@ export const translations = {
     user:       { vi: 'Người dùng',      en: 'User' },
     proPlan:    { vi: 'Gói Pro',          en: 'Pro plan' },
     logout:     { vi: 'Đăng xuất',       en: 'Log out' },
+    expand:     { vi: 'Mở rộng thanh bên', en: 'Expand sidebar' },
+    collapse:   { vi: 'Thu gọn thanh bên', en: 'Collapse sidebar' },
+    openMenu:   { vi: 'Mở menu',         en: 'Open menu' },
+    menu:       { vi: 'Menu',            en: 'Menu' },
+  },
+
+  // ── Interviewer orb ─────────────────────────────────────────────────────
+  orb: {
+    label:      { vi: 'Người phỏng vấn', en: 'Interviewer' },
+    idle:       { vi: 'đang chờ',        en: 'waiting' },
+    listening:  { vi: 'đang nghe',       en: 'listening' },
+    thinking:   { vi: 'đang suy nghĩ',   en: 'thinking' },
+    speaking:   { vi: 'đang nói',        en: 'speaking' },
   },
 
   // ── Dashboard page ──────────────────────────────────────────────────────

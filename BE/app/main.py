@@ -103,7 +103,7 @@ async def reject_cross_origin_cookie_writes(request: Request, call_next):
     return await call_next(request)
 
 
-# Must match the URLs in FE/src/components/interview/WebcamTelemetry.tsx; pinned so other npm packages stay blocked.
+# Must match the URLs in FE/src/components/interview/telemetry/use-mediapipe-models.ts; pinned so other npm packages stay blocked.
 MEDIAPIPE_WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.8/wasm/"
 MEDIAPIPE_MODELS = "https://storage.googleapis.com/mediapipe-models/"
 # Cloudflare adds its Web Analytics beacon to every HTML page at the edge; it is not in our build.

@@ -46,6 +46,8 @@ const AdminUsers = lazy(() => import("./pages/admin/AdminUsers"));
 const AdminSessions = lazy(() => import("./pages/admin/AdminSessions"));
 const AdminRevenue = lazy(() => import("./pages/admin/AdminRevenue"));
 const AdminRedeemCodes = lazy(() => import("./pages/admin/AdminRedeemCodes").then((module) => ({ default: module.AdminRedeemCodes })));
+// Replaced at build time: a production build contains neither the route nor its chunks.
+const OrbDemo = import.meta.env.MODE === "development" ? lazy(() => import("./pages/dev/OrbDemo")) : null;
 
 
 const queryClient = new QueryClient();
@@ -102,6 +104,7 @@ function AppContent() {
             <Route path="/contact" element={<Contact />} />
             <Route path="/privacy" element={<Privacy />} />
             <Route path="/terms" element={<Terms />} />
+            {OrbDemo && <Route path="/dev/orb" element={<OrbDemo />} />}
             
             {/* Interview room (full screen) — protected */}
             <Route
