@@ -19,6 +19,7 @@ from app.api.endpoints.auth import get_current_user
 from app.db.session import get_db
 from app.schemas.user import UserOut
 from app.services import job_queue
+from app.services.scoring import ScoredAnswer
 from fake_queue_db import FakeQueueDb
 
 USER = UserOut(
@@ -177,7 +178,7 @@ def services(monkeypatch):
 
     async def score(request):
         calls["score"].append(request)
-        return 8.0, "Good"
+        return ScoredAnswer(8.0, "Good", [], "model")
 
     async def follow_up(*, db, answer_id, **kwargs):
         calls["follow_up"] += 1
@@ -248,7 +249,7 @@ def test_a_text_answer_is_scored_from_the_stored_text_without_a_follow_up(db, se
 
 
 def test_a_rerun_after_the_score_was_stored_only_adds_the_missing_follow_up(db, services):
-    answer_id = _add_recording(db, answer={"feedback": "Good", "score": 7.0, "answer_text": "kept"})
+    answer_id = _add_recording(db, answer={"feedback": "Good", "score": 7.0, "answer_text": "kept", "score_source": "fallback"})
 
     _run(db, answer_id)
     assert (services["stt"], services["score"], services["follow_up"]) == (0, [], 1)
@@ -257,6 +258,7 @@ def test_a_rerun_after_the_score_was_stored_only_adds_the_missing_follow_up(db, 
     _run(db, answer_id)
     assert services["follow_up"] == 1
     assert (db.answers[answer_id]["answer_text"], db.answers[answer_id]["score"]) == ("kept", 7.0)
+    assert db.answers[answer_id]["score_source"] == "fallback"
 
 
 def test_a_run_that_lost_its_job_writes_nothing(db, services, monkeypatch):
@@ -264,12 +266,12 @@ def test_a_run_that_lost_its_job_writes_nothing(db, services, monkeypatch):
 
     async def score(request):
         db.jobs[answer_id].update(run_id=uuid.uuid4())
-        return 8.0, "Good"
+        return ScoredAnswer(8.0, "Good", [], "model")
 
     monkeypatch.setattr(sessions, "score_answer", score)
     _run(db, answer_id)
 
-    assert db.answers[answer_id]["feedback"] == "PENDING"
+    assert (db.answers[answer_id]["feedback"], db.answers[answer_id]["score_source"]) == ("PENDING", None)
     assert services["follow_up"] == 0
 
 
@@ -290,6 +292,43 @@ def test_a_replaced_run_does_not_write_its_follow_up_on_the_new_answer(client, d
     assert db.follow_ups == {}
     assert (db.answers[answer_id]["answer_text"], db.answers[answer_id]["feedback"]) == ("a new answer", "PENDING")
     assert (db.jobs[answer_id]["kind"], db.jobs[answer_id]["status"]) == ("text", "queued")
+
+
+@pytest.mark.parametrize("source", ["model", "guard", "fallback"])
+def test_the_source_of_a_score_is_stored_with_it(db, services, monkeypatch, source):
+    async def score(request):
+        return ScoredAnswer(3.0, "Feedback", [], source)
+
+    monkeypatch.setattr(sessions, "score_answer", score)
+    answer_id = db.add_job("text", answer={"answer_text": "I built a payment service"})
+
+    _run(db, answer_id)
+
+    assert (db.answers[answer_id]["score"], db.answers[answer_id]["score_source"]) == (3.0, source)
+
+
+def test_a_scoring_error_is_stored_as_such(db, services, monkeypatch):
+    async def score(request):
+        raise RuntimeError
+
+    monkeypatch.setattr(sessions, "score_answer", score)
+    answer_id = db.add_job("text", answer={"answer_text": "I built a payment service"})
+
+    _run(db, answer_id)
+
+    answer = db.answers[answer_id]
+    assert (answer["score"], answer["feedback"], answer["score_source"]) == (0, "Lỗi chấm điểm.", "error")
+
+
+def test_a_replaced_answer_loses_the_source_of_its_old_score_and_a_repeat_keeps_it(client, db):
+    assert _post_text(client).json()["score_source"] is None
+    [job], [answer] = db.jobs.values(), db.answers.values()
+    job.update(status="running")
+    answer.update(feedback="Good", score=7.0, score_source="fallback")
+
+    assert _post_text(client).json()["score_source"] == "fallback"  # the same submission again
+    assert _post_text(client, "a better answer").json()["score_source"] is None
+    assert answer["score_source"] is None
 
 
 def test_a_speech_error_keeps_todays_visible_result(db, services, monkeypatch):
@@ -386,7 +425,7 @@ def test_one_recogniser_at_a_time_and_slow_scoring_does_not_hold_up_the_next_rec
     async def score(request):
         while transcribed < 3:
             await asyncio.sleep(0.01)
-        return 8.0, "Good"
+        return ScoredAnswer(8.0, "Good", [], "model")
 
     monkeypatch.setattr(sessions, "transcribe_audio_bytes", transcribe)
     monkeypatch.setattr(sessions, "score_answer", score)

@@ -71,8 +71,10 @@ class ScoringRequest:
     resume_text: str | None = None
 
 
+# The values of the score_source columns (migration 028); NULL there means not scored yet, or scored before the column.
 # "guard": empty, too short or random characters, never sent to the model. "fallback": the keyword heuristic.
-ScoreSource = Literal["model", "guard", "fallback"]
+# "error": the callers write it with the 0 they store when scoring or the whole job failed; score_answer never returns it.
+ScoreSource = Literal["model", "guard", "fallback", "error"]
 
 
 class ScoredAnswer(tuple[float, str]):
