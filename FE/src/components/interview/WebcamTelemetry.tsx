@@ -4,6 +4,9 @@ import { Camera, VideoOff, RefreshCw, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Progress } from '@/components/ui/progress';
 import { useCameraPreview } from '@/hooks/use-camera-preview';
+import { drawFaceBorder, drawShoulders } from './telemetry/draw';
+import { estimateHeadYaw, readExpression, readFraming } from './telemetry/face';
+import { areHandsRaised, readShoulders } from './telemetry/pose';
 import { summarizeTelemetry } from './telemetry/summary';
 import type { Emotion, FramingState, TelemetryData, TelemetryFrame } from './telemetry/types';
 
@@ -417,7 +420,6 @@ export const WebcamTelemetry: React.FC<WebcamTelemetryProps> = ({
           let hands = false;
           let shoulderCenter = { x: 0.5, y: 0.5 };
           let detectedEmotion: Emotion = 'neutral';
-          let faceFraming: FramingState = 'missing';
           // New metrics — declared here so they're in scope for telemetryHistory.push
           let isBlinking = false;
           let headYaw = 0;
@@ -430,120 +432,16 @@ export const WebcamTelemetry: React.FC<WebcamTelemetryProps> = ({
               const blendshapes = results.faceBlendshapes[0].categories;
               const landmarks = results.faceLandmarks[0];
 
-              // Smile detection (threshold lowered from 0.25→0.08 for MediaPipe blendshape scores)
-              const smileL = blendshapes.find((c: any) => c.categoryName === 'mouthSmileLeft')?.score || 0;
-              const smileR = blendshapes.find((c: any) => c.categoryName === 'mouthSmileRight')?.score || 0;
-              const avgSmile = (smileL + smileR) / 2;
-              smile = avgSmile > 0.08;
+              const expression = readExpression(blendshapes);
+              ({ smile, gaze, isBlinking, tensionScore } = expression);
               setSmileDetected(smile);
-
-              // Gaze / Eye-Contact estimation
-              const eyeLookInL = blendshapes.find((c: any) => c.categoryName === 'eyeLookInLeft')?.score || 0;
-              const eyeLookOutL = blendshapes.find((c: any) => c.categoryName === 'eyeLookOutLeft')?.score || 0;
-              const eyeLookInR = blendshapes.find((c: any) => c.categoryName === 'eyeLookInRight')?.score || 0;
-              const eyeLookOutR = blendshapes.find((c: any) => c.categoryName === 'eyeLookOutRight')?.score || 0;
-              const averageGazeOffset = (eyeLookInL + eyeLookOutL + eyeLookInR + eyeLookOutR) / 4;
-              gaze = averageGazeOffset < 0.2;
               setEyeContactOk(gaze);
 
-              // Emotion Engine
-              const eyeWideL = blendshapes.find((c: any) => c.categoryName === 'eyeWideLeft')?.score || 0;
-              const eyeWideR = blendshapes.find((c: any) => c.categoryName === 'eyeWideRight')?.score || 0;
-              const avgEyeWide = (eyeWideL + eyeWideR) / 2;
-              const jawOpenVal = blendshapes.find((c: any) => c.categoryName === 'jawOpen')?.score || 0;
-              const surprised = avgEyeWide > 0.3 || jawOpenVal > 0.3;
-
-              const browDownL = blendshapes.find((c: any) => c.categoryName === 'browDownLeft')?.score || 0;
-              const browDownR = blendshapes.find((c: any) => c.categoryName === 'browDownRight')?.score || 0;
-              const avgBrowDown = (browDownL + browDownR) / 2;
-              const mouthFrownL = blendshapes.find((c: any) => c.categoryName === 'mouthFrownLeft')?.score || 0;
-              const mouthFrownR = blendshapes.find((c: any) => c.categoryName === 'mouthFrownRight')?.score || 0;
-              const avgMouthFrown = (mouthFrownL + mouthFrownR) / 2;
-              const stressed = avgBrowDown > 0.25 || avgMouthFrown > 0.2;
-
-              // NEW: Blink rate — eyeBlinkLeft / eyeBlinkRight blendshapes
-              const blinkL = blendshapes.find((c: any) => c.categoryName === 'eyeBlinkLeft')?.score || 0;
-              const blinkR = blendshapes.find((c: any) => c.categoryName === 'eyeBlinkRight')?.score || 0;
-              isBlinking = (blinkL > 0.5 || blinkR > 0.5);
-
-              // NEW: Tension indicators
-              const mouthPressL = blendshapes.find((c: any) => c.categoryName === 'mouthPressLeft')?.score || 0;
-              const mouthPressR = blendshapes.find((c: any) => c.categoryName === 'mouthPressRight')?.score || 0;
-              const browInnerUp = blendshapes.find((c: any) => c.categoryName === 'browInnerUp')?.score || 0;
-              const noseSneerL = blendshapes.find((c: any) => c.categoryName === 'noseSneerLeft')?.score || 0;
-              const noseSneerR = blendshapes.find((c: any) => c.categoryName === 'noseSneerRight')?.score || 0;
-              tensionScore = (avgBrowDown + (mouthPressL + mouthPressR) / 2 + browInnerUp + (noseSneerL + noseSneerR) / 2) / 4;
-
-              // NEW: Head pose from face landmarks (rough yaw/pitch)
-              // Landmarks: 1 = nose tip, 168 = nose bridge
-              const noseTip = landmarks[1];
-              const noseBridge = landmarks[168];
-              if (noseTip && noseBridge) {
-                headYaw = (noseTip.x - noseBridge.x) * 100; // positive = looking right
-              }
-
-              if (smile) {
-                detectedEmotion = 'happy';
-              } else if (surprised) {
-                detectedEmotion = 'surprised';
-              } else if (stressed) {
-                detectedEmotion = 'stressed';
-              }
+              headYaw = estimateHeadYaw(landmarks);
+              detectedEmotion = expression.emotion;
               setCurrentEmotion(detectedEmotion);
 
-              // Bounding dimensions and Framing score
-              const pLeft = landmarks[234];
-              const pRight = landmarks[454];
-              const pForehead = landmarks[10];
-              const pChin = landmarks[152];
-
-              if (pLeft && pRight && pForehead && pChin) {
-                const faceWidth = Math.abs(pRight.x - pLeft.x);
-                const faceCenterX = (pLeft.x + pRight.x) / 2;
-
-                // Brightness
-                let isDark = false;
-                const fx = pLeft.x * canvas.width;
-                const fy = pForehead.y * canvas.height;
-                const fw = (pRight.x - pLeft.x) * canvas.width;
-                const fh = (pChin.y - pForehead.y) * canvas.height;
-                
-                const faceX = Math.max(0, Math.floor(fx));
-                const faceY = Math.max(0, Math.floor(fy));
-                const faceW = Math.min(Math.floor(fw), canvas.width - faceX);
-                const faceH = Math.min(Math.floor(fh), canvas.height - faceY);
-
-                if (faceW > 5 && faceH > 5) {
-                  try {
-                    const imgData = ctx.getImageData(faceX, faceY, faceW, faceH);
-                    const data = imgData.data;
-                    let colorSum = 0;
-                    let sampleCount = 0;
-                    for (let x = 0; x < data.length; x += 16) {
-                      const r = data[x];
-                      const g = data[x+1];
-                      const b = data[x+2];
-                      const avg = 0.299 * r + 0.587 * g + 0.114 * b;
-                      colorSum += avg;
-                      sampleCount++;
-                    }
-                    const brightness = sampleCount > 0 ? colorSum / sampleCount : 128;
-                    isDark = brightness < 45;
-                  } catch (e) {}
-                }
-
-                if (isDark) {
-                  faceFraming = 'too-dark';
-                } else if (faceWidth > 0.42) {
-                  faceFraming = 'too-close';
-                } else if (faceWidth < 0.08) {
-                  faceFraming = 'too-far';
-                } else if (faceCenterX < 0.28 || faceCenterX > 0.72) {
-                  faceFraming = 'off-center';
-                } else {
-                  faceFraming = 'ok';
-                }
-              }
+              const faceFraming = readFraming(ctx, landmarks, canvas.width, canvas.height);
               setFramingState(faceFraming);
 
               // Draw clean subtle face bounding frame
@@ -558,31 +456,17 @@ export const WebcamTelemetry: React.FC<WebcamTelemetryProps> = ({
             const results = poseLandmarkerRef.current.detectForVideo(video, timestamp);
             if (results && results.landmarks && results.landmarks.length > 0) {
               const landmarks = results.landmarks[0];
-              const leftShoulder = landmarks[11];
-              const rightShoulder = landmarks[12];
+              const shoulders = readShoulders(landmarks);
 
-              if (leftShoulder && rightShoulder) {
-                // Posture Slouch
-                const heightDiff = Math.abs(leftShoulder.y - rightShoulder.y);
-                slouch = heightDiff > 0.06;
+              if (shoulders) {
+                slouch = shoulders.slouch;
                 setPostureOk(!slouch);
 
-                shoulderCenter = {
-                  x: (leftShoulder.x + rightShoulder.x) / 2,
-                  y: (leftShoulder.y + rightShoulder.y) / 2,
-                };
-                drawShoulders(ctx, leftShoulder, rightShoulder, canvas.width, canvas.height, !slouch);
+                shoulderCenter = shoulders.center;
+                drawShoulders(ctx, shoulders.left, shoulders.right, canvas.width, canvas.height, !slouch);
               }
 
-              // Wrists above shoulders = gestures
-              const leftWrist = landmarks[15];
-              const rightWrist = landmarks[16];
-              const shoulderLevel = (leftShoulder?.y + rightShoulder?.y) / 2 || 0.5;
-
-              if ((leftWrist && leftWrist.y < shoulderLevel && leftWrist.visibility > 0.5) ||
-                  (rightWrist && rightWrist.y < shoulderLevel && rightWrist.visibility > 0.5)) {
-                hands = true;
-              }
+              hands = areHandsRaised(landmarks);
 
               if (hands && !lastHandState.current) {
                 setHandGesturesCount((prev) => {
@@ -642,59 +526,6 @@ export const WebcamTelemetry: React.FC<WebcamTelemetryProps> = ({
     stream: mediaStreamRef.current,
     onPreviewReady: handlePreviewReady,
   });
-
-  // Helper drawing functions
-  const drawFaceBorder = (ctx: CanvasRenderingContext2D, landmarks: any[], w: number, h: number, ok: boolean) => {
-    const pForehead = landmarks[10];
-    const pChin = landmarks[152];
-    const pLeft = landmarks[234];
-    const pRight = landmarks[454];
-
-    if (pForehead && pChin && pLeft && pRight) {
-      const fx = pLeft.x * w;
-      const fy = pForehead.y * h;
-      const fw = (pRight.x - pLeft.x) * w;
-      const fh = (pChin.y - pForehead.y) * h;
-
-      ctx.save();
-      ctx.strokeStyle = ok ? 'rgba(16, 185, 129, 0.7)' : 'rgba(239, 68, 68, 0.7)';
-      ctx.lineWidth = 2.5;
-      ctx.setLineDash([8, 6]);
-      ctx.beginPath();
-      // Top-Left corner
-      ctx.moveTo(fx, fy + 20); ctx.lineTo(fx, fy); ctx.lineTo(fx + 20, fy);
-      // Top-Right corner
-      ctx.moveTo(fx + fw - 20, fy); ctx.lineTo(fx + fw, fy); ctx.lineTo(fx + fw, fy + 20);
-      // Bottom-Left corner
-      ctx.moveTo(fx, fy + fh - 20); ctx.lineTo(fx, fy + fh); ctx.lineTo(fx + 20, fy + fh);
-      // Bottom-Right corner
-      ctx.moveTo(fx + fw - 20, fy + fh); ctx.lineTo(fx + fw, fy + fh); ctx.lineTo(fx + fw, fy + fh - 20);
-      ctx.stroke();
-      ctx.restore();
-    }
-  };
-
-  const drawShoulders = (ctx: CanvasRenderingContext2D, left: any, right: any, w: number, h: number, ok: boolean) => {
-    const lx = left.x * w;
-    const ly = left.y * h;
-    const rx = right.x * w;
-    const ry = right.y * h;
-
-    ctx.save();
-    ctx.strokeStyle = ok ? 'rgba(99, 102, 241, 0.5)' : 'rgba(245, 158, 11, 0.8)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(lx, ly);
-    ctx.lineTo(rx, ry);
-    ctx.stroke();
-
-    ctx.fillStyle = ok ? '#6366f1' : '#f59e0b';
-    ctx.beginPath();
-    ctx.arc(lx, ly, 5, 0, 2 * Math.PI);
-    ctx.arc(rx, ry, 5, 0, 2 * Math.PI);
-    ctx.fill();
-    ctx.restore();
-  };
 
   // 4. Handle Recording Control
   useEffect(() => {
