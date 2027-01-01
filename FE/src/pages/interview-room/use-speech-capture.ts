@@ -9,6 +9,8 @@ import type { RoomCopy, RoomLanguage } from './copy';
 import type { DeviceStatus } from './room-state';
 
 const RECORDING_LIMIT_SECONDS = 120;
+// Takes milliseconds. A recorder that never reports back must not keep the user in the room.
+const HAND_OVER_LIMIT_MS = 2_000;
 
 export type UploadStatus = 'sending' | 'retrying' | 'lost';
 
@@ -40,6 +42,8 @@ export interface SpeechCapture {
   uploads: Record<number, UploadStatus>;
   start: () => Promise<void>;
   stop: () => void;
+  /** Stops for good: resolves when the recording, if there is one, is on its way, and does not call onCaptured. */
+  finish: () => Promise<void>;
   hasPendingUploads: () => boolean;
   /** The backend refuses answers once the session is completed, so completing has to wait for this. */
   waitForPendingUploads: () => Promise<void>;
@@ -63,6 +67,14 @@ export function useSpeechCapture({
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const pendingUploadsRef = useRef(new Set<Promise<unknown>>());
+  // From the start until the recording is handed over, which is a little later than isRecording in camera mode.
+  const isCapturingRef = useRef(false);
+  const onFinishedRef = useRef<(() => void) | null>(null);
+
+  const reportCaptured = () => {
+    isCapturingRef.current = false;
+    (onFinishedRef.current ?? onCaptured)();
+  };
 
   const setUpload = (status: UploadStatus) => setUploads((current) => ({ ...current, [questionNumber]: status }));
 
@@ -152,7 +164,7 @@ export function useSpeechCapture({
       setUpload('lost');
     }
 
-    onCaptured();
+    reportCaptured();
   };
 
   const handleAudioRecorded = (recorder: MediaRecorder) => {
@@ -171,7 +183,7 @@ export function useSpeechCapture({
       setUpload('lost');
     }
 
-    onCaptured();
+    reportCaptured();
   };
 
   const start = async () => {
@@ -185,6 +197,7 @@ export function useSpeechCapture({
         });
         return;
       }
+      isCapturingRef.current = true;
       setIsRecording(true);
       return;
     }
@@ -216,6 +229,7 @@ export function useSpeechCapture({
       mediaRecorderRef.current = recorder;
       setRecordingSeconds(0);
       recorder.start(1250);
+      isCapturingRef.current = true;
       setIsRecording(true);
       setMicrophone('ready');
     } catch (err) {
@@ -237,6 +251,15 @@ export function useSpeechCapture({
     recorder.stop();
   };
 
+  const finish = async () => {
+    if (!isCapturingRef.current) return;
+    await new Promise<void>((resolve) => {
+      onFinishedRef.current = resolve;
+      window.setTimeout(resolve, HAND_OVER_LIMIT_MS);
+      stop();
+    });
+  };
+
   return {
     isRecording,
     recordingSecondsLeft: Math.max(0, RECORDING_LIMIT_SECONDS - recordingSeconds),
@@ -245,6 +268,7 @@ export function useSpeechCapture({
     uploads,
     start,
     stop,
+    finish,
     hasPendingUploads: () => pendingUploadsRef.current.size > 0,
     waitForPendingUploads,
     webcamHandlers: {

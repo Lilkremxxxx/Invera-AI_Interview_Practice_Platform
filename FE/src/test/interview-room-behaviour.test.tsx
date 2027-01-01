@@ -596,14 +596,72 @@ describe("InterviewRoom behaviour", () => {
   });
 
   describe("ending the session", () => {
-    it("warns that the answer being recorded is lost", async () => {
+    const oneQuestion = { questions: [buildSession().questions[0]] };
+    /** Like a real recorder: it hands the recording over a moment after stop(). */
+    const stopLater = (ms: number) => {
+      const [recorder] = FakeMediaRecorder.instances;
+      const report = recorder.stop.getMockImplementation()!;
+      recorder.stop.mockImplementation(() => { setTimeout(report, ms); });
+    };
+    const asksBeforeClosing = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+
+    it("says that the answer being recorded is sent first", async () => {
       await openRoom();
       await click(/^end$/i);
       expect(screen.queryByText(/still recording/)).not.toBeInTheDocument();
       await click(/^stay$/i);
       await click(/^record$/i);
       await click(/^end$/i);
-      expect(screen.getByText(/You are still recording/)).toBeInTheDocument();
+      expect(screen.getByText(/You are still recording. What you have said so far is sent before the session ends/)).toBeInTheDocument();
+    });
+
+    it("sends what the microphone is recording and completes once, after it has arrived", async () => {
+      let finishUpload!: () => void;
+      mocks.api.transcribeAnswer.mockReturnValue(new Promise<void>((resolve) => { finishUpload = resolve; }));
+      await openRoom(buildSession(oneQuestion));
+      await click(/^record$/i);
+      stopLater(50);
+      await click(/^end$/i);
+      await click(/^end session$/i);
+      await flush(50);
+      expect(screen.getByText("Sessions list")).toBeInTheDocument();
+      expect(calls()).toEqual(["get", "transcribeAnswer"]);
+      expect(asksBeforeClosing()).toBe(true);
+
+      await act(async () => finishUpload());
+      await flush();
+      expect(calls()).toEqual(["get", "transcribeAnswer", "complete"]);
+      expect(mocks.api.complete).toHaveBeenCalledWith("s1", { generateReport: false });
+      expect(asksBeforeClosing()).toBe(false);
+    });
+
+    it("sends what the camera is recording before it completes", async () => {
+      await openRoom(buildSession({ mode: "camera", ...oneQuestion }));
+      act(() => mocks.webcam.props!.onCameraReady(liveStream()));
+      await click(/^record$/i);
+      await click(/^end$/i);
+      await click(/^end session$/i);
+      expect(mocks.webcam.props?.isRecording).toBe(false);
+      expect(calls()).toEqual(["get"]);
+      await act(async () => mocks.webcam.props!.onRecordingStop(new Blob(["video"]), TELEMETRY));
+      await flush();
+      expect(calls()).toEqual(["get", "submitVideoAnswer", "complete"]);
+      expect(screen.getByText("Sessions list")).toBeInTheDocument();
+    });
+
+    it("still ends when the recorder never hands its recording over", async () => {
+      await openRoom();
+      await click(/^record$/i);
+      FakeMediaRecorder.instances[0].stop.mockImplementation(() => {});
+      await click(/^end$/i);
+      await click(/^end session$/i);
+      await flush(2_000);
+      expect(screen.getByText("Sessions list")).toBeInTheDocument();
+      expect(calls()).toEqual(["get", "complete"]);
     });
 
     it("leaves at once and completes without a report after the pending upload", async () => {

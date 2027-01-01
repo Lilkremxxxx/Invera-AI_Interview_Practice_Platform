@@ -41,7 +41,9 @@ export const getRoomCopy = (language: RoomLanguage) => {
     confirmEnd: vi
       ? 'Các câu đã gửi vẫn được giữ. Bạn sẽ không trả lời tiếp được những câu còn lại.'
       : 'Answers you have already sent are kept. You will not be able to answer the remaining questions.',
-    confirmEndRecording: vi ? 'Bạn đang ghi âm. Kết thúc lúc này thì câu đang ghi sẽ bị mất.' : 'You are still recording. If you end now, this answer is lost.',
+    confirmEndRecording: vi
+      ? 'Bạn đang ghi âm. Phần đã ghi được gửi đi trước khi buổi phỏng vấn kết thúc, vui lòng giữ trang này mở.'
+      : 'You are still recording. What you have said so far is sent before the session ends, so please keep this page open.',
     cancel: vi ? 'Ở lại' : 'Stay',
     confirm: vi ? 'Kết thúc phỏng vấn' : 'End session',
 

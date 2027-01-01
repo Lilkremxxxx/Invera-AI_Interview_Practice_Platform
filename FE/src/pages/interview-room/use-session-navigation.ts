@@ -64,7 +64,14 @@ export function useSessionNavigation({
       return;
     }
 
+    await capture.finish();
     markPendingSessionCompletion(id);
+    // The leave guard goes with the room, and an answer may still be on its way.
+    const askBeforeClosing = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', askBeforeClosing);
     void (async () => {
       try {
         await capture.waitForPendingUploads();
@@ -74,6 +81,7 @@ export function useSessionNavigation({
         // Still return to the session list if the best-effort completion call fails.
         clearPendingSessionCompletion();
       } finally {
+        window.removeEventListener('beforeunload', askBeforeClosing);
         if (!capture.hasPendingUploads()) {
           sessionStorage.removeItem(`session_${id}`);
         }
