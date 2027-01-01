@@ -12,10 +12,8 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Textarea } from '@/components/ui/textarea';
 import { Progress } from '@/components/ui/progress';
 import { 
-  ArrowRight,
   ArrowLeft,
   ChevronRight,
   X,
@@ -25,58 +23,22 @@ import {
   VideoOff,
   Clock,
   Sparkles,
-  CheckCircle2,
   AlertCircle,
   Lightbulb,
-  Volume2,
   Loader2
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { getLocalizedQuestionCategory, getLocalizedQuestionText, sessionsApi, SessionDetail, QuestionOut, AnswerOut } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
-import { StructuredFeedback } from '@/components/feedback/StructuredFeedback';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { roleLabelMap } from '@/lib/mock-data';
-import { formatScoreValue, getScoreBarClass, getScoreBgClass, getScoreTextClass, toScoreProgress } from '@/lib/score';
 import { WebcamTelemetry, TelemetryData } from '@/components/interview/WebcamTelemetry';
 import { clearPendingSessionCompletion, markPendingSessionCompletion } from '@/lib/session-completion';
 
 const RECORDING_LIMIT_SECONDS = 120;
 const QUESTION_TIME_LIMIT_SECONDS = 300;
-const FEEDBACK_MASCOT_ANIMATIONS = [
-  'animate-mascot-bounce',
-  'animate-mascot-wiggle',
-  'animate-mascot-float',
-  'animate-mascot-spark',
-] as const;
-
-type FeedbackMascotAnimation = (typeof FEEDBACK_MASCOT_ANIMATIONS)[number];
-type FeedbackMascotCue = {
-  index: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
-  animation: FeedbackMascotAnimation;
-};
-
-function createFeedbackMascotCue(): FeedbackMascotCue {
-  return {
-    index: (Math.floor(Math.random() * 8) + 1) as FeedbackMascotCue['index'],
-    animation: FEEDBACK_MASCOT_ANIMATIONS[Math.floor(Math.random() * FEEDBACK_MASCOT_ANIMATIONS.length)],
-  };
-}
 
 type SttLanguage = 'vi' | 'en';
-
-function resolveFeedbackAudioUrl(audioUrl: string): string {
-  if (/^(https?:|blob:|data:)/i.test(audioUrl)) {
-    return audioUrl;
-  }
-
-  const apiBase = import.meta.env.VITE_API_BASE_URL || '';
-  if (audioUrl.startsWith('/media') && /^https?:\/\//i.test(apiBase)) {
-    return `${new URL(apiBase).origin}${audioUrl}`;
-  }
-
-  return audioUrl;
-}
 
 const InterviewRoom = () => {
   const navigate = useNavigate();
@@ -101,13 +63,6 @@ const InterviewRoom = () => {
       : 'Are you sure you want to end this session? Any unanswered questions will stay incomplete.',
     cancel: language === 'vi' ? 'Hủy' : 'Cancel',
     confirm: language === 'vi' ? 'Xác nhận kết thúc' : 'End session',
-    hintTitle: language === 'vi' ? 'Mẹo: Dùng phương pháp STAR' : 'Tip: use the STAR method',
-    hintBody: language === 'vi' ? 'Cấu trúc câu trả lời: Situation, Task, Action, Result' : 'Structure your answer with Situation, Task, Action, Result.',
-    yourAnswer: language === 'vi' ? 'Câu trả lời của bạn' : 'Your answer',
-    characters: language === 'vi' ? 'ký tự' : 'characters',
-    answerPlaceholder: language === 'vi'
-      ? 'Nhập câu trả lời của bạn... Hãy cụ thể và dùng ví dụ từ kinh nghiệm thực tế.'
-      : 'Type your answer... Be specific and use examples from your real experience.',
     stop: language === 'vi' ? 'Dừng' : 'Stop',
     record: language === 'vi' ? 'Ghi hình' : 'Record',
     recording: language === 'vi' ? 'Đang ghi âm...' : 'Recording...',
@@ -119,27 +74,8 @@ const InterviewRoom = () => {
     sessionLanguage: language === 'vi' ? 'Ngôn ngữ phiên' : 'Session language',
     vietnameseLang: language === 'vi' ? 'Tiếng Việt' : 'Vietnamese',
     englishLang: language === 'vi' ? 'Tiếng Anh' : 'English',
-    submit: language === 'vi' ? 'Nộp câu trả lời' : 'Submit answer',
-    grading: language === 'vi' ? 'Đang chấm bài...' : 'Scoring your answer...',
     takeSeconds: language === 'vi' ? 'Thường mất khoảng 15-30 giây' : 'Usually takes about 15-30 seconds',
     timeLeft: language === 'vi' ? 'Còn lại' : 'Time left',
-    timeExpiredTitle: language === 'vi' ? 'Đã hết thời gian' : 'Time is up',
-    timeExpiredBody: language === 'vi'
-      ? 'Session đã tự kết thúc vì vượt quá giới hạn thời gian.'
-      : 'The session ended automatically because the time limit was reached.',
-    score: language === 'vi' ? 'Điểm số' : 'Score',
-    submittedAnswer: language === 'vi' ? 'Câu trả lời của bạn' : 'Your answer',
-    feedback: language === 'vi' ? 'Nhận xét' : 'Feedback',
-    listenFeedback: language === 'vi' ? 'Nghe phản hồi' : 'Listen to feedback',
-    feedbackAudioPlayer: language === 'vi' ? 'Trình phát audio nhận xét' : 'Feedback audio player',
-    preparingFeedbackAudio: language === 'vi' ? 'Đang tạo giọng đọc...' : 'Preparing audio...',
-    followUpLabel: language === 'vi' ? 'Câu hỏi đào sâu' : 'Follow-up question',
-    followUpThinking: language === 'vi' ? 'AI đang suy nghĩ follow-up...' : 'AI is preparing the follow-up...',
-    submitFollowUp: language === 'vi' ? 'Nộp follow-up' : 'Submit follow-up',
-    submitFollowUpLoading: language === 'vi' ? 'Đang nộp...' : 'Submitting...',
-    nextQuestion: language === 'vi' ? 'Câu tiếp theo' : 'Next question',
-    finish: language === 'vi' ? 'Hoàn thành' : 'Finish',
-    outOfTen: language === 'vi' ? '/10' : '/10',
   };
   const levelLabels: Record<string, { vi: string; en: string }> = {
     intern: { vi: 'Intern', en: 'Intern' },
@@ -152,15 +88,7 @@ const InterviewRoom = () => {
   const [session, setSession] = useState<SessionDetail | null>(null);
   const [currentQuestion, setCurrentQuestion] = useState(0);
   const [answer, setAnswer] = useState('');
-  const answerRef = useRef('');
-  useEffect(() => {
-    answerRef.current = answer;
-  }, [answer]);
   const [isRecording, setIsRecording] = useState(false);
-  const isRecordingRef = useRef(false);
-  useEffect(() => {
-    isRecordingRef.current = isRecording;
-  }, [isRecording]);
 
   // Force user to end the session, block browser back button & page unload
   useEffect(() => {
@@ -191,28 +119,22 @@ const InterviewRoom = () => {
       window.removeEventListener('beforeunload', handleBeforeUnload);
     };
   }, [language, toast]);
-  const isSubmittingAfterStopRef = useRef(false);
   const sessionLanguage: SttLanguage = session?.language === 'en' ? 'en' : 'vi';
   const roomLanguage: SttLanguage = session?.language === 'en' ? 'en' : language;
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [showFeedback, setShowFeedback] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isSynthesizingFeedback, setIsSynthesizingFeedback] = useState(false);
   const [currentAnswer, setCurrentAnswer] = useState<AnswerOut | null>(null);
   const [followUpAnswer, setFollowUpAnswer] = useState('');
   const [pendingQuestionId, setPendingQuestionId] = useState<number | null>(null);
   const [isSubmittingFollowUp, setIsSubmittingFollowUp] = useState(false);
-  const [feedbackMascotCue, setFeedbackMascotCue] = useState<FeedbackMascotCue | null>(null);
   const [isCompleting, setIsCompleting] = useState(false);
-  const [completedSession, setCompletedSession] = useState(null);
   const [loadError, setLoadError] = useState(false);
   const [hasTimedOut, setHasTimedOut] = useState(false);
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
   const [questionTurnStartedAt, setQuestionTurnStartedAt] = useState<number | null>(null);
   const [questionTurnType, setQuestionTurnType] = useState<'answer' | 'followup' | null>(null);
   const [endDialogOpen, setEndDialogOpen] = useState(false);
-  const [webcamTelemetry, setWebcamTelemetry] = useState<TelemetryData | null>(null);
   const timeoutHandledRef = useRef(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
@@ -240,11 +162,11 @@ const InterviewRoom = () => {
     if (isRecording) {
       handleStopRecording();
     }
-    void submitAnswerInternal(true);
+    void submitAnswerInternal();
   }
 
   function handleForceSubmitFollowUp() {
-    void submitFollowUpInternal(true);
+    void submitFollowUpInternal();
   }
 
 
@@ -382,9 +304,6 @@ const InterviewRoom = () => {
         if (!latestAnswer) return;
 
         setCurrentAnswer(latestAnswer);
-        if (latestAnswer.feedback !== 'PENDING' && latestAnswer.follow_up_question_text) {
-          setIsSubmitting(false);
-        }
       } catch {
         // Keep polling until the backend catches up.
       }
@@ -449,17 +368,13 @@ const InterviewRoom = () => {
   };
 
 
-  const submitAnswerInternal = async (allowEmpty: boolean) => {
+  const submitAnswerInternal = async () => {
     if (!question || !id) return;
 
-    const submittedAnswer = answer.trim();
-    if (!allowEmpty && !submittedAnswer) return;
-
-    setIsSubmitting(true);
     try {
       const result = await sessionsApi.submitAnswer(id, {
         question_id: question.id,
-        answer_text: allowEmpty ? answer : submittedAnswer,
+        answer_text: answer,
         output_language: sessionLanguage,
         question_started_at: questionTurnStartedAt ? new Date(questionTurnStartedAt).toISOString() : undefined,
       });
@@ -470,63 +385,22 @@ const InterviewRoom = () => {
       setQuestionTurnType(null);
       setQuestionTurnStartedAt(null);
       setRemainingSeconds(null);
-      setIsSubmitting(false);
-    } catch (err) {
-      setIsSubmitting(false);
-      toast({
-        title: copy.submitError,
-        description: err instanceof Error ? err.message : copy.retry,
-        variant: 'destructive',
-      });
-    }
-  };
-
-  const handleSubmitAnswer = async () => {
-    if (!question || !id || isTimeUp) return;
-
-    if (isRecording) {
-      handleStopRecording();
-      return;
-    }
-
-    await submitAnswerInternal(false);
-  };
-
-  const handleListenFeedback = async () => {
-    if (!currentAnswer || !id || isSynthesizingFeedback) return;
-    if (currentAnswer.tts_audio_url) return;
-
-    setIsSynthesizingFeedback(true);
-    try {
-      const result = await sessionsApi.synthesizeFeedbackAudio(id, currentAnswer.id);
-      setCurrentAnswer((existing) => existing
-        ? {
-            ...existing,
-            tts_script: result.tts_script,
-            tts_audio_url: result.tts_audio_url,
-          }
-        : existing);
     } catch (err) {
       toast({
         title: copy.submitError,
         description: err instanceof Error ? err.message : copy.retry,
         variant: 'destructive',
       });
-    } finally {
-      setIsSynthesizingFeedback(false);
     }
   };
 
-  const submitFollowUpInternal = async (allowEmpty: boolean) => {
+  const submitFollowUpInternal = async () => {
     if (!id || !currentAnswer?.follow_up_question_text || isSubmittingFollowUp) return;
-
-    const submittedFollowUp = followUpAnswer.trim();
-    if (!allowEmpty && !submittedFollowUp) return;
 
     setIsSubmittingFollowUp(true);
     try {
       const result = await sessionsApi.submitFollowUp(id, currentAnswer.id, {
-        answer_text: allowEmpty ? followUpAnswer : submittedFollowUp,
+        answer_text: followUpAnswer,
         output_language: sessionLanguage,
         question_started_at: questionTurnStartedAt ? new Date(questionTurnStartedAt).toISOString() : undefined,
       });
@@ -546,21 +420,6 @@ const InterviewRoom = () => {
     } finally {
       setIsSubmittingFollowUp(false);
     }
-  };
-
-  const handleSubmitFollowUp = async () => {
-    await submitFollowUpInternal(false);
-  };
-
-  const beginAnswerReview = (questionId: number) => {
-    setPendingQuestionId(questionId);
-    setFollowUpAnswer('');
-    setCurrentAnswer(null);
-    setShowFeedback(true);
-    setIsSubmitting(true);
-    setQuestionTurnType(null);
-    setQuestionTurnStartedAt(null);
-    setRemainingSeconds(null);
   };
 
   const stopRecordingTracks = () => {
@@ -708,9 +567,7 @@ const InterviewRoom = () => {
       setShowFeedback(false);
       setCurrentAnswer(null);
       setPendingQuestionId(null);
-      setIsSubmitting(false);
       setIsSubmittingFollowUp(false);
-      setWebcamTelemetry(null);
       setQuestionTurnType('answer');
       setQuestionTurnStartedAt(Date.now());
       setRemainingSeconds(QUESTION_TIME_LIMIT_SECONDS);
@@ -720,8 +577,7 @@ const InterviewRoom = () => {
       setIsCompleting(true);
       try {
         await waitForPendingAnswerUpload();
-        const completed = await sessionsApi.complete(id!, { generateReport: true });
-        setCompletedSession(completed);
+        await sessionsApi.complete(id!, { generateReport: true });
         sessionStorage.removeItem(`session_${id}`);
         navigate('/app/sessions');
       } catch (err) {

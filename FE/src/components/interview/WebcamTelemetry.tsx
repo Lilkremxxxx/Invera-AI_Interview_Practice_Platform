@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Camera, CameraOff, Video, VideoOff, RefreshCw, AlertTriangle, CheckCircle2, Sparkles } from 'lucide-react';
+import { Camera, VideoOff, RefreshCw, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Progress } from '@/components/ui/progress';
 import { useCameraPreview } from '@/hooks/use-camera-preview';
@@ -112,10 +112,8 @@ export const WebcamTelemetry: React.FC<WebcamTelemetryProps> = ({
     gaze: boolean;
     smile: boolean;
     slouch: boolean;
-    handActive: boolean;
     shoulderPos: { x: number; y: number };
     emotion: 'neutral' | 'happy' | 'surprised' | 'stressed';
-    framingOk: boolean;
     // New metrics
     isBlinking: boolean;     // blink detected this frame
     headYaw: number;         // head rotation (> 8 = looking away)
@@ -132,14 +130,8 @@ export const WebcamTelemetry: React.FC<WebcamTelemetryProps> = ({
     startCamera: language === 'vi' ? 'Bật Camera' : 'Start Camera',
     stopCamera: language === 'vi' ? 'Tắt Camera' : 'Stop Camera',
     initializing: language === 'vi' ? 'Đang khởi tạo Camera & AI...' : 'Initializing Camera & AI...',
-    ready: language === 'vi' ? 'Hệ thống AI đã sẵn sàng' : 'AI System Ready',
     error: language === 'vi' ? 'Không thể mở camera. Quay lại chế độ ghi âm.' : 'Camera error. Falling back to audio.',
-    postureWarning: language === 'vi' ? 'Hãy ngồi thẳng lưng!' : 'Please sit up straight!',
-    gazeWarning: language === 'vi' ? 'Hãy tập trung nhìn vào màn hình' : 'Keep your eyes on the screen',
     loadingModels: language === 'vi' ? 'Đang tải mô hình học máy (MediaPipe)...' : 'Loading machine learning models...',
-    smileText: language === 'vi' ? 'Biểu cảm: Thân thiện' : 'Expression: Friendly',
-    smileNeutral: language === 'vi' ? 'Biểu cảm: Bình thường' : 'Expression: Neutral',
-    gestures: language === 'vi' ? 'Thao tác tay' : 'Hand Gestures',
     expressionHappy: language === 'vi' ? 'Biểu cảm: Thân thiện' : 'Expression: Friendly',
     expressionNeutral: language === 'vi' ? 'Biểu cảm: Bình thường' : 'Expression: Neutral',
     expressionSurprised: language === 'vi' ? 'Biểu cảm: Ngạc nhiên' : 'Expression: Surprised',
@@ -638,10 +630,8 @@ export const WebcamTelemetry: React.FC<WebcamTelemetryProps> = ({
               gaze,
               smile,
               slouch,
-              handActive: hands,
               shoulderPos: shoulderCenter,
               emotion: detectedEmotion,
-              framingOk: faceFraming === 'ok',
               isBlinking,    // from face block
               headYaw,
               tensionScore,
