@@ -8,6 +8,8 @@ import { drawFaceBorder, drawShoulders } from './telemetry/draw';
 import { estimateHeadYaw, readExpression, readFraming } from './telemetry/face';
 import { areHandsRaised, readShoulders } from './telemetry/pose';
 import { summarizeTelemetry } from './telemetry/summary';
+import { useLiveCoaching } from './telemetry/use-live-coaching';
+import { useSpeechDelivery } from './telemetry/use-speech-delivery';
 import type { Emotion, FramingState, TelemetryData, TelemetryFrame } from './telemetry/types';
 
 export type { TelemetryData };
@@ -66,18 +68,6 @@ export const WebcamTelemetry: React.FC<WebcamTelemetryProps> = ({
 
   // Framing evaluation states
   const [framingState, setFramingState] = useState<FramingState>('ok');
-  const [speechWpm, setSpeechWpm] = useState(0);
-  const [fillerCount, setFillerCount] = useState(0);
-  const [pauseCount, setPauseCount] = useState(0);
-  const [coachingMessage, setCoachingMessage] = useState('');
-  const [confidenceScore, setConfidenceScore] = useState(100);
-
-  const lastSpeechTimeRef = useRef<number>(Date.now());
-  const lastWordCountRef = useRef<number>(0);
-  const recordingSecondsRef = useRef<number>(0);
-  const recordingStartedAtRef = useRef<number>(0);
-  const answerTextRef = useRef('');
-
   useEffect(() => {
     cameraStateRef.current = cameraState;
   }, [cameraState]);
@@ -85,11 +75,6 @@ export const WebcamTelemetry: React.FC<WebcamTelemetryProps> = ({
   useEffect(() => {
     handGesturesCountRef.current = handGesturesCount;
   }, [handGesturesCount]);
-
-  // Sync answerText to ref so intervals/effects read latest value (fix stale closure → WPM always 0)
-  useEffect(() => {
-    answerTextRef.current = answerText || '';
-  }, [answerText]);
 
   // Tracking buffers
   const telemetryHistory = useRef<TelemetryFrame[]>([]);
@@ -234,152 +219,20 @@ export const WebcamTelemetry: React.FC<WebcamTelemetryProps> = ({
     };
   }, []);
 
-  // Speech processing (Interval for WPM, pause tracking and filler word counters)
-  // Uses answerTextRef to avoid stale closure bug — interval keeps running during recording
-  useEffect(() => {
-    if (!isRecording) {
-      recordingSecondsRef.current = 0;
-      recordingStartedAtRef.current = 0;
-      lastWordCountRef.current = 0;
-      lastSpeechTimeRef.current = Date.now();
-      setSpeechWpm(0);
-      setFillerCount(0);
-      setPauseCount(0);
-      return;
-    }
-
-    if (recordingStartedAtRef.current === 0) {
-      recordingStartedAtRef.current = Date.now();
-    }
-
-    const interval = setInterval(() => {
-      recordingSecondsRef.current += 1;
-      const seconds = recordingSecondsRef.current;
-
-      const text = answerTextRef.current || '';
-      const hasTranscript = text.trim().length > 0;
-      const words = text.trim().split(/\s+/).filter(Boolean);
-      const wordCount = words.length;
-
-      if (!hasTranscript) {
-        setSpeechWpm(0);
-        lastWordCountRef.current = 0;
-        lastSpeechTimeRef.current = Date.now();
-        return;
-      }
-
-      // Word flow calculation
-      const wpm = seconds > 0 ? Math.round((wordCount / seconds) * 60) : 0;
-      setSpeechWpm(wpm);
-
-      // Long pause logic
-      const now = Date.now();
-      if (wordCount === lastWordCountRef.current) {
-        if (now - lastSpeechTimeRef.current >= 3500) {
-          setPauseCount((prev) => prev + 1);
-          lastSpeechTimeRef.current = now; // reset trigger
-        }
-      } else {
-        lastWordCountRef.current = wordCount;
-        lastSpeechTimeRef.current = now;
-      }
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [isRecording]);
-
-  // Filler words counting
-  useEffect(() => {
-    if (!isRecording) return;
-    const text = answerText || '';
-    const viFillers = ['ừm', 'à', 'thì', 'là', 'kiểu', 'kiểu như', 'ờ', 'dạ'];
-    const enFillers = ['uh', 'um', 'like', 'you know', 'actually', 'basically'];
-    const fillers = language === 'vi' ? viFillers : enFillers;
-
-    const words = text.toLowerCase().split(/\s+/).filter(Boolean);
-    let count = 0;
-    words.forEach((w) => {
-      const clean = w.replace(/[.,\/#!$%\^&\*;:{}=\-_`~()?]/g, "");
-      if (fillers.includes(clean)) {
-        count++;
-      }
-    });
-
-    if (language === 'vi') {
-      const matches = text.toLowerCase().match(/kiểu như/g);
-      if (matches) count += matches.length;
-    } else {
-      const matches = text.toLowerCase().match(/you know/g);
-      if (matches) count += matches.length;
-    }
-
-    setFillerCount(count);
-  }, [answerText, language, isRecording]);
-
-  // Unified Realtime Coaching logic
-  useEffect(() => {
-    if (!isRecording) {
-      setCoachingMessage('');
-      return;
-    }
-
-    // Priorities: 1. Face missing -> 2. Eye Contact -> 3. Posture -> 4. Speech speed
-    const hasTranscript = Boolean(answerTextRef.current.trim());
-
-    if (framingState === 'missing') {
-      setCoachingMessage(language === 'vi' ? 'Không thấy mặt bạn' : 'Face not detected');
-    } else if (framingState === 'too-dark') {
-      setCoachingMessage(language === 'vi' ? 'Hãy tăng độ sáng phòng' : 'Increase room lighting');
-    } else if (framingState === 'too-close') {
-      setCoachingMessage(language === 'vi' ? 'Ngồi xa camera một chút' : 'Sit a bit farther');
-    } else if (framingState === 'too-far') {
-      setCoachingMessage(language === 'vi' ? 'Ngồi gần camera một chút' : 'Sit a bit closer');
-    } else if (framingState === 'off-center') {
-      setCoachingMessage(language === 'vi' ? 'Ngồi giữa khung hình' : 'Center your face');
-    } else if (!eyeContactOk) {
-      setCoachingMessage(language === 'vi' ? 'Hãy nhìn vào camera' : 'Look at the camera');
-    } else if (!postureOk) {
-      setCoachingMessage(language === 'vi' ? 'Ngồi thẳng lưng' : 'Sit up straight');
-    } else if (hasTranscript && recordingSecondsRef.current > 8) {
-      if (speechWpm > 155) {
-        setCoachingMessage(language === 'vi' ? 'Nói chậm lại một chút' : 'Speak slower 🗣️');
-      } else if (speechWpm > 0 && speechWpm < 85) {
-        setCoachingMessage(language === 'vi' ? 'Nói nhanh hơn hoặc rõ hơn' : 'Speak a bit faster 🗣️');
-      } else {
-        setCoachingMessage(language === 'vi' ? 'Tốc độ nói rất tốt' : 'Good pace!');
-      }
-    } else {
-      setCoachingMessage(language === 'vi' ? 'Đang theo dõi phỏng vấn...' : 'Analyzing presentation...');
-    }
-  }, [isRecording, framingState, eyeContactOk, postureOk, speechWpm, language]);
-
-  // Realtime Presentation Confidence Score Calculation
-  useEffect(() => {
-    if (!isRecording) return;
-    const hasTranscript = Boolean(answerText?.trim());
-    
-    // Eye Contact (20%), Posture (15%), Smile (10%), Speech Speed (20%), Fillers (20%),
-    // Blink rate (-8 max), Head Movement (-7 max), Tension (-5 max)
-    let score = 0;
-    score += (eyeContactOk ? 20 : 4);
-    score += (postureOk ? 15 : 4);
-    score += (smileDetected ? 10 : 2);
-
-    if (hasTranscript) {
-      if (speechWpm >= 90 && speechWpm <= 140) {
-        score += 20;
-      } else if ((speechWpm >= 70 && speechWpm < 90) || (speechWpm > 140 && speechWpm <= 165)) {
-        score += 12;
-      } else if (speechWpm > 0) {
-        score += 4;
-      }
-
-      const fillerScoreLocal = Math.max(0, 20 - fillerCount * 3);
-      score += fillerScoreLocal;
-    }
-
-    setConfidenceScore(Math.min(100, score));
-  }, [answerText, eyeContactOk, postureOk, smileDetected, speechWpm, fillerCount, isRecording]);
+  const speech = useSpeechDelivery({ isRecording, answerText, language });
+  const { speechWpm } = speech.stats;
+  const { coachingMessage, confidenceScore, setConfidenceScore } = useLiveCoaching({
+    isRecording,
+    language,
+    answerText,
+    framingState,
+    eyeContactOk,
+    postureOk,
+    smileDetected,
+    speechWpm,
+    fillerCount: speech.stats.fillerCount,
+    recordingSecondsRef: speech.recordingSecondsRef,
+  });
 
   // 3. MediaPipe tracking loop (runs at ~8 FPS to save CPU)
   const startTrackingLoop = useCallback(() => {
@@ -566,15 +419,11 @@ export const WebcamTelemetry: React.FC<WebcamTelemetryProps> = ({
       const videoBlob = new Blob(chunksRef.current, { type: 'video/webm' });
       chunksRef.current = [];
 
-      const recordingDurationSec = recordingStartedAtRef.current > 0
-        ? Math.max(1, Math.round((Date.now() - recordingStartedAtRef.current) / 1000))
-        : recordingSecondsRef.current;
-
       const finalTelemetry = summarizeTelemetry(
         telemetryHistory.current,
-        { speechWpm, fillerCount, pauseCount },
+        speech.stats,
         handGesturesCountRef.current,
-        recordingDurationSec,
+        speech.getRecordingDurationSec(),
       );
 
       onRecordingStop(videoBlob, finalTelemetry);
