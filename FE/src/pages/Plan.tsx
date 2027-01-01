@@ -414,7 +414,7 @@ export default function Plan() {
                   <div className="text-center space-y-2">
                     <div className={`inline-flex items-center justify-center min-w-16 h-16 px-2 rounded-2xl ${getScoreBgClass(sessionDetail.avg_score)}`}>
                       <span className={`${sessionDetail.avg_score != null ? 'text-2xl' : 'text-base'} font-extrabold ${getScoreTextClass(sessionDetail.avg_score)}`}>
-                        {sessionDetail.avg_score != null ? formatScoreValue(sessionDetail.avg_score) : isVi ? 'Chưa có điểm' : 'Not scored'}
+                        {sessionDetail.avg_score != null ? formatScoreValue(sessionDetail.avg_score) : isVi ? 'Không có điểm' : 'Not scored'}
                       </span>
                     </div>
                     <p className="text-sm font-semibold text-foreground/80">

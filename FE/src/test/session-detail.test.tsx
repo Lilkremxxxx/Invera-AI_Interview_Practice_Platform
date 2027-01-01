@@ -80,6 +80,7 @@ describe('SessionDetail', () => {
     expect(screen.getByTestId('overall-score')).toHaveTextContent('8.0');
     expect(screen.getByText('AI đang phân tích câu trả lời và chấm điểm...')).toBeInTheDocument();
     expect(screen.queryByText('Đang xử lý...')).not.toBeInTheDocument();
+    expect(screen.getByRole('listitem', { name: /Câu 2/ })).toHaveTextContent('Chưa có điểm');
     expect(screen.getByText('AI đang chuẩn bị báo cáo')).toBeInTheDocument();
   });
 
@@ -122,8 +123,10 @@ describe('SessionDetail', () => {
     renderPage(session({ avg_score: null, evaluation_report: null, answers: [failed] }));
     expect(await screen.findByText('Hoàn thành')).toBeInTheDocument();
     expect(screen.queryByText('Đợi AI chấm điểm')).not.toBeInTheDocument();
-    expect(screen.getByTestId('overall-score')).toHaveTextContent('Chưa có điểm');
-    expect(screen.getByRole('listitem', { name: /Câu 1/ })).not.toHaveTextContent('0.0');
+    expect(screen.getByTestId('overall-score')).toHaveTextContent('Không có điểm');
+    expect(screen.getByRole('listitem', { name: /Câu 1/ })).toHaveTextContent('Không có điểm');
+    expect(screen.queryByText('Chưa có điểm')).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent('0.0');
   });
 
   it('shows scores, criteria, speaking indicators and the report when all is ready', async () => {

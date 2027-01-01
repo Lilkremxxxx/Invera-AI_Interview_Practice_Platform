@@ -46,7 +46,7 @@ function Turn({ turn, language, copy, highlight }: {
         </h3>
         {status !== 'unanswered' && (
           <p className={cn('shrink-0 tabular-nums leading-7', score === null ? 'text-sm text-muted-foreground' : 'text-lg font-bold text-foreground')}>
-            {score === null ? copy.notScored : formatScore(score)}
+            {score !== null ? formatScore(score) : status === 'failed' ? copy.notScored : copy.noScore}
           </p>
         )}
       </div>

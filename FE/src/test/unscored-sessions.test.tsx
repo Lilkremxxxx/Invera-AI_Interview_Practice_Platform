@@ -36,7 +36,7 @@ describe('Plan', () => {
     show(<Plan />);
   };
 
-  it.each([['en', 'Session Average Score', 'Not scored'], ['vi', 'Điểm trung bình phiên', 'Chưa có điểm']])(
+  it.each([['en', 'Session Average Score', 'Not scored'], ['vi', 'Điểm trung bình phiên', 'Không có điểm']])(
     'says in %s that the session was not scored', async (language, label, text) => {
       ui.language = language;
       open(null);

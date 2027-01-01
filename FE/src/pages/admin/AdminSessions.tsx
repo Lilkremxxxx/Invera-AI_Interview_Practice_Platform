@@ -57,7 +57,7 @@ export default function AdminSessions() {
     allStatuses: language === 'vi' ? 'Mọi trạng thái' : 'All Statuses',
     completed: language === 'vi' ? 'Hoàn thành' : 'Completed',
     inProgress: language === 'vi' ? 'Đang phỏng vấn' : 'In Progress',
-    notScored: language === 'vi' ? 'Chưa có điểm' : 'Not scored',
+    notScored: language === 'vi' ? 'Không có điểm' : 'Not scored',
     userHeader: language === 'vi' ? 'Người dùng' : 'User',
     detailsHeader: language === 'vi' ? 'Chi tiết phiên' : 'Session details',
     statusHeader: language === 'vi' ? 'Trạng thái' : 'Status',

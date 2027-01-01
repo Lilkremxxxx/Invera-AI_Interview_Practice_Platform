@@ -65,7 +65,7 @@ export const getReviewCopy = (language: ReviewLanguage) => {
     estimatedScore: vi
       ? 'Điểm tạm tính: lúc đó AI chấm điểm không dùng được, nên điểm này được ước lượng theo từ khóa.'
       : 'Provisional score: the AI grader was unavailable, so this was estimated from keywords.',
-    notScored: vi ? 'Chưa có điểm' : 'Not scored',
+    notScored: vi ? 'Không có điểm' : 'Not scored',
     followUp: vi ? 'Câu hỏi thêm' : 'Follow-up',
     turn: ({ number, isFollowUp }: Pick<ReviewTurn, 'number' | 'isFollowUp'>) =>
       vi ? `câu ${number}${isFollowUp ? ', câu hỏi thêm' : ''}` : `answer ${number}${isFollowUp ? ', follow-up' : ''}`,

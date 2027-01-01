@@ -229,11 +229,11 @@ describe("Sessions pending completion modal", () => {
     );
 
     const link = (id: string) => screen.getAllByRole("link").find((item) => item.getAttribute("href") === `/app/sessions/${id}`)!;
-    expect(link("failed")).toHaveTextContent("Chưa có điểm");
+    expect(link("failed")).toHaveTextContent("Không có điểm");
     expect(link("failed")).toHaveTextContent("Hoàn thành");
     expect(link("failed")).not.toHaveTextContent("Đợi AI chấm điểm");
     expect(link("zero")).toHaveTextContent("Đợi AI chấm điểm");
-    expect(link("zero")).not.toHaveTextContent("Chưa có điểm");
-    expect(link("open")).not.toHaveTextContent("Chưa có điểm");
+    expect(link("zero")).not.toHaveTextContent("Không có điểm");
+    expect(link("open")).not.toHaveTextContent("Không có điểm");
   });
 });

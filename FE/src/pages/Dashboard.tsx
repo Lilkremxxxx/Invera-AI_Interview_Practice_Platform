@@ -261,7 +261,7 @@ const Dashboard = () => {
     range30d: language === 'vi' ? '30 ngày' : '30 days',
     inProgress: language === 'vi' ? 'Đang thực hiện' : 'In progress',
     completed: language === 'vi' ? 'Hoàn thành' : 'Completed',
-    notScored: language === 'vi' ? 'Chưa có điểm' : 'Not scored',
+    notScored: language === 'vi' ? 'Không có điểm' : 'Not scored',
     demoNotice: language === 'vi' ? 'Đang hiển thị dữ liệu mẫu. Hãy thực hiện phỏng vấn để cập nhật tiến độ thực tế.' : 'Showing demo data. Complete actual interviews to view your live stats.',
     telemetryTitle: language === 'vi' ? 'Tiến bộ camera theo thời gian' : 'Camera progress over time',
     telemetryBody: language === 'vi' ? 'Theo dõi eye contact, posture, confidence và các dấu hiệu căng thẳng qua nhiều buổi luyện tập.' : 'Track eye contact, posture, confidence, and stress signals across practice sessions.',

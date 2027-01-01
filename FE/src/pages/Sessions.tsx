@@ -45,7 +45,7 @@ const Sessions = () => {
     loadError: language === 'vi' ? 'Không thể tải danh sách phiên. Vui lòng thử lại.' : 'Unable to load sessions. Please try again.',
     completed: language === 'vi' ? 'Hoàn thành' : 'Completed',
     inProgress: language === 'vi' ? 'Đang thực hiện' : 'In progress',
-    notScored: language === 'vi' ? 'Chưa có điểm' : 'Not scored',
+    notScored: language === 'vi' ? 'Không có điểm' : 'Not scored',
     exportFailed: language === 'vi' ? 'Không thể xuất thông tin các phiên luyện tập lúc này.' : 'Unable to export all sessions right now.',
     exportingAll: language === 'vi' ? 'Đang xuất...' : 'Exporting...',
     locale: language === 'vi' ? 'vi-VN' : 'en-US',
