@@ -1,7 +1,9 @@
+import dataclasses
 import os
 import sys
 import uuid
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -10,27 +12,13 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "BE"))
 from app.api.endpoints.auth import get_current_user
 from app.api.endpoints.sessions import router as sessions_router
 from app.schemas.user import UserOut
+from app.services import job_queue
+from fake_queue_db import FakeQueueDb
 
 
 class FakeMissingSessionDb:
     async def fetchrow(self, *args, **kwargs):
         return None
-
-
-class FakeInProgressSessionDb:
-    async def fetchrow(self, *args, **kwargs):
-        query = args[0] if args else ""
-        if "sessions" in query:
-            return {"id": uuid.uuid4(), "status": "IN_PROGRESS"}
-        elif "answers" in query:
-            return {"id": uuid.uuid4()}
-        return None
-
-    async def execute(self, *args, **kwargs):
-        return "UPDATE 1"
-
-    async def fetchval(self, *args, **kwargs):
-        return uuid.uuid4()
 
 
 class FakeLiveAgentDb:
@@ -176,38 +164,6 @@ def test_session_stt_route_returns_session_not_found_for_missing_session():
     assert response.json()["detail"] == "Session không tồn tại"
 
 
-def test_session_stt_route_runs_transcription_off_event_loop(monkeypatch):
-    from app.api.endpoints import sessions as sessions_endpoint
-
-    app = FastAPI()
-    app.include_router(sessions_router, prefix="/api/sessions")
-
-    async def override_db():
-        yield FakeInProgressSessionDb()
-
-    async def fake_process_voice(
-        answer_id, session_id, question_id, audio_bytes, filename, language, feedback_language, force_feedback_language
-    ):
-        assert audio_bytes == b"stub-audio"
-        assert filename == "answer.webm"
-
-    monkeypatch.setattr(sessions_endpoint, "process_voice_answer_background", fake_process_voice)
-
-    from app.db.session import get_db
-
-    app.dependency_overrides[get_current_user] = _build_user
-    app.dependency_overrides[get_db] = override_db
-
-    client = TestClient(app)
-    response = client.post(
-        f"/api/sessions/{uuid.uuid4()}/stt",
-        files={"audio": ("answer.webm", b"stub-audio", "audio/webm")},
-    )
-
-    assert response.status_code == 200
-    assert response.json() == {"text": "Đang xử lý..."}
-
-
 def test_answer_submit_accepts_telemetry_data():
     from app.schemas.answer import AnswerSubmit
 
@@ -225,42 +181,6 @@ def test_answer_submit_accepts_telemetry_data():
 
     assert payload.telemetry_data["gazeRatio"] == 0.8
     assert payload.telemetry_data["handGestures"] == 5
-
-
-def test_session_video_route_runs_transcription_off_event_loop(monkeypatch):
-    from app.api.endpoints import sessions as sessions_endpoint
-
-    app = FastAPI()
-    app.include_router(sessions_router, prefix="/api/sessions")
-
-    async def override_db():
-        yield FakeInProgressSessionDb()
-
-    async def fake_process_video(
-        answer_id, session_id, question_id, video_bytes, filename, telemetry_data_str, language, feedback_language, force_feedback_language
-    ):
-        assert video_bytes == b"stub-video"
-        assert filename == "answer.webm"
-        import json
-        telemetry = json.loads(telemetry_data_str)
-        assert telemetry["gazeRatio"] == 0.8
-
-    monkeypatch.setattr(sessions_endpoint, "process_video_answer_background", fake_process_video)
-
-    from app.db.session import get_db
-
-    app.dependency_overrides[get_current_user] = _build_user
-    app.dependency_overrides[get_db] = override_db
-
-    client = TestClient(app)
-    response = client.post(
-        f"/api/sessions/{uuid.uuid4()}/answer-video",
-        files={"video": ("answer.webm", b"stub-video", "video/webm")},
-        data={"telemetry_data": '{"gazeRatio":0.8,"smileRatio":0.2,"slouchRatio":0.1,"handGestures":10,"fidgetRatio":0.1}'}
-    )
-
-    assert response.status_code == 200
-    assert response.json() == {"text": "Đang xử lý..."}
 
 
 def test_live_agent_websocket_streams_prompt_events(monkeypatch):
@@ -363,28 +283,22 @@ def test_transcribe_audio_bytes_stops_a_hung_converter(monkeypatch):
     assert time.monotonic() - started < 10
 
 
-def _stt_client(monkeypatch, user):
+@pytest.fixture
+def stt_client(monkeypatch, tmp_path):
     from app.api.endpoints import sessions as sessions_endpoint
     from app.db.session import get_db
 
+    monkeypatch.setattr(job_queue, "settings", dataclasses.replace(job_queue.settings, project_root=tmp_path))
     app = FastAPI()
     app.include_router(sessions_router, prefix="/api/sessions")
-
-    async def override_db():
-        yield FakeInProgressSessionDb()
-
-    async def fake_process(**kwargs):
-        return None
-
-    monkeypatch.setattr(sessions_endpoint, "process_voice_answer_background", fake_process)
-    monkeypatch.setattr(sessions_endpoint, "process_video_answer_background", fake_process)
+    db, user = FakeQueueDb(), _build_user()
     app.dependency_overrides[get_current_user] = lambda: user
-    app.dependency_overrides[get_db] = override_db
-    return TestClient(app), sessions_endpoint
+    app.dependency_overrides[get_db] = lambda: db
+    return TestClient(app), sessions_endpoint, db
 
 
-def test_session_stt_route_limits_uploads_per_user(monkeypatch):
-    client, sessions_endpoint = _stt_client(monkeypatch, _build_user())
+def test_session_stt_route_limits_uploads_per_user(monkeypatch, stt_client):
+    client, sessions_endpoint, db = stt_client
     monkeypatch.setattr(sessions_endpoint, "STT_UPLOADS_PER_USER", 2)
     files = {"audio": ("answer.webm", b"stub-audio", "audio/webm")}
     url = f"/api/sessions/{uuid.uuid4()}/stt"
@@ -397,8 +311,8 @@ def test_session_stt_route_limits_uploads_per_user(monkeypatch):
     assert int(blocked.headers["Retry-After"]) > 0
 
 
-def test_session_video_route_shares_the_upload_limit(monkeypatch):
-    client, sessions_endpoint = _stt_client(monkeypatch, _build_user())
+def test_session_video_route_shares_the_upload_limit(monkeypatch, stt_client):
+    client, sessions_endpoint, db = stt_client
     monkeypatch.setattr(sessions_endpoint, "STT_UPLOADS_PER_USER", 1)
     session_id = uuid.uuid4()
 
@@ -415,9 +329,10 @@ def test_session_video_route_shares_the_upload_limit(monkeypatch):
     assert second.status_code == 429
 
 
-def test_session_stt_route_rejects_uploads_when_queue_is_full(monkeypatch):
-    client, sessions_endpoint = _stt_client(monkeypatch, _build_user())
-    monkeypatch.setattr(sessions_endpoint, "_stt_pending", sessions_endpoint.STT_MAX_PENDING)
+def test_session_stt_route_rejects_uploads_when_queue_is_full(monkeypatch, stt_client):
+    client, sessions_endpoint, db = stt_client
+    for _ in range(sessions_endpoint.STT_MAX_PENDING):
+        db.add_job("video")
 
     response = client.post(
         f"/api/sessions/{uuid.uuid4()}/stt",
@@ -428,31 +343,10 @@ def test_session_stt_route_rejects_uploads_when_queue_is_full(monkeypatch):
     assert response.headers["Retry-After"]
 
 
-def test_run_stt_job_frees_its_queue_slot_when_the_job_fails():
-    import asyncio
-
-    import pytest
-
-    from app.api.endpoints import sessions as sessions_endpoint
-
-    seen = []
-
-    async def failing_job(**kwargs):
-        seen.append(sessions_endpoint._stt_pending)
-        raise RuntimeError("boom")
-
-    before = sessions_endpoint._stt_pending
-    with pytest.raises(RuntimeError):
-        asyncio.run(sessions_endpoint._run_stt_job(failing_job))
-
-    assert seen == [before + 1]
-    assert sessions_endpoint._stt_pending == before
-
-
-def test_session_video_route_rejects_oversized_telemetry(monkeypatch):
+def test_session_video_route_rejects_oversized_telemetry(stt_client):
     from app.schemas.answer import MAX_TELEMETRY_BYTES
 
-    client, _ = _stt_client(monkeypatch, _build_user())
+    client, _, _ = stt_client
     response = client.post(
         f"/api/sessions/{uuid.uuid4()}/answer-video",
         files={"video": ("answer.webm", b"stub-video", "video/webm")},
