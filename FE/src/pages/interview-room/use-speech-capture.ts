@@ -46,7 +46,7 @@ export interface SpeechCapture {
   /** Camera mode only: WebcamTelemetry owns the camera and hands its recording over through these. */
   webcamHandlers: {
     onRecordingStart: (stream: MediaStream) => void;
-    onRecordingStop: (audioBlob: Blob, telemetry: TelemetryData) => void;
+    onRecordingStop: (audioBlob: Blob, telemetry: TelemetryData, isUnmeasured?: boolean) => void;
     onCameraReady: (stream: MediaStream) => void;
     onCameraClose: () => void;
   };
@@ -138,14 +138,16 @@ export function useSpeechCapture({
     },
   };
 
-  const handleCameraRecorded = (audioBlob: Blob, telemetry: TelemetryData) => {
+  const handleCameraRecorded = (audioBlob: Blob, telemetry: TelemetryData, isUnmeasured?: boolean) => {
     setIsRecording(false);
 
     const questionId = question.id;
     if (audioBlob.size && sessionId) {
-      trackPendingUpload(
-        uploadCameraAnswer({ sessionId, questionId, language: sessionLanguage, blob: audioBlob }, telemetry, uploadFeedback),
-      );
+      const recording = { sessionId, questionId, language: sessionLanguage, blob: audioBlob };
+      // The defaults say 100% eye contact and posture; an answer without numbers is scored on its words alone.
+      trackPendingUpload(isUnmeasured
+        ? uploadAudioAnswer(recording, uploadFeedback)
+        : uploadCameraAnswer(recording, telemetry, uploadFeedback));
     } else {
       setUpload('lost');
     }

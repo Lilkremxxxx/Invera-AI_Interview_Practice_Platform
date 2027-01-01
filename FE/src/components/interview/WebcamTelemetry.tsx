@@ -22,7 +22,8 @@ export type { TelemetryData };
 interface WebcamTelemetryProps {
   isRecording: boolean;
   onRecordingStart: (stream: MediaStream) => void;
-  onRecordingStop: (audioBlob: Blob, telemetry: TelemetryData) => void;
+  /** `isUnmeasured`: no frame was analysed, so the camera numbers in the telemetry are only defaults. */
+  onRecordingStop: (audioBlob: Blob, telemetry: TelemetryData, isUnmeasured?: boolean) => void;
   onRecordingChunk?: (chunk: Blob) => void;
   language: TelemetryLanguage;
   onCameraReady?: (stream: MediaStream) => void;
@@ -104,7 +105,7 @@ export const WebcamTelemetry: React.FC<WebcamTelemetryProps> = ({
         speech.statsRef.current,
         tracking.handGesturesCountRef.current,
         speech.getRecordingDurationSec(),
-      )),
+      ), !tracking.telemetryHistory.current.length),
     });
     onRecordingStart(camera.mediaStreamRef.current);
   };

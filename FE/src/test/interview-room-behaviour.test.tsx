@@ -436,6 +436,14 @@ describe("InterviewRoom behaviour", () => {
       expect(mocks.toast).not.toHaveBeenCalled();
     });
 
+    it("sends an answer that was not analysed without camera numbers", async () => {
+      await openRoom(buildSession({ mode: "camera" }));
+      await act(async () => mocks.webcam.props!.onRecordingStop(new Blob(["audio"]), TELEMETRY, true));
+      expect(calls()).toEqual(["get", "transcribeAnswer"]);
+      expect(mocks.api.transcribeAnswer.mock.calls[0].slice(2)).toEqual(["en", 1]);
+      expect(screen.getByText("Question 2 / 2")).toBeInTheDocument();
+    });
+
     it("advances without uploading when the recording is empty", async () => {
       await openRoom(buildSession({ mode: "camera" }));
       await act(async () => mocks.webcam.props!.onRecordingStop(new Blob([]), TELEMETRY));

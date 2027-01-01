@@ -355,7 +355,7 @@ describe("WebcamTelemetry", () => {
       expect(onRecordingStop).not.toHaveBeenCalled();
     });
 
-    it("sends neutral defaults when no frame was analysed", async () => {
+    it("sends neutral defaults when no frame was analysed, and says that they are not measured", async () => {
       const { rerender } = await openCamera();
       rerender(ui({ isRecording: true }));
       await seconds(3);
@@ -368,6 +368,7 @@ describe("WebcamTelemetry", () => {
         bodyPostureScore: 1, presentationConfidence: 55,
         blinkRatio: 0, avgHeadYaw: 0, avgTensionScore: 0, recordingDurationSec: 3,
       });
+      expect(onRecordingStop.mock.calls[0][2]).toBe(true);
     });
 
     it("turns a scripted set of frames into the payload the backend scores", async () => {
@@ -385,6 +386,7 @@ describe("WebcamTelemetry", () => {
       await seconds(2);
       rerender(ui());
       await settle();
+      expect(onRecordingStop.mock.calls[0][2]).toBe(false);
       expect(onRecordingStop.mock.calls[0][1]).toMatchInlineSnapshot(`
         {
           "avgHeadYaw": 2.8,
