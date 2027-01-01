@@ -27,7 +27,11 @@
 - **Billing**: subscription plans and extra session packs through PayOS, with redeem codes.
 - **Admin portal**: users, sessions, question bank (with AI question generation), revenue, admin invites, redeem codes.
 
-<img src="docs/screenshots/login.png" alt="Invera sign-in page" width="820" />
+<img src="docs/screenshots/room.png" alt="Interview room: the question, a button to hear it, and the Record button" width="820" />
+
+<img src="docs/screenshots/review.png" alt="Review page: average score, criteria with quotes from the answer, pace and filler words" width="820" />
+
+Screenshots show sample data in the English interface with a Vietnamese interview.
 
 ## My role
 
