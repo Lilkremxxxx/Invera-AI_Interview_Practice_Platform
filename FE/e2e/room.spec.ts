@@ -18,6 +18,8 @@ for (const [mode, upload] of Object.entries(uploads)) {
       await expect(record).toBeEnabled({ timeout: 45_000 });
       await record.click();
       await expect(page.getByText("Đang ghi câu trả lời")).toBeVisible();
+      // Until the countdown has moved: a recording of a few milliseconds is empty, and the room does not send that.
+      await expect(page.getByText(/^Tự dừng sau 01:5/)).toBeVisible();
       await page.getByRole("button", { name: "Dừng" }).click();
       await expect.poll(() => api.calls.filter((call) => call === upload)).toHaveLength(index + 1);
     }
