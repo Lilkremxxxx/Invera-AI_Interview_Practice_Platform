@@ -22,8 +22,8 @@ function TurnOutcome({ turn, copy }: { turn: ReviewTurn; copy: ReviewCopy }) {
       );
     case 'failed':
       return <p className="text-sm font-medium text-foreground">{turn.transcript ? copy.failedAnswer : copy.failedTranscript}</p>;
-    case 'unanswered':
-      return <p className="text-sm text-muted-foreground">{copy.unansweredFollowUp}</p>;
+    case 'unanswered': // only a follow-up, and the interview room never asks those
+      return <p className="text-sm text-muted-foreground">{copy.practiseSuggested}</p>;
     case 'scored':
       return <StructuredFeedback feedback={turn.feedback!} hideCriteria />;
   }
@@ -41,7 +41,7 @@ function Turn({ turn, language, copy, highlight }: {
     <li aria-labelledby={headingId} className={cn('space-y-3 border-b border-border pb-8 last:border-b-0', isFollowUp && 'ml-4 border-l-2 pl-4 sm:ml-8')}>
       <div className="flex items-start justify-between gap-4">
         <h3 id={headingId} className="text-base font-semibold leading-7 text-foreground">
-          {isFollowUp ? copy.followUp : copy.questionNumber(number)}
+          {status === 'unanswered' ? copy.suggestedQuestion : isFollowUp ? copy.followUp : copy.questionNumber(number)}
           {questionText && `. ${questionText}`}
         </h3>
         {status !== 'unanswered' && (

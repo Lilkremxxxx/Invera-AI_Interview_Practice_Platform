@@ -33,5 +33,5 @@ export function useInterviewSession(id: string | undefined) {
     void load();
   }, [id]);
 
-  return { session, setSession, loadError, reload: () => void load() };
+  return { session, loadError, reload: () => void load() };
 }

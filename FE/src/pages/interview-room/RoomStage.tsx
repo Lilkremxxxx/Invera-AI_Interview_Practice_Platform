@@ -19,8 +19,6 @@ interface RoomStageProps {
   questionNumber: number;
   isLast: boolean;
   sessionLanguage: RoomLanguage;
-  /** Asked instead of the question until it is answered or skipped. */
-  followUp: string | null;
   isLastMinute: boolean;
   capture: Pick<SpeechCapture, 'recordingSecondsLeft' | 'streamRef' | 'uploads' | 'start' | 'stop'>;
   onStartCamera: () => void;
@@ -33,7 +31,7 @@ const RECORDING_ENDS_SOON_SECONDS = 10;
 const primaryButton = 'w-full text-sidebar sm:w-auto sm:min-w-64';
 
 export function RoomStage({
-  copy, phase, mode, question, questionNumber, isLast, sessionLanguage, followUp, isLastMinute, capture,
+  copy, phase, mode, question, questionNumber, isLast, sessionLanguage, isLastMinute, capture,
   onStartCamera, onNext, preview,
 }: RoomStageProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -62,23 +60,10 @@ export function RoomStage({
   }, [phase]);
 
   const hasCamera = mode === 'camera';
-  const status = copy.status(phase, { mode, isLast, questionNumber });
+  const status = copy.status(phase, { mode, isLast });
   const isRecording = phase === 'recording';
   const isFinishing = phase === 'sending' || phase === 'completing';
   const isWaiting = phase === 'loading' || phase === 'opening';
-  const questionText = question && getLocalizedQuestionText(question, sessionLanguage);
-
-  const nextButton = (variant: 'accent' | 'outline') => (
-    <Button
-      variant={variant}
-      size="xl"
-      className={variant === 'accent' ? primaryButton : 'w-full border-sidebar-foreground/60 bg-transparent hover:bg-sidebar-accent hover:text-white sm:w-auto'}
-      onClick={onNext}
-    >
-      {isLast ? copy.finish : copy.nextQuestion}
-      {isLast ? <Check aria-hidden /> : <ChevronRight aria-hidden />}
-    </Button>
-  );
 
   return (
     <section
@@ -89,16 +74,14 @@ export function RoomStage({
       )}
     >
       <div className="col-span-full lg:col-span-1">
-        {question && (
-          <p className="text-sm">{followUp ? questionText : getLocalizedQuestionCategory(question, sessionLanguage)}</p>
-        )}
+        {question && <p className="text-sm">{getLocalizedQuestionCategory(question, sessionLanguage)}</p>}
         <h1
           ref={headingRef}
           tabIndex={-1}
           lang={sessionLanguage}
           className="mx-auto mt-2 max-w-2xl scroll-mt-24 text-balance break-words text-xl font-semibold leading-8 text-white outline-none focus-visible:rounded-lg focus-visible:ring-2 focus-visible:ring-sidebar-foreground sm:text-2xl sm:leading-9"
         >
-          {followUp ?? questionText}
+          {question && getLocalizedQuestionText(question, sessionLanguage)}
         </h1>
       </div>
 
@@ -130,7 +113,7 @@ export function RoomStage({
             <p className="font-medium text-white">{copy.recordingEnding}</p>
           )}
         </div>
-        {(isRecording || phase === 'ready' || phase === 'followUp') && (
+        {(isRecording || phase === 'ready') && (
           <p className="mt-2 text-sm tabular-nums">
             {isRecording ? copy.recordingLimit : copy.recordingMax} {formatCountdown(capture.recordingSecondsLeft)}
           </p>
@@ -140,8 +123,12 @@ export function RoomStage({
       </div>
 
       <div className="sticky bottom-0 z-10 col-span-full -mx-4 flex flex-col-reverse items-center justify-center gap-3 rounded-b-2xl bg-sidebar p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:-mx-8 sm:flex-row sm:pb-8 lg:static lg:col-span-1 lg:mx-0">
-        {phase === 'followUp' && nextButton('outline')}
-        {phase === 'timeUp' ? nextButton('accent') : isRecording ? (
+        {phase === 'timeUp' ? (
+          <Button variant="accent" size="xl" className={primaryButton} onClick={onNext}>
+            {isLast ? copy.finish : copy.nextQuestion}
+            {isLast ? <Check aria-hidden /> : <ChevronRight aria-hidden />}
+          </Button>
+        ) : isRecording ? (
           <Button size="xl" className="w-full bg-red-100 text-red-800 hover:bg-red-200 sm:w-auto sm:min-w-64" onClick={capture.stop}>
             <Square className="fill-current" aria-hidden />
             {copy.stop}

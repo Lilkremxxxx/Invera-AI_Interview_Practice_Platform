@@ -12,7 +12,6 @@ const mocks = vi.hoisted(() => ({
   api: {
     get: vi.fn(),
     submitAnswer: vi.fn(),
-    submitFollowUp: vi.fn(),
     transcribeAnswer: vi.fn(),
     submitVideoAnswer: vi.fn(),
     complete: vi.fn(),
@@ -499,7 +498,7 @@ describe("InterviewRoom behaviour", () => {
   describe("question time limit", () => {
     it("says that time is up after 300 seconds and sends nothing: the backend refuses an answer that late", async () => {
       await openRoom();
-      await flush(299_000);
+      await flush(299_000, 10_000);
       expect(screen.queryByText("Time is up (5 minutes)")).not.toBeInTheDocument();
       await flush(5_000);
       expect(screen.getByText("Time is up (5 minutes)")).toBeInTheDocument();
@@ -512,7 +511,7 @@ describe("InterviewRoom behaviour", () => {
       expect(screen.getByText("Question 2 / 2")).toBeInTheDocument();
       expect(screen.getByText("Time left 05:00")).toBeInTheDocument();
       expect(screen.queryByText("Time is up (5 minutes)")).not.toBeInTheDocument();
-      await flush(300_000);
+      await flush(300_000, 10_000);
       await click(/finish session/i);
       expect(calls()).toEqual(["get", "complete"]);
     });

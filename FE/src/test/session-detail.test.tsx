@@ -113,7 +113,7 @@ describe('SessionDetail', () => {
     const estimated = await screen.findByRole('listitem', { name: /^Câu 1/ });
     expect(estimated).toHaveTextContent('6.0/10');
     expect(estimated).toHaveTextContent(label);
-    expect(screen.getByRole('listitem', { name: /Vì sao/ })).not.toHaveTextContent('tạm tính');
+    expect(screen.getByRole('listitem', { name: 'Câu hỏi thêm. Vì sao?' })).not.toHaveTextContent('tạm tính');
     expect(screen.getByRole('listitem', { name: /^Câu 2/ })).not.toHaveTextContent('tạm tính');
     expect(screen.getByRole('listitem', { name: /Sau đó/ })).toHaveTextContent(label);
   });
@@ -144,7 +144,8 @@ describe('SessionDetail', () => {
     expect(within(criteria).getByRole('heading', { level: 3, name: 'Hiểu vấn đề và bối cảnh' })).toBeInTheDocument();
     expect(within(criteria).getAllByText('Yếu').length).toBeGreaterThan(0);
     expect(screen.getByRole('region', { name: 'Cách bạn nói' })).toHaveTextContent(/120\s*từ\/phút, vừa phải/);
-    expect(screen.getByText('Bạn chưa trả lời câu hỏi thêm này.')).toBeInTheDocument();
+    const suggested = screen.getByRole('listitem', { name: 'Câu hỏi gợi ý. Nhóm ưu tiên việc nào?' });
+    expect(suggested).toHaveTextContent('Bạn có thể luyện trả lời câu này ở buổi sau.');
     expect(screen.getByText('128 WPM')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Xem kế hoạch học tập' })).toHaveAttribute('href', '/app/plan?session_id=session-1');
     expect(screen.getByRole('link', { name: 'Tạo session mới' })).toHaveAttribute('href', '/app/new');

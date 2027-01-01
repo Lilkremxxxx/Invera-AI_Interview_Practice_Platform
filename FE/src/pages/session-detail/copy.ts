@@ -61,12 +61,13 @@ export const getReviewCopy = (language: ReviewLanguage) => {
     pendingAnswer: vi ? 'AI đang phân tích câu trả lời và chấm điểm...' : 'AI is analyzing your answer and scoring...',
     failedAnswer: vi ? 'Chưa chấm được câu này.' : 'This answer was not scored.',
     failedTranscript: vi ? 'Không chuyển được giọng nói của câu này thành chữ, nên chưa có điểm.' : 'The recording could not be turned into text, so there is no score.',
-    unansweredFollowUp: vi ? 'Bạn chưa trả lời câu hỏi thêm này.' : 'You did not answer this follow-up.',
+    practiseSuggested: vi ? 'Bạn có thể luyện trả lời câu này ở buổi sau.' : 'You can practise this one next time.',
     estimatedScore: vi
       ? 'Điểm tạm tính: lúc đó AI chấm điểm không dùng được, nên điểm này được ước lượng theo từ khóa.'
       : 'Provisional score: the AI grader was unavailable, so this was estimated from keywords.',
     notScored: vi ? 'Không có điểm' : 'Not scored',
     followUp: vi ? 'Câu hỏi thêm' : 'Follow-up',
+    suggestedQuestion: vi ? 'Câu hỏi gợi ý' : 'Suggested question',
     turn: ({ number, isFollowUp }: Pick<ReviewTurn, 'number' | 'isFollowUp'>) =>
       vi ? `câu ${number}${isFollowUp ? ', câu hỏi thêm' : ''}` : `answer ${number}${isFollowUp ? ', follow-up' : ''}`,
     questionNumber: (number: number) => (vi ? `Câu ${number}` : `Question ${number}`),
