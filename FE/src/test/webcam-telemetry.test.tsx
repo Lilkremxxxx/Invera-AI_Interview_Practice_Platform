@@ -232,6 +232,39 @@ describe("WebcamTelemetry", () => {
       expect(onRecordingStop).toHaveBeenCalledTimes(1);
     });
 
+    it("opens the camera after 10 seconds without the models, and uses them from the next recording", async () => {
+      vi.useRealTimers(); // or the next line keeps the old list
+      vi.useFakeTimers({ now: NOW, toFake: ["Date", "setInterval", "clearInterval", "performance", "setTimeout", "clearTimeout"] });
+      let deliver!: (landmarker: unknown) => void;
+      mediapipe.createPose.mockReturnValue(new Promise((resolve) => { deliver = resolve; }));
+      mediapipe.detectFace.mockReturnValue(noFace);
+      mediapipe.detectPose.mockReturnValue(noPose);
+      const unavailable = () => screen.queryByText(/Camera analysis is unavailable/);
+      const { container, rerender } = render(ui());
+
+      await seconds(9);
+      expect(container.querySelector("video")).toBeNull();
+      await seconds(1);
+      await settle();
+      expect(container.querySelector("video")).not.toBeNull();
+      expect(unavailable()).toBeInTheDocument();
+
+      rerender(ui({ isRecording: true }));
+      await act(async () => deliver({ detectForVideo: mediapipe.detectPose }));
+      await analyse(noFace, noPose);
+      expect(mediapipe.detectFace).not.toHaveBeenCalled();
+      expect(unavailable()).toBeInTheDocument();
+      rerender(ui());
+      await settle();
+      expect(unavailable()).not.toBeInTheDocument();
+
+      rerender(ui({ isRecording: true }));
+      await analyse(noFace, noPose);
+      expect(mediapipe.detectFace).toHaveBeenCalled();
+      expect(getUserMedia).toHaveBeenCalledTimes(1);
+      expect(onRecordingStop).toHaveBeenCalledTimes(1);
+    });
+
     it("shows the camera error and lets the user retry", async () => {
       vi.spyOn(console, "error").mockImplementation(() => {});
       getUserMedia.mockRejectedValueOnce(new Error("Permission denied"));

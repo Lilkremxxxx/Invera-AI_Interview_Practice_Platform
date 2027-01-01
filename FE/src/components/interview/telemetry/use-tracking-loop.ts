@@ -14,11 +14,12 @@ interface UseTrackingLoopOptions {
   mediaStreamRef: RefObject<MediaStream | null>;
   faceLandmarkerRef: RefObject<any>;
   poseLandmarkerRef: RefObject<any>;
+  canAnalyseRef: RefObject<boolean>;
 }
 
 /** Runs the face and pose models over the preview while recording: live signals plus the frame history. */
 export function useTrackingLoop({
-  isRecording, cameraState, cameraStateRef, mediaStreamRef, faceLandmarkerRef, poseLandmarkerRef,
+  isRecording, cameraState, cameraStateRef, mediaStreamRef, faceLandmarkerRef, poseLandmarkerRef, canAnalyseRef,
 }: UseTrackingLoopOptions) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const animationFrameId = useRef<number | null>(null);
@@ -56,7 +57,7 @@ export function useTrackingLoop({
 
   // MediaPipe tracking loop (runs at ~8 FPS to save CPU)
   const startTrackingLoop = useCallback(() => {
-    if (trackingStartedRef.current) return;
+    if (trackingStartedRef.current || !canAnalyseRef.current) return;
     trackingStartedRef.current = true;
 
     const process = () => {

@@ -8,16 +8,21 @@ import simdBinary from '/node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_i
 import noSimdLoader from '/node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_nosimd_internal.js?url';
 import noSimdBinary from '/node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_nosimd_internal.wasm?url';
 
-/** Downloads the MediaPipe runtime plus the face and pose models once, on mount. */
+// The question is already being timed. 18 MB in 10 s takes about 15 Mbit/s, so an ordinary line still gets the analysis.
+const MAX_WAIT_MS = 10_000;
+
+/** Downloads the MediaPipe runtime plus the face and pose models once, on mount. A slow download goes on after `isSlow`. */
 export function useMediaPipeModels() {
   const faceLandmarkerRef = useRef<any>(null);
   const poseLandmarkerRef = useRef<any>(null);
   const [isModelsLoaded, setIsModelsLoaded] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [isSlow, setIsSlow] = useState(false);
   const [loadingProgress, setLoadingProgress] = useState(0);
 
   useEffect(() => {
     let active = true;
+    const timeoutId = window.setTimeout(() => setIsSlow(true), MAX_WAIT_MS);
 
     async function loadModels() {
       try {
@@ -69,8 +74,9 @@ export function useMediaPipeModels() {
 
     return () => {
       active = false;
+      window.clearTimeout(timeoutId);
     };
   }, []);
 
-  return { faceLandmarkerRef, poseLandmarkerRef, isModelsLoaded, loadFailed, loadingProgress };
+  return { faceLandmarkerRef, poseLandmarkerRef, isModelsLoaded, loadFailed, isSlow, loadingProgress };
 }
