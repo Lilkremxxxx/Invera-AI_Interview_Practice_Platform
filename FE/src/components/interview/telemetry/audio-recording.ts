@@ -8,7 +8,7 @@ export function createAudioRecorder(stream: MediaStream): MediaRecorder {
 
 /** Drops parameters such as ";codecs=opus" from the type: the backend compares the whole string. */
 export const toAudioBlob = (chunks: Blob[], recorder: MediaRecorder) =>
-  new Blob(chunks, { type: recorder.mimeType.split(';')[0] });
+  new Blob(chunks, { type: recorder.mimeType.split(';')[0] || 'audio/webm' });
 
 export const toAudioFile = (blob: Blob, name: string) =>
   new File([blob], `${name}.${blob.type.split('/')[1]}`, { type: blob.type });

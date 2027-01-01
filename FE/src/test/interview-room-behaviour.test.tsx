@@ -47,7 +47,7 @@ class FakeMediaRecorder {
   constructor(public stream: MediaStream, public options?: MediaRecorderOptions) {
     FakeMediaRecorder.instances.push(this);
   }
-  get mimeType() { return `${this.options?.mimeType ?? "audio/webm"};codecs=opus`; }
+  get mimeType() { return this.options ? `${this.options.mimeType};codecs=opus` : ""; }
 }
 
 const NOW = new Date("2026-05-05T00:00:00.000Z");
@@ -256,6 +256,9 @@ describe("InterviewRoom behaviour", () => {
       FakeMediaRecorder.isTypeSupported.mockReturnValue(false);
       await click(/^record$/i);
       expect(FakeMediaRecorder.instances[1].options).toBeUndefined();
+      await click(/^stop$/i);
+      const unnamed = mocks.api.transcribeAnswer.mock.calls[1][1];
+      expect([unnamed.name, unnamed.type]).toEqual(["session-s1-2.webm", "audio/webm"]);
     });
 
     it("stops by itself after 120 seconds", async () => {
