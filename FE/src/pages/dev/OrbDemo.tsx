@@ -49,20 +49,6 @@ export default function OrbDemo() {
         </Label>
       </div>
 
-      <section data-testid="auto" className="flex items-center gap-6 py-6">
-        <InterviewerOrb state={state} level={level} size={96} announce tier={reduced ? "static" : "css"} />
-        <div className="flex flex-wrap gap-2">
-          {STATES.map((next) => (
-            <button key={next} className="rounded-md border px-3 py-1" aria-pressed={state === next} onClick={() => setState(next)}>
-              {next}
-            </button>
-          ))}
-          <motion.p key={state} className="w-full" variants={revealVariants(reduced)} initial="hidden" animate="visible">
-            {state}
-          </motion.p>
-        </div>
-      </section>
-
       {TIERS.filter(([tier]) => !reduced || tier === "static").map(([tier, title]) =>
         SIZES.map((size) => (
           <section key={tier + size} data-testid={`${tier}-${size}`} className="py-6">
@@ -80,6 +66,21 @@ export default function OrbDemo() {
           </section>
         )),
       )}
+
+      {/* The only orb here that detects its own tier. */}
+      <section data-testid="auto" className="flex items-center gap-6 py-6">
+        <InterviewerOrb state={state} level={level} size={96} announce tier={forceReduced ? "static" : undefined} />
+        <div className="flex flex-wrap gap-2">
+          {STATES.map((next) => (
+            <button key={next} className="rounded-md border px-3 py-1" aria-pressed={state === next} onClick={() => setState(next)}>
+              {next}
+            </button>
+          ))}
+          <motion.p key={state} className="w-full" variants={revealVariants(reduced)} initial="hidden" animate="visible">
+            {state}
+          </motion.p>
+        </div>
+      </section>
     </main>
   );
 }
