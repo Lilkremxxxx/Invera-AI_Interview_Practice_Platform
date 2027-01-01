@@ -31,7 +31,7 @@
 
 <img src="docs/screenshots/review.png" alt="Review page: average score, criteria with quotes from the answer, pace and filler words" width="820" />
 
-Screenshots show sample data in the English interface with a Vietnamese interview.
+Screenshots show sample data in the English interface with a Vietnamese interview, built from `main`. The live site may still run an earlier release.
 
 ## My role
 

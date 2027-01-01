@@ -16,7 +16,7 @@ Trạng thái: `chưa bắt đầu`, `đang làm`, `GO`, `NO-GO`, `MIỄN`. GO p
 | 3 | UX/UI (dừng hẳn) | MIỄN | Chủ dự án miễn 2C. Xem cổng 3 | 01/01/2027 |
 | 4 | Kiến trúc | đang làm | Hàng đợi chấm điểm, nguồn điểm, audio câu hỏi, CSP: `docs/plans/pha3-*.md` | 01/01/2027 |
 | 5 | Nền móng | GO | Xem cổng 5; Pha 1 đã merge và triển khai | 01/01/2027 |
-| 6 | Xây dựng | đang làm | PR 5 đến 23. Còn chờ 2A: 3.1, 3.2, 3.5 | 01/01/2027 |
+| 6 | Xây dựng | đang làm | PR 5 đến 24. Còn chờ 2A: 3.1, 3.2, 3.5 | 01/01/2027 |
 | 7 | Kiểm thử (dừng hẳn) | NO-GO | Xem cổng 7 | 01/01/2027 |
 | 8 | Sẵn sàng vận hành (dừng hẳn) | NO-GO | Xem cổng 8 | 01/01/2027 |
 | 9 | Phát hành | chưa bắt đầu | | |
