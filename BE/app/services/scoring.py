@@ -140,15 +140,41 @@ def _looks_like_gibberish(text: str) -> bool:
     return suspicious_ratio >= 0.6 or (18 <= len(alpha_chars) < 45 and diversity < 0.28)
 
 
+def _mentions(keywords: Iterable[str], *texts: str | None) -> bool:
+    """Whether a text holds a keyword as whole words, so "start" does not mention "star".
+
+    `-` and `_` count as spaces ("product_manager" mentions "product"), and an English plural `s` is accepted.
+    """
+    for text in texts:
+        # NFC, because \w does not cover the combining marks of decomposed Vietnamese.
+        words = re.sub(r"[\s_-]+", " ", unicodedata.normalize("NFC", text or "").lower())
+        if any(re.search(rf"(?<!\w){re.escape(keyword)}s?(?!\w)", words) for keyword in keywords):
+            return True
+    return False
+
+
+def _is_behavioral(category: str, question_text: str) -> bool:
+    # As in _detect_task_type, words that are clear only as a label ("behavioral design patterns") match the category.
+    return _mentions(("behavioral", "hành vi"), category) or _mentions(
+        (
+            "soft skill", "star method", "star framework", "phương pháp star", "tell me about a time",
+            "kể về một lần", "describe a situation", "mô tả một tình huống", "tình huống hành vi",
+            "how did you handle", "bạn đã xử lý",
+        ),
+        category, question_text,
+    )
+
+
 def _detect_question_type(category: str, question_text: str) -> str:
-    haystack = f"{category} {question_text}".lower()
-    if any(token in haystack for token in ("hành vi", "behavior", "behavioral", "soft skill", "star")):
+    if _is_behavioral(category, question_text):
         return "behavioral"
-    if any(token in haystack for token in ("system design", "thiết kế hệ thống", "architecture", "kiến trúc")):
+    if _mentions(("system design", "thiết kế hệ thống", "architecture", "kiến trúc"), category, question_text):
         return "system_design"
-    if any(token in haystack for token in ("database", "sql", "schema", "index", "cơ sở dữ liệu")):
+    if _mentions(
+        ("database", "sql", "nosql", "schema", "index", "indexes", "indexing", "cơ sở dữ liệu"), category, question_text
+    ):
         return "database"
-    if any(token in haystack for token in ("algorithm", "dsa", "thuật toán", "complexity", "big o")):
+    if _mentions(("algorithm", "dsa", "thuật toán", "complexity", "big o"), category, question_text):
         return "algorithm"
     return "technical_general"
 
@@ -254,40 +280,52 @@ _TASK_TYPE_WEIGHTS = {
 
 
 def _detect_task_type(category: str, question_text: str, role: str, major: str) -> str:
-    category_lower = (category or "").strip().lower()
-    question_lower = (question_text or "").strip().lower()
-    role_lower = (role or "").strip().lower()
-    major_lower = (major or "").strip().lower()
-
-    if any(kw in category_lower or kw in question_lower for kw in [
-        "behavioral", "hành vi", "soft skill", "star", "tell me about a time",
-        "kể về một lần", "describe a situation", "mô tả một tình huống", "tình huống hành vi",
-        "how did you handle", "làm thế nào bạn"
-    ]):
+    if _is_behavioral(category, question_text):
         return "behavioral"
 
-    if any(kw in category_lower or kw in question_lower for kw in [
-        "system design", "thiết kế hệ thống", "architecture", "kiến trúc", "microservices",
-        "scale", "scaling", "distribute", "phân tán"
-    ]):
+    if _mentions(
+        (
+            "system design", "thiết kế hệ thống", "architecture", "kiến trúc", "microservice", "scale", "scaling",
+            # Not "distributed" or "phân tán" alone: "normally distributed", "biểu đồ phân tán" (scatter plot).
+            "distributed system", "distributed cache", "distributed database", "distributed transaction",
+            "distributed lock", "distributed tracing", "hệ phân tán", "hệ thống phân tán", "giao dịch phân tán",
+            "cơ sở dữ liệu phân tán", "cache phân tán",
+        ),
+        category, question_text,
+    ):
         return "system_design"
 
-    if any(kw in category_lower or kw in question_lower for kw in [
-        "coding", "programming", "algorithm", "dsa", "thuật toán", "code", "debug",
-        "lập trình", "viết hàm", "write a function", "write a program", "viết chương trình",
-        "complexity", "big o", "data structure", "cấu trúc dữ liệu", "sql query", "truy vấn"
-    ]):
+    # Category only: a question can mention "status code", "lập trình viên" or "coding conventions".
+    if _mentions(("coding", "programming", "code", "lập trình", "complexity"), category) or _mentions(
+        (
+            "algorithm", "dsa", "thuật toán", "debug", "debugging", "write code", "viết code",
+            "viết hàm", "viết một hàm", "write a function", "write a program", "viết chương trình",
+            "viết một chương trình", "dynamic programming", "time complexity", "space complexity", "big o",
+            "data structure", "cấu trúc dữ liệu", "sql query", "truy vấn",
+        ),
+        category, question_text,
+    ):
         return "coding"
 
-    if any(kw in category_lower or kw in question_lower for kw in [
-        "product", "strategy", "roadmap", "go-to-market", "gtm", "marketing",
-        "chiến lược", "sản phẩm", "gói sản phẩm", "định vị", "phân khúc"
-    ]) or any(kw in role_lower for kw in ["product", "marketing", "strategist"]):
+    # Category only: a question can mention "dot product", "caching strategy" or "định vị phần tử" (CSS).
+    if _mentions(("product", "strategy", "chiến lược", "sản phẩm", "định vị"), category) or _mentions(
+        (
+            "roadmap", "go to market", "gtm", "marketing", "phân khúc", "product strategy", "product launch",
+            "new product", "product market fit", "chiến lược sản phẩm", "ra mắt sản phẩm", "sản phẩm mới",
+            "gói sản phẩm", "định vị thương hiệu", "định vị sản phẩm",
+        ),
+        category, question_text,
+    ) or _mentions(("product", "marketing", "strategist"), role):
         return "product_strategy"
 
-    if major_lower in ("business", "business_analyst", "finance") or any(kw in category_lower or kw in question_lower for kw in [
-        "case", "business case", "case study", "financial analyst", "investment", "audit", "accountant"
-    ]):
+    # Not "case" or "audit" alone: "use case", "edge case", "audit log".
+    if (major or "").strip().lower() in ("business", "business_analyst", "finance") or _mentions(
+        (
+            "business case", "case study", "case studies", "case interview", "financial analyst", "investment",
+            "financial audit", "internal audit", "accountant",
+        ),
+        category, question_text,
+    ) or _mentions(("audit",), category):
         return "business_case"
 
     return "theory"

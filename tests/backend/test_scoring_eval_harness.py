@@ -314,9 +314,9 @@ def test_result_file_holds_no_candidate_text(run):
 
 
 def test_collected_but_ungraded_dataset_reports_its_coverage(tmp_path, run):
-    # "start" contains "star", so the product files this question under behavioral: the collector has to see that.
-    row = make_row(question="How would you start a new service?", **{f"g1_{key}": None for key in KEYS})
-    with pytest.raises(SystemExit, match=r"none is graded(.|\n)*\| behavioral \| mid \| en \| 1 \|"):
+    # "economies of scale" files this question under system design: the collector has to see that.
+    row = make_row(question="What are economies of scale?", **{f"g1_{key}": None for key in KEYS})
+    with pytest.raises(SystemExit, match=r"none is graded(.|\n)*\| system_design \| mid \| en \| 1 \|"):
         run(write_jsonl(tmp_path / "data.jsonl", [row]))
 
 
