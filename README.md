@@ -99,10 +99,12 @@ Health check: `GET /healthz`. Swagger UI is served at `/api/docs` when `API_DOCS
 ```bash
 BE/.venv/bin/pytest tests/backend BE/tests   # backend unit/integration tests
 cd FE && npm test                            # frontend Vitest suite
+cd FE && npx playwright install chromium     # once, for the next line
+cd FE && npm run e2e                         # Playwright tests of the built frontend with a mocked API
 cd FE && npm run test:e2e:smoke              # Playwright smoke tests (needs a running stack)
 ```
 
-CI runs both suites, the frontend type check and build, a dependency audit (advisory for now) and a secret scan on every push and pull request.
+CI runs the first two suites and `npm run e2e`, the frontend type check and build, a dependency audit (advisory for now) and a secret scan on every push and pull request.
 
 ## Project structure
 
@@ -114,7 +116,7 @@ BE/
 FE/
   src/pages/           public, candidate and admin pages
   src/components/      interview room, dashboard, landing, admin
-  e2e/                 Playwright smoke tests
+  e2e/                 Playwright tests with a mocked API; smoke/ needs a running stack
 tests/backend/         backend test suite
 ```
 

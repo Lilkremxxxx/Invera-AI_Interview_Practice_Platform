@@ -9,9 +9,10 @@
 | `FE/e2e/playwright.config.ts` | two sizes, 3 workers, no retries, own port, never reuses a running server |
 | `FE/e2e/server.mjs` | serves `dist/` like `serve_frontend` in `BE/app/main.py`, with the CSP read from that file; stops if it cannot read it |
 | `FE/e2e/test.ts` | the `test` fixture: API mock, and the checks after each test (console, CSP, unmocked or outside requests) |
-| `FE/e2e/fixtures.ts` | data typed by `src/lib/api.ts`, built on `src/test/review-fixtures.ts`; has an unfinished session for the later room test |
+| `FE/e2e/fixtures.ts` | data typed by `src/lib/api.ts`, built on `src/test/review-fixtures.ts` |
 | `FE/e2e/flow.spec.ts` | the main flow and the review states |
-| `FE/e2e/quality.spec.ts` | each page: overflow, axe A and AA, keyboard, reduced motion |
+| `FE/e2e/quality.spec.ts` | each page: overflow, axe A and AA, keyboard, reduced motion; the error toast in both themes |
+| `FE/e2e/room.spec.ts` | interview room, camera and microphone with fake devices: record, upload, next question, finish |
 | `FE/e2e/tsconfig.json` | type check of these files, run in CI |
 
 The older smoke tests (`e2e/smoke`, `npm run test:e2e*`) need a live stack. They stay as they are; only `testDir` in
@@ -22,12 +23,11 @@ The older smoke tests (`e2e/smoke`, `npm run test:e2e*`) need a live stack. They
 - CSP: a policy that changes shape in `main.py` must stop the server, not fall back to a default. `bypassCSP` stays off.
 - Auth state lives in the mock: 401 until the login request, 401 again after sign-out.
 - Start action: the `POST /sessions` answer is held back, so the room never opens. The test ends at the payload.
-- Axe: white text on teal is an open design decision. Only `color-contrast` results with exactly those two colours are
-  dropped, and they are attached to the report. Everything else fails.
+- Axe: white text on teal is an open design decision. Only `color-contrast` results with exactly those colours, on the
+  elements named in `test.ts`, are dropped. Everything else fails.
 - Keyboard: press Tab until the target has focus, with a cap. Focus return is checked on the phone menu, the only dialog
   in this flow.
-- Reduced motion: no running animation once the page has settled, and the content is visible. One test without the
-  setting proves that the detector can fail.
+- Reduced motion: no running animation, two equal screenshots in a row, and the content is visible.
 - A small real problem is fixed in the source after the check has failed on it. A large one is reported.
 
 ## Also
@@ -37,4 +37,5 @@ The older smoke tests (`e2e/smoke`, `npm run test:e2e*`) need a live stack. They
 
 ## Out of scope
 
-Interview room, live room, admin, sign-up, billing, dark theme, Firefox and Safari, real backend.
+In the interview room: time up, ending early, follow-ups. Live room, admin, billing, dark theme (except the toast),
+Firefox and Safari, real backend.
