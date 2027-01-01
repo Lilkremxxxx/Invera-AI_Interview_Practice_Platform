@@ -53,11 +53,8 @@ const InterviewRoom = () => {
         void submission.submitFollowUp();
         return;
       }
-      if (capture.isRecording) {
-        capture.stop(); // the recording is the answer: a written one would overwrite it
-        return;
-      }
-      void submission.submitAnswer();
+      // Nothing recorded, nothing to send: the backend refuses a written answer from the same moment on.
+      if (capture.isRecording) capture.stop();
     },
   });
   const capture = useSpeechCapture({

@@ -18,7 +18,7 @@ interface UseAnswerSubmissionOptions {
   toast: typeof toastFn;
 }
 
-/** Sends the written answer and follow-up when time runs out, then polls until they are scored. */
+/** Sends the follow-up when time runs out, and polls for the score. */
 export function useAnswerSubmission({
   id, session, setSession, question, sessionLanguage, review, timer, copy, toast,
 }: UseAnswerSubmissionOptions) {
@@ -74,27 +74,6 @@ export function useAnswerSubmission({
     });
   };
 
-  const submitAnswer = async () => {
-    if (!question || !id) return;
-
-    try {
-      const result = await sessionsApi.submitAnswer(id, {
-        question_id: question.id,
-        answer_text: review.answer,
-        output_language: sessionLanguage,
-        question_started_at: questionStartedAt,
-      });
-      if (openQuestionIdRef.current !== question.id) return;
-      review.setCurrentAnswer(result);
-      review.setPendingQuestionId(result.question_id);
-      review.setFollowUpAnswer('');
-      review.setShowFeedback(true);
-      timer.clearTurn();
-    } catch (err) {
-      showSubmitError(err);
-    }
-  };
-
   const submitFollowUp = async () => {
     if (!id || !currentAnswer?.follow_up_question_text || review.isSubmittingFollowUp) return;
 
@@ -118,5 +97,5 @@ export function useAnswerSubmission({
     }
   };
 
-  return { submitAnswer, submitFollowUp };
+  return { submitFollowUp };
 }

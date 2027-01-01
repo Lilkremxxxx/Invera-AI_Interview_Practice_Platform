@@ -497,67 +497,24 @@ describe("InterviewRoom behaviour", () => {
   });
 
   describe("question time limit", () => {
-    it("force-submits an empty answer after 300 seconds, then polls for the score", async () => {
+    it("says that time is up after 300 seconds and sends nothing: the backend refuses an answer that late", async () => {
       await openRoom();
       await flush(299_000);
-      expect(mocks.api.submitAnswer).not.toHaveBeenCalled();
-      await flush(1_000);
-      expect(mocks.api.submitAnswer).toHaveBeenCalledTimes(1);
-      expect(mocks.api.submitAnswer).toHaveBeenCalledWith("s1", {
-        question_id: 1,
-        answer_text: "",
-        output_language: "en",
-        question_started_at: NOW.toISOString(),
-      });
+      expect(screen.queryByText("Time is up (5 minutes)")).not.toBeInTheDocument();
+      await flush(5_000);
       expect(screen.getByText("Time is up (5 minutes)")).toBeInTheDocument();
-      expect(screen.queryByText(/Time left/)).not.toBeInTheDocument();
-      expect(calls()).toEqual(["get", "submitAnswer", "get"]);
-      await flush(2_000);
-      expect(calls()).toEqual(["get", "submitAnswer", "get", "get"]);
+      expect(screen.getByText("Time left 00:00")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^record$/i })).not.toBeInTheDocument();
+      expect(calls()).toEqual(["get"]);
+      expect(mocks.toast).not.toHaveBeenCalled();
 
       await click(/next question/i);
       expect(screen.getByText("Question 2 / 2")).toBeInTheDocument();
-      expect(screen.queryByText("Time is up (5 minutes)")).not.toBeInTheDocument();
-      await flush(10_000);
-      expect(mocks.api.get).toHaveBeenCalledTimes(3);
-    });
-
-    it("waits two seconds after each response before polling again", async () => {
-      await openRoom();
-      mocks.api.get.mockImplementation(
-        () => new Promise((resolve) => setTimeout(() => resolve(buildSession()), 100)),
-      );
-      await flush(300_000);
-      mocks.api.get.mockClear();
-      await flush(10_500, 100); // a poll every 2.1 s: the response takes 100 ms
-      expect(mocks.api.get).toHaveBeenCalledTimes(5);
-    });
-
-    it("gives a follow-up its own 300 seconds and then submits it empty", async () => {
-      await openRoom();
-      const answered = { id: "a1", question_id: 1, feedback: "Good", follow_up_question_text: "Why?" };
-      mocks.api.get.mockResolvedValue(buildSession({ answers: [answered] }));
-      mocks.api.submitFollowUp.mockResolvedValue({ ...answered, follow_up_answer_text: "-" });
-      await flush(300_000);
       expect(screen.getByText("Time left 05:00")).toBeInTheDocument();
-      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Why?");
-      expect(screen.getByText("Follow-up to question 1")).toBeInTheDocument();
-      expect(screen.getByText("A recording made now is saved as your answer to question 1.")).toBeInTheDocument();
-      expect(button(/^record$/i)).toBeEnabled();
-      expect(button(/next question/i)).toBeEnabled();
-      await flush(299_000);
-      expect(mocks.api.submitFollowUp).not.toHaveBeenCalled();
-      await flush(1_000);
-      expect(mocks.api.submitFollowUp).toHaveBeenCalledTimes(1);
-      expect(mocks.api.submitFollowUp).toHaveBeenCalledWith("s1", "a1", {
-        answer_text: "",
-        output_language: "en",
-        question_started_at: new Date(NOW.getTime() + 300_000).toISOString(),
-      });
-      const polls = mocks.api.get.mock.calls.length;
-      await flush(10_000);
-      expect(mocks.api.get).toHaveBeenCalledTimes(polls);
-      expect(screen.queryByText(/Time left/)).not.toBeInTheDocument();
+      expect(screen.queryByText("Time is up (5 minutes)")).not.toBeInTheDocument();
+      await flush(300_000);
+      await click(/finish session/i);
+      expect(calls()).toEqual(["get", "complete"]);
     });
 
     it("sends only the recording when time runs out while recording, and times the next question", async () => {
@@ -570,37 +527,13 @@ describe("InterviewRoom behaviour", () => {
       expect(screen.getByText("Time left 05:00")).toBeInTheDocument();
     });
 
-    it("does not post an empty answer over the last recording while the session is completing", async () => {
+    it("does not run out of time while the session is completing", async () => {
       mocks.api.submitVideoAnswer.mockReturnValue(new Promise(() => {}));
       await openRoom(buildSession({ mode: "camera", questions: [buildSession().questions[0]] }));
       await act(async () => mocks.webcam.props!.onRecordingStop(new Blob(["video"]), TELEMETRY));
       await flush(305_000);
       expect(calls()).toEqual(["get", "submitVideoAnswer"]);
-    });
-
-    it("ignores the reply to a timed-out answer once the next question is open", async () => {
-      let reply!: (answer: unknown) => void;
-      mocks.api.submitAnswer.mockReturnValue(new Promise((resolve) => { reply = resolve; }));
-      await openRoom();
-      await flush(300_000);
-      await click(/next question/i);
-      await act(async () => reply({ id: "a1", question_id: 1, feedback: "PENDING" }));
-      await flush(1_000);
-      expect(screen.getByText("Time left 04:59")).toBeInTheDocument();
-      expect(calls()).toEqual(["get", "submitAnswer"]);
-    });
-
-    it("reports a failed force-submit once and disables recording", async () => {
-      mocks.api.submitAnswer.mockRejectedValue(new Error("offline"));
-      await openRoom();
-      await flush(305_000);
-      expect(mocks.api.submitAnswer).toHaveBeenCalledTimes(1);
-      expect(mocks.toast).toHaveBeenCalledWith({
-        title: "Unable to submit answer", description: "offline", variant: "destructive",
-      });
-      expect(screen.getByText("Time left 00:00")).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: /^record$/i })).not.toBeInTheDocument();
-      expect(button(/next question/i)).toBeEnabled();
+      expect(screen.getByRole("status")).toHaveTextContent("Sending your answer");
     });
 
     it("does not run the timer for a session that is not in progress", async () => {
