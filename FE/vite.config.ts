@@ -22,6 +22,11 @@ export default defineConfig(({ mode }) => ({
     rollupOptions: {
       output: {
         manualChunks(id) {
+          // Every lazy route needs this helper; unpinned, Rollup put it in "motion" and so in every page.
+          if (id.includes("vite/preload-helper")) {
+            return "vendor";
+          }
+
           if (!id.includes("node_modules")) {
             return undefined;
           }
@@ -48,6 +53,15 @@ export default defineConfig(({ mode }) => ({
 
           if (id.includes("recharts") || id.includes("d3-")) {
             return "charts";
+          }
+
+          // Lazy: three and motion must not join "vendor", which every page loads.
+          if (id.includes("/node_modules/three/")) {
+            return "three";
+          }
+
+          if (/\/node_modules\/(motion|framer-motion|motion-dom|motion-utils)\//.test(id)) {
+            return "motion";
           }
 
           return "vendor";
