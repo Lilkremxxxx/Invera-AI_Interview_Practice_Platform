@@ -540,6 +540,7 @@ export default function Upgrade() {
                       size="icon"
                       onClick={() => setSessionQty(Math.max(1, sessionQty - 1))}
                       disabled={sessionQty <= 1 || loadingSessions}
+                      aria-label={language === 'vi' ? 'Bớt một phiên' : 'One session less'}
                     >
                       <Minus className="h-4 w-4" />
                     </Button>
@@ -548,6 +549,7 @@ export default function Upgrade() {
                       min={1}
                       max={100}
                       value={sessionQty}
+                      aria-label={text.sessionQtyLabel}
                       onChange={(e) => {
                         const val = parseInt(e.target.value, 10);
                         setSessionQty(isNaN(val) ? 1 : Math.max(1, val));
@@ -559,6 +561,7 @@ export default function Upgrade() {
                       variant="outline"
                       size="icon"
                       onClick={() => setSessionQty(sessionQty + 1)}
+                      aria-label={language === 'vi' ? 'Thêm một phiên' : 'One session more'}
                       disabled={loadingSessions}
                     >
                       <Plus className="h-4 w-4" />
@@ -581,7 +584,7 @@ export default function Upgrade() {
                   ))}
                 </div>
 
-                <div className="flex items-center justify-between border-t pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
                   <div>
                     <div className="text-sm text-muted-foreground">{text.totalAmountLabel}</div>
                     <div className="text-2xl font-bold text-accent">{formatCurrency(unitPrice * sessionQty)}</div>
