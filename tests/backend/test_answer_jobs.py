@@ -209,6 +209,34 @@ def test_a_recording_is_transcribed_scored_and_gets_a_follow_up(db, services):
     assert services["follow_up"] == 1
 
 
+@pytest.mark.parametrize(
+    "transcript, fillers",
+    [("Kiểu như em làm web", 1), ("kiểu em làm web", 1), ("ừm, kiểu như vậy, dạ", 3), ("You know, you know, it works", 2)],
+)
+def test_a_filler_phrase_is_not_counted_twice(db, services, monkeypatch, transcript, fillers):
+    monkeypatch.setattr(sessions, "transcribe_audio_bytes", lambda **kwargs: transcript)
+    answer_id = _add_recording(db, "video", answer={"telemetry_data": '{"fillerWordsCount": 0}'})
+
+    _run(db, answer_id)
+
+    assert json.loads(db.answers[answer_id]["telemetry_data"])["fillerWordsCount"] == fillers
+
+
+@pytest.mark.parametrize(
+    "duration, pace",
+    [({"recordingDurationSec": 90}, 20), ({"recordingDurationSec": 7.5}, 240), ({"recordingDurationSec": 0}, 0),
+     ({"recordingDurationSec": None}, 0), ({}, 0)],
+    ids=["real", "fraction", "zero", "null", "missing"],
+)
+def test_the_speaking_pace_uses_the_recording_duration_and_stays_as_sent_without_one(db, services, monkeypatch, duration, pace):
+    monkeypatch.setattr(sessions, "transcribe_audio_bytes", lambda **kwargs: "em làm web, " * 10)
+    answer_id = _add_recording(db, "video", answer={"telemetry_data": json.dumps({"speakingPace": 0, **duration})})
+
+    _run(db, answer_id)
+
+    assert json.loads(db.answers[answer_id]["telemetry_data"])["speakingPace"] == pace
+
+
 def test_a_text_answer_is_scored_from_the_stored_text_without_a_follow_up(db, services):
     answer_id = db.add_job("text", answer={"answer_text": "I built a payment service"})
 

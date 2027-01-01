@@ -1374,8 +1374,8 @@ async def run_answer_job(pool: asyncpg.Pool, job) -> None:
                 en_fillers = {"uh", "um", "like", "actually", "basically"}
                 words = re.findall(r"\b[^\s]+\b", answer_text.lower())
                 filler_count = sum(1 for w in words if w.strip(".,!?;:") in vi_fillers or w.strip(".,!?;:") in en_fillers)
-                text_lower = answer_text.lower()
-                filler_count += text_lower.count("kiểu như") + text_lower.count("you know")
+                # Only phrases without a word from the lists above: "kiểu như" already counts as "kiểu".
+                filler_count += answer_text.lower().count("you know")
                 telemetry_dict["fillerWordsCount"] = filler_count
 
             try:
