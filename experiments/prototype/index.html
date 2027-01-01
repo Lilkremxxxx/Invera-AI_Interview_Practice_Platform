@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Invera (nguyên mẫu)</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <p class="ribbon" id="ribbon"></p>
+  <header class="top">
+    <span class="brand">
+      <svg viewBox="0 0 64 64" width="36" height="36" aria-hidden="true">
+        <defs><linearGradient id="v" x1="35" y1="14" x2="56" y2="52" gradientUnits="userSpaceOnUse"><stop stop-color="#32b3ff"/><stop offset=".55" stop-color="#3278ff"/><stop offset="1" stop-color="#7d35ff"/></linearGradient></defs>
+        <rect x="4" y="4" width="56" height="56" rx="16" fill="#0f172a"/>
+        <path d="M19 16h9v32h-9z" fill="#f8fafc"/><path d="M36 16h12l-9 32H29z" fill="url(#v)"/>
+      </svg>
+      Invera
+    </span>
+    <button type="button" class="btn ghost" id="lang" data-act="lang"></button>
+  </header>
+  <main id="main" tabindex="-1"></main>
+  <p class="sr" id="live" role="status"></p>
+  <dialog id="dlg" aria-labelledby="dlg-t"></dialog>
+  <aside id="panel" aria-label="Bảng người điều phối" hidden></aside>
+  <noscript>Nguyên mẫu này cần bật JavaScript.</noscript>
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

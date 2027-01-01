@@ -1,0 +1,2 @@
+{"id": "synthetic-1", "criteria": {"understanding": 4, "accuracy": 4, "reasoning": 4, "solution": 3, "feasibility": 3, "communication": 4}, "critical_fail_flags": []}
+{"id": "synthetic-2", "criteria": {"understanding": 3, "accuracy": 3, "reasoning": 3, "solution": 3, "feasibility": 2, "communication": 4}, "critical_fail_flags": []}

@@ -12,11 +12,12 @@ from app.api.endpoints.auth import router as login_router
 from app.api.endpoints.billing import router as billing_router
 from app.api.endpoints.profile import router as profile_router
 from app.api.endpoints.qna import router as qna_router
-from app.api.endpoints.sessions import router as sessions_router
+from app.api.endpoints.sessions import router as sessions_router, run_answer_job
 from app.api.endpoints.test_automation import router as test_automation_router
 from app.core.config import settings
 from app.core.security import SESSION_COOKIE
 from app.db.session import create_pool, close_pool
+from app.services import job_queue
 from app.services.deepseek_client import close_deepseek_client
 from app.services.payment_orders import payment_order_cleanup_loop
 
@@ -102,7 +103,7 @@ async def reject_cross_origin_cookie_writes(request: Request, call_next):
     return await call_next(request)
 
 
-# Must match the URLs in FE/src/components/interview/WebcamTelemetry.tsx; pinned so other npm packages stay blocked.
+# Must match the URLs in FE/src/components/interview/telemetry/use-mediapipe-models.ts; pinned so other npm packages stay blocked.
 MEDIAPIPE_WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.8/wasm/"
 MEDIAPIPE_MODELS = "https://storage.googleapis.com/mediapipe-models/"
 # Cloudflare adds its Web Analytics beacon to every HTML page at the edge; it is not in our build.
@@ -165,6 +166,7 @@ settings.interview_tts_dir.mkdir(parents=True, exist_ok=True)
 app.mount("/media", StaticFiles(directory=str(settings.uploads_dir)), name="media")
 
 _payment_order_cleanup_task: asyncio.Task[None] | None = None
+_job_worker: tuple[asyncio.Task[None], asyncio.Event] | None = None
 
 
 def _frontend_index() -> Path:
@@ -269,6 +271,9 @@ async def startup_event():
     global _payment_order_cleanup_task
     if _payment_order_cleanup_task is None or _payment_order_cleanup_task.done():
         _payment_order_cleanup_task = asyncio.create_task(payment_order_cleanup_loop(pool))
+    global _job_worker
+    if _job_worker is None:
+        _job_worker = job_queue.start_worker(pool, run_answer_job)
     print("✅ Server ready!")
 
 
@@ -283,6 +288,11 @@ async def shutdown_event():
         except asyncio.CancelledError:
             pass
         _payment_order_cleanup_task = None
+    # Before the DeepSeek client and the pool close: running jobs still need both.
+    global _job_worker
+    if _job_worker is not None:
+        await job_queue.stop_worker(*_job_worker)
+        _job_worker = None
     await close_deepseek_client()
     await close_pool()
     print("✅ Server stopped!")

@@ -13,11 +13,12 @@ from dataclasses import dataclass
 import json
 import logging
 import re
-from typing import Any
+from typing import Any, Iterable, Literal
+import unicodedata
 
 from app.core.config import settings
 from app.core.text_processing import normalize_supported_language, sanitize_user_text, select_response_language
-from app.services.deepseek_client import DeepSeekAPIError, create_chat_completion
+from app.services.deepseek_client import create_chat_completion
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +69,31 @@ class ScoringRequest:
     telemetry_data: dict[str, Any] | None = None
     plan_tier: str = "pro"
     resume_text: str | None = None
+
+
+# "guard": empty, too short or random characters, never sent to the model. "fallback": the keyword heuristic.
+ScoreSource = Literal["model", "guard", "fallback"]
+
+
+class ScoredAnswer(tuple[float, str]):
+    """Unpacks as (score, feedback); `criteria` adds the per-criterion quotes the plan may see.
+
+    `source` names the path that produced the score. The feedback text does not show it.
+    """
+
+    criteria: list[dict[str, Any]]
+    source: ScoreSource | None
+
+    def __new__(
+        cls, score: float, feedback: str, criteria: list[dict[str, Any]], source: ScoreSource | None = None
+    ) -> ScoredAnswer:
+        scored = super().__new__(cls, (score, feedback))
+        scored.criteria = criteria
+        scored.source = source
+        return scored
+
+    def __getnewargs__(self) -> tuple[float, str, list[dict[str, Any]], ScoreSource | None]:
+        return self[0], self[1], self.criteria, self.source  # copy and pickle rebuild through __new__
 
 
 def _tokenize(text: str) -> set[str]:
@@ -125,15 +151,41 @@ def _looks_like_gibberish(text: str) -> bool:
     return suspicious_ratio >= 0.6 or (18 <= len(alpha_chars) < 45 and diversity < 0.28)
 
 
+def _mentions(keywords: Iterable[str], *texts: str | None) -> bool:
+    """Whether a text holds a keyword as whole words, so "start" does not mention "star".
+
+    `-` and `_` count as spaces ("product_manager" mentions "product"), and an English plural `s` is accepted.
+    """
+    for text in texts:
+        # NFC, because \w does not cover the combining marks of decomposed Vietnamese.
+        words = re.sub(r"[\s_-]+", " ", unicodedata.normalize("NFC", text or "").lower())
+        if any(re.search(rf"(?<!\w){re.escape(keyword)}s?(?!\w)", words) for keyword in keywords):
+            return True
+    return False
+
+
+def _is_behavioral(category: str, question_text: str) -> bool:
+    # As in _detect_task_type, words that are clear only as a label ("behavioral design patterns") match the category.
+    return _mentions(("behavioral", "hành vi"), category) or _mentions(
+        (
+            "soft skill", "star method", "star framework", "phương pháp star", "tell me about a time",
+            "kể về một lần", "describe a situation", "mô tả một tình huống", "tình huống hành vi",
+            "how did you handle", "bạn đã xử lý",
+        ),
+        category, question_text,
+    )
+
+
 def _detect_question_type(category: str, question_text: str) -> str:
-    haystack = f"{category} {question_text}".lower()
-    if any(token in haystack for token in ("hành vi", "behavior", "behavioral", "soft skill", "star")):
+    if _is_behavioral(category, question_text):
         return "behavioral"
-    if any(token in haystack for token in ("system design", "thiết kế hệ thống", "architecture", "kiến trúc")):
+    if _mentions(("system design", "thiết kế hệ thống", "architecture", "kiến trúc"), category, question_text):
         return "system_design"
-    if any(token in haystack for token in ("database", "sql", "schema", "index", "cơ sở dữ liệu")):
+    if _mentions(
+        ("database", "sql", "nosql", "schema", "index", "indexes", "indexing", "cơ sở dữ liệu"), category, question_text
+    ):
         return "database"
-    if any(token in haystack for token in ("algorithm", "dsa", "thuật toán", "complexity", "big o")):
+    if _mentions(("algorithm", "dsa", "thuật toán", "complexity", "big o"), category, question_text):
         return "algorithm"
     return "technical_general"
 
@@ -239,40 +291,49 @@ _TASK_TYPE_WEIGHTS = {
 
 
 def _detect_task_type(category: str, question_text: str, role: str, major: str) -> str:
-    category_lower = (category or "").strip().lower()
-    question_lower = (question_text or "").strip().lower()
-    role_lower = (role or "").strip().lower()
-    major_lower = (major or "").strip().lower()
-
-    if any(kw in category_lower or kw in question_lower for kw in [
-        "behavioral", "hành vi", "soft skill", "star", "tell me about a time",
-        "kể về một lần", "describe a situation", "mô tả một tình huống", "tình huống hành vi",
-        "how did you handle", "làm thế nào bạn"
-    ]):
+    if _is_behavioral(category, question_text):
         return "behavioral"
 
-    if any(kw in category_lower or kw in question_lower for kw in [
-        "system design", "thiết kế hệ thống", "architecture", "kiến trúc", "microservices",
-        "scale", "scaling", "distribute", "phân tán"
-    ]):
+    if _mentions(
+        (
+            "system design", "thiết kế hệ thống", "architecture", "kiến trúc", "microservice", "scale", "scaling",
+            "distribute", "distributed", "phân tán",
+        ),
+        category, question_text,
+    ):
         return "system_design"
 
-    if any(kw in category_lower or kw in question_lower for kw in [
-        "coding", "programming", "algorithm", "dsa", "thuật toán", "code", "debug",
-        "lập trình", "viết hàm", "write a function", "write a program", "viết chương trình",
-        "complexity", "big o", "data structure", "cấu trúc dữ liệu", "sql query", "truy vấn"
-    ]):
+    # Category only: a question can mention "status code", "lập trình viên" or "coding conventions".
+    if _mentions(("coding", "programming", "code", "lập trình"), category) or _mentions(
+        (
+            "algorithm", "dsa", "thuật toán", "debug", "debugging", "write code", "viết code",
+            "viết hàm", "viết một hàm", "write a function", "write a program", "viết chương trình",
+            "viết một chương trình", "dynamic programming", "complexity", "big o",
+            "data structure", "cấu trúc dữ liệu", "sql query", "truy vấn",
+        ),
+        category, question_text,
+    ):
         return "coding"
 
-    if any(kw in category_lower or kw in question_lower for kw in [
-        "product", "strategy", "roadmap", "go-to-market", "gtm", "marketing",
-        "chiến lược", "sản phẩm", "gói sản phẩm", "định vị", "phân khúc"
-    ]) or any(kw in role_lower for kw in ["product", "marketing", "strategist"]):
+    # Category only: a question can mention "dot product", "caching strategy" or "định vị phần tử" (CSS).
+    if _mentions(("product", "strategy", "chiến lược", "sản phẩm", "định vị"), category) or _mentions(
+        (
+            "roadmap", "go to market", "gtm", "marketing", "phân khúc", "product strategy", "product launch",
+            "new product", "product market fit", "chiến lược sản phẩm", "ra mắt sản phẩm", "sản phẩm mới",
+            "gói sản phẩm", "định vị thương hiệu", "định vị sản phẩm",
+        ),
+        category, question_text,
+    ) or _mentions(("product", "marketing", "strategist"), role):
         return "product_strategy"
 
-    if major_lower in ("business", "business_analyst", "finance") or any(kw in category_lower or kw in question_lower for kw in [
-        "case", "business case", "case study", "financial analyst", "investment", "audit", "accountant"
-    ]):
+    # Not "case" or "audit" alone: "use case", "edge case", "audit log".
+    if (major or "").strip().lower() in ("business", "business_analyst", "finance") or _mentions(
+        (
+            "business case", "case study", "case studies", "case interview", "financial analyst", "investment",
+            "financial audit", "internal audit", "accountant",
+        ),
+        category, question_text,
+    ) or _mentions(("audit",), category):
         return "business_case"
 
     return "theory"
@@ -475,6 +536,10 @@ _CRITICAL_FAIL_WARNINGS = {
 }
 
 
+def _is_free_tier(plan_tier: str) -> bool:
+    return str(plan_tier).lower().strip() in ("free", "free_trial")
+
+
 def _format_feedback(result: dict[str, Any], plan_tier: str = "pro") -> str:
     language = "vi" if result.get("language") == "vi" else "en"
     normalized_tier = str(plan_tier).lower().strip()
@@ -530,7 +595,7 @@ def _format_feedback(result: dict[str, Any], plan_tier: str = "pro") -> str:
             
             display_name = _CRITERIA_NAME_VI.get(name, name) if language == "vi" else name
 
-            if normalized_tier in ("free", "free_trial"):
+            if _is_free_tier(plan_tier):
                 # Free/Trial gets basic rubric checklist only (criteria name + assessment level, no details)
                 title = " - ".join(part for part in (display_name, assessment) if part)
                 lines.append(f"- {title}")
@@ -584,7 +649,7 @@ def _format_feedback(result: dict[str, Any], plan_tier: str = "pro") -> str:
                     lines.append(f"- {text}")
 
     # Add upgrade hints if applicable
-    if normalized_tier in ("free", "free_trial"):
+    if _is_free_tier(plan_tier):
         lines.append("")
         lines.append(labels["upgrade_free"])
     elif normalized_tier == "basic":
@@ -643,6 +708,16 @@ def _quick_summary(result: dict[str, Any], language: str) -> str:
 
 
 
+def _rubric_score(value: Any) -> float:
+    try:
+        score = float(value)
+    except (TypeError, ValueError, OverflowError):
+        score = 0.0
+    if isinstance(value, bool) or not 1 <= score <= 5:  # written this way round so that NaN fails too
+        raise ValueError("A criterion score is not a number from 1 to 5.")
+    return score
+
+
 def _normalize_model_response(content: str, request: ScoringRequest) -> dict[str, Any]:
     cleaned = content.strip()
     if cleaned.startswith("```"):
@@ -653,13 +728,16 @@ def _normalize_model_response(content: str, request: ScoringRequest) -> dict[str
     if not isinstance(result, dict):
         raise ValueError("DeepSeek scoring output must be a JSON object.")
 
-    question_type = result.get("question_type") or _detect_task_type(
-        request.category,
-        request.question_text,
-        request.role,
-        request.major,
-    )
-    result["question_type"] = question_type
+    task_type = _detect_task_type(request.category, request.question_text, request.role, request.major)
+    # Kept as the model wrote it, for the evaluation harness. It must not pick the weights.
+    result["question_type"] = result.get("question_type") or task_type
+    if result["question_type"] != task_type:
+        echoed = str(result["question_type"])
+        logger.warning(
+            "Scoring model named question type %s; weights use %s.",
+            echoed if echoed in _TASK_TYPE_WEIGHTS else "unrecognised",  # never log the model's free text
+            task_type,
+        )
     result["language"] = (
         normalize_supported_language(request.preferred_language, "en")
         if request.force_language
@@ -673,8 +751,7 @@ def _normalize_model_response(content: str, request: ScoringRequest) -> dict[str
         elif not isinstance(value, list):
             result[key] = [str(value)]
 
-    base_weights = _TASK_TYPE_WEIGHTS.get(question_type, _TASK_TYPE_WEIGHTS["theory"])
-    adjusted_weights = _adjust_weights_by_level(base_weights, request.level)
+    adjusted_weights = _adjust_weights_by_level(_TASK_TYPE_WEIGHTS[task_type], request.level)
 
     criteria_list = result.get("criteria")
     if criteria_list is None:
@@ -692,17 +769,12 @@ def _normalize_model_response(content: str, request: ScoringRequest) -> dict[str
         item["name"] = normalized_name
 
         score_val = item.get("score")
-        if score_val is not None:
-            if isinstance(score_val, str) and score_val.strip().lower() == "n/a":
-                item["score"] = "N/A"
-            else:
-                try:
-                    item["score"] = float(score_val)
-                    criteria_scores[normalized_name] = item["score"]
-                except (ValueError, TypeError):
-                    item["score"] = "N/A"
-        else:
+        if score_val is None or (isinstance(score_val, str) and score_val.strip().lower() == "n/a"):
             item["score"] = "N/A"
+        else:
+            # Not clamped: a model that answers 8 or 50 uses another scale, and clamping would make that a perfect 5.
+            item["score"] = _rubric_score(score_val)
+            criteria_scores[normalized_name] = item["score"]
 
         item["assessment"] = str(item.get("assessment") or "").strip()
         item["quote"] = str(item.get("quote") or "").strip()
@@ -711,6 +783,9 @@ def _normalize_model_response(content: str, request: ScoringRequest) -> dict[str
         item["missing"] = str(item.get("missing") or "").strip()
         normalized_criteria.append(item)
     result["criteria"] = normalized_criteria
+
+    if not criteria_scores.keys() & adjusted_weights.keys():
+        raise ValueError("The reply scores no rubric criterion.")
 
     # Recalculate score programmatically
     calculated_score = _calculate_overall_score(criteria_scores, adjusted_weights)
@@ -832,6 +907,74 @@ def _fill_missing_criterion_quotes(result: dict[str, Any], answer_text: str) -> 
         if item["quote"]:
             used_quotes.add(item["quote"])
     return result
+
+
+# Three, because a Vietnamese "word" here is one syllable: two would admit a single term such as "hệ thống".
+MIN_QUOTE_WORDS = 3
+# Sounds only. Fillers that are also words ("là", "thì", "like") must match, or a quote could change meaning.
+HESITATION_SOUNDS = {"um", "umm", "uh", "uhm", "erm", "hmm", "ừm", "ờ", "ờm", "à"}
+# \w misses combining marks, which would split NFD Vietnamese. Separators between digits stay, so "500" is not
+# found inside "500.000". The suffix keeps C, C++ and C# apart.
+_QUOTE_WORD = re.compile(r"(?:[\w\u0300-\u036f]|(?<=\d)[.,](?=\d))+[+#%]*")
+
+
+def _quote_words(text: str) -> list[tuple[str, int, int]]:
+    words = (
+        (unicodedata.normalize("NFC", match[0].casefold()), match.start(), match.end())
+        for match in _QUOTE_WORD.finditer(text)
+    )
+    return [word for word in words if word[0] not in HESITATION_SOUNDS]
+
+
+def locate_quote(quote: str, transcript: str, excluded_sources: Iterable[str] = ()) -> tuple[int, int] | None:
+    """Return the (start, end) of `quote` in `transcript`, or None when the transcript does not support it.
+
+    The words must match one unbroken run of the transcript, ignoring case, punctuation, whitespace, NFC/NFD and
+    hesitation sounds. There is no similarity threshold: one changed word or number can reverse the meaning.
+    A quote wholly contained in an excluded source (question, reference answer, rubric) is not evidence.
+    """
+    wanted = [word for word, _, _ in _quote_words(quote)]
+    if len(wanted) < MIN_QUOTE_WORDS:
+        return None
+
+    spoken = _quote_words(transcript)
+    for first in range(len(spoken) - len(wanted) + 1):
+        run = spoken[first:first + len(wanted)]
+        if [word for word, _, _ in run] == wanted:
+            if any(locate_quote(quote, source) for source in excluded_sources):
+                return None
+            return run[0][1], run[-1][2]
+    return None
+
+
+def _verify_criterion_quotes(result: dict[str, Any], request: ScoringRequest) -> dict[str, Any]:
+    """Keep only quotes found in the answer, as the candidate's own words; offsets index `request.answer_text`."""
+    rubric_texts = [text for descriptor in _CRITERIA_DESCRIPTORS.values() for text in descriptor.values()]
+    sources = [request.question_text, request.ideal_answer, *rubric_texts]
+    dropped = 0
+    for item in result["criteria"]:
+        proposed = item["quote"]
+        span = locate_quote(proposed, request.answer_text, sources)
+        if proposed and span is None:
+            dropped += 1
+        start, end = span or (None, None)
+        item["quote"] = request.answer_text[start:end] if span else ""
+        item["quote_verified"] = span is not None
+        item["quote_start"] = start
+        item["quote_end"] = end
+    if dropped:
+        # warning, not info: the app configures no logging, so info lines never reach the output.
+        logger.warning("Scoring dropped %d unsupported criterion quote(s).", dropped)
+    return result
+
+
+def _scored_answer(result: dict[str, Any], plan_tier: str, source: ScoreSource) -> ScoredAnswer:
+    fields = ["name", "assessment"]
+    if not _is_free_tier(plan_tier):
+        fields += ["quote", "quote_verified", "quote_start", "quote_end"]
+    shown = [] if result.get("is_weak_guard") else result["criteria"][:6]
+    criteria = [{field: item[field] for field in fields} for item in shown]
+    return ScoredAnswer(result["score"], _format_feedback(result, plan_tier), criteria, source)
 
 
 def _short_answer_word_limit(language: str) -> int:
@@ -1609,7 +1752,7 @@ def keyword_score_answer(
     return result["score"], _format_feedback(result)
 
 
-async def _score_with_deepseek(request: ScoringRequest) -> tuple[float, str]:
+async def _score_with_deepseek(request: ScoringRequest) -> ScoredAnswer:
     task_type = _detect_task_type(request.category, request.question_text, request.role, request.major)
     base_weights = _TASK_TYPE_WEIGHTS.get(task_type, _TASK_TYPE_WEIGHTS["theory"])
     adjusted_weights = _adjust_weights_by_level(base_weights, request.level)
@@ -1668,8 +1811,7 @@ async def _score_with_deepseek(request: ScoringRequest) -> tuple[float, str]:
         temperature=0.1,
     )
     normalized = _normalize_model_response(response["content"], request)
-    normalized = _fill_missing_criterion_quotes(normalized, request.answer_text)
-    return normalized["score"], _format_feedback(normalized, request.plan_tier)
+    return _scored_answer(_verify_criterion_quotes(normalized, request), request.plan_tier, "model")
 
 
 def _very_short_vietnamese_answer(request: ScoringRequest) -> dict[str, Any] | None:
@@ -1686,7 +1828,7 @@ def _very_short_vietnamese_answer(request: ScoringRequest) -> dict[str, Any] | N
     return _short_answer_result(request, words)
 
 
-async def score_answer(request: ScoringRequest) -> tuple[float, str]:
+async def score_answer(request: ScoringRequest) -> ScoredAnswer:
     sanitized_answer = sanitize_user_text(request.answer_text)
     sanitized_question = sanitize_user_text(request.question_text)
     sanitized_ideal = sanitize_user_text(request.ideal_answer)
@@ -1718,32 +1860,36 @@ async def score_answer(request: ScoringRequest) -> tuple[float, str]:
     )
 
     if not effective_request.answer_text.strip():
-        return (
+        return ScoredAnswer(
             0.0,
             "Bạn chưa cung cấp câu trả lời. Hãy thử lại!"
             if effective_request.preferred_language == "vi"
             else "You have not provided an answer yet. Please try again.",
+            [],
+            "guard",
         )
 
     short_answer = _very_short_vietnamese_answer(effective_request)
     if short_answer is not None:
-        return short_answer["score"], _format_feedback(short_answer, effective_request.plan_tier)
+        return _scored_answer(short_answer, effective_request.plan_tier, "guard")
 
     quick_guard = _quick_guard_result(effective_request)
     if quick_guard is not None:
-        return quick_guard["score"], _format_feedback(quick_guard, effective_request.plan_tier)
+        return _scored_answer(quick_guard, effective_request.plan_tier, "guard")
 
+    reason = "ModelDisabled"
     if _deepseek_is_enabled():
         try:
             return await _score_with_deepseek(effective_request)
-        except (DeepSeekAPIError, ValueError, json.JSONDecodeError) as exc:
-            logger.warning("DeepSeek scoring failed; falling back to heuristic scorer: %s", exc)
-        except Exception:
-            logger.exception("Unexpected DeepSeek scoring failure; falling back to heuristic scorer.")
+        except Exception as exc:
+            # The class only: the message or traceback can hold the provider's response or the candidate's words.
+            reason = type(exc).__name__
+    logger.warning("Scoring fell back to the keyword heuristic: %s", reason)
 
     heuristic = _heuristic_result(effective_request)
     heuristic = _fill_missing_criterion_quotes(heuristic, effective_request.answer_text)
-    return heuristic["score"], _format_feedback(heuristic, effective_request.plan_tier)
+    heuristic = _verify_criterion_quotes(heuristic, effective_request)
+    return _scored_answer(heuristic, effective_request.plan_tier, "fallback")
 
 
 def _deepseek_is_enabled() -> bool:

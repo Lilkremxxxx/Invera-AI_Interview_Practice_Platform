@@ -74,7 +74,7 @@ def sanitize_user_text(text: str | None) -> str:
     normalized_chars: list[str] = []
     for char in cleaned:
         category = unicodedata.category(char)
-        if category.startswith("C"):
+        if category.startswith("C") and not char.isspace():  # a line break is a control character too
             continue
         if category.startswith("S") and char not in ALLOWED_SYMBOLS:
             normalized_chars.append(" ")

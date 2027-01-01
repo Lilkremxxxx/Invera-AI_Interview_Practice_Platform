@@ -1,0 +1,18 @@
+import type { TelemetryLanguage } from './types';
+
+export const getTelemetryCopy = (language: TelemetryLanguage) => ({
+  startCamera: language === 'vi' ? 'Bật Camera' : 'Start Camera',
+  stopCamera: language === 'vi' ? 'Tắt Camera' : 'Stop Camera',
+  initializing: language === 'vi' ? 'Đang khởi tạo Camera & AI...' : 'Initializing Camera & AI...',
+  error: language === 'vi' ? 'Không thể mở camera. Quay lại chế độ ghi âm.' : 'Camera error. Falling back to audio.',
+  loadingModels: language === 'vi' ? 'Đang tải mô hình học máy (MediaPipe)...' : 'Loading machine learning models...',
+  expressionHappy: language === 'vi' ? 'Biểu cảm: Thân thiện' : 'Expression: Friendly',
+  expressionNeutral: language === 'vi' ? 'Biểu cảm: Bình thường' : 'Expression: Neutral',
+  expressionSurprised: language === 'vi' ? 'Biểu cảm: Ngạc nhiên' : 'Expression: Surprised',
+  expressionStressed: language === 'vi' ? 'Biểu cảm: Căng thẳng' : 'Expression: Stressed',
+  gesturesLabel: language === 'vi' ? 'Cử chỉ:' : 'Gestures:',
+  paceLabel: language === 'vi' ? 'Tốc độ:' : 'Pace:',
+  confidenceLabel: language === 'vi' ? 'Tự tin:' : 'Confidence:',
+});
+
+export type TelemetryCopy = ReturnType<typeof getTelemetryCopy>;

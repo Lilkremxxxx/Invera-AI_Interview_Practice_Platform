@@ -1,0 +1,7 @@
+# The repository root ignores *.md except README.md.
+!*.md
+
+# Real answers, and the model replies that quote them, stay out of git.
+data/
+cache/
+results/
