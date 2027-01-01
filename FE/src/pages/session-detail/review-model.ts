@@ -1,5 +1,6 @@
 import { ApiError, getLocalizedQuestionText, type AnswerOut, type QuestionOut, type ScoreSource, type SessionDetail } from '@/lib/api';
 import { parseStructuredFeedback, type FeedbackCriterion, type ParsedFeedback } from '@/lib/feedback';
+import { questionNumber } from '@/lib/interview-progress';
 import { locateQuote } from '@/lib/quote';
 
 export type ReviewLanguage = 'vi' | 'en';
@@ -17,7 +18,7 @@ const POLL_INTERVAL_MS = 3000;
 
 export interface ReviewTurn {
   key: string;
-  /** Position of the main answer, from 1. A follow-up shares the number of its answer. */
+  /** Place of the question in the session, from 1. A follow-up shares the number of its answer. */
   number: number;
   isFollowUp: boolean;
   question: QuestionOut | undefined;
@@ -93,12 +94,14 @@ export function overallScore(session: SessionDetail) {
 }
 
 export function buildTurns(session: SessionDetail, language: ReviewLanguage): ReviewTurn[] {
+  const questionIds = session.questions.map(({ id }) => id);
   return session.answers.flatMap((answer, index) => {
+    const number = questionNumber(questionIds, answer.question_id, index);
     const question = session.questions.find(({ id }) => id === answer.question_id);
     const status = answerStatus(answer);
     const turn: ReviewTurn = {
       key: answer.id,
-      number: index + 1,
+      number,
       isFollowUp: false,
       question,
       questionText: question ? getLocalizedQuestionText(question, language) : null,
@@ -115,7 +118,7 @@ export function buildTurns(session: SessionDetail, language: ReviewLanguage): Re
     const followUpStatus = followUpText ? turnStatus(followUpText, answer.follow_up_feedback, answer.follow_up_score_source) : 'unanswered';
     return [turn, {
       key: `${answer.id}-follow-up`,
-      number: index + 1,
+      number,
       isFollowUp: true,
       question: undefined,
       questionText: answer.follow_up_question_text,

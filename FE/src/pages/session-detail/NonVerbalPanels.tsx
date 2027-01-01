@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'react';
 
 import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
-import type { AnswerOut } from '@/lib/api';
+import type { AnswerOut, QuestionOut } from '@/lib/api';
 import { buildTelemetryImprovementSummary, buildTelemetryProgressSeries } from '@/lib/interview-progress';
 import type { ReviewCopy } from './copy';
 import { averageCameraTelemetry } from './review-model';
@@ -12,8 +12,8 @@ const ProgressChart = lazy(() => import('./ProgressChart'));
 
 const signed = (value: number, unit = '') => `${value > 0 ? '+' : ''}${value}${unit}`;
 
-function ProgressPanel({ answers, copy }: { answers: AnswerOut[]; copy: ReviewCopy }) {
-  const points = buildTelemetryProgressSeries(answers);
+function ProgressPanel({ questions, answers, copy }: { questions: QuestionOut[]; answers: AnswerOut[]; copy: ReviewCopy }) {
+  const points = buildTelemetryProgressSeries(answers, questions.map(({ id }) => id));
   if (points.length === 0) return null;
   const { gazeDelta, postureDelta, confidenceDelta, fillersDelta } = buildTelemetryImprovementSummary(points);
 
@@ -84,10 +84,15 @@ function CameraPanel({ answers, copy }: { answers: AnswerOut[]; copy: ReviewCopy
   );
 }
 
-export function NonVerbalPanels({ answers, mode, copy }: { answers: AnswerOut[]; mode: string; copy: ReviewCopy }) {
+export function NonVerbalPanels({ questions, answers, mode, copy }: {
+  questions: QuestionOut[];
+  answers: AnswerOut[];
+  mode: string;
+  copy: ReviewCopy;
+}) {
   return (
     <>
-      <ProgressPanel answers={answers} copy={copy} />
+      <ProgressPanel questions={questions} answers={answers} copy={copy} />
       {mode === 'camera' && <CameraPanel answers={answers} copy={copy} />}
     </>
   );

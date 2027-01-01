@@ -10,7 +10,7 @@ import {
   reviewState,
   speakingStats,
 } from '../pages/session-detail/review-model';
-import { answer, failedAnswer, freeFeedback, pendingAnswer, proFeedback, session } from './review-fixtures';
+import { answer, failedAnswer, freeFeedback, pendingAnswer, proFeedback, question, session } from './review-fixtures';
 
 const apiError = (status: number) => new ApiError('x', status);
 const stateOf = (fields: Parameters<typeof session>[0]) =>
@@ -95,6 +95,12 @@ describe('buildTurns', () => {
       ['a2', 2, false, 'scored'],
       ['a2-follow-up', 2, true, 'unanswered'],
     ]);
+  });
+
+  it('numbers an answer by its question in the session, so a skipped question keeps its number', () => {
+    const questions = [question(1, 'Một?'), question(2, 'Hai?'), question(3, 'Ba?')];
+    const turns = buildTurns(session({ questions, answers: [answer('a3', 3, { follow_up_question_text: 'Sau đó?' }), answer('a1', 1)] }), 'vi');
+    expect(turns.map(({ key, number }) => [key, number])).toEqual([['a3', 3], ['a3-follow-up', 3], ['a1', 1]]);
   });
 });
 
