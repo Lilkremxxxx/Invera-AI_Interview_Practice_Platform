@@ -1,4 +1,4 @@
-import { CornerDownRight } from 'lucide-react';
+import { ChevronDown, CornerDownRight } from 'lucide-react';
 
 import { LevelBadge } from '@/components/feedback/LevelBadge';
 import type { ReviewCopy } from './copy';
@@ -51,9 +51,10 @@ function Criterion({ group, language, copy, onShow }: {
       </div>
       <Mention mention={weakest} copy={copy} onShow={onShow} />
       {others.length > 0 && (
-        <details>
-          <summary className="flex min-h-11 cursor-pointer items-center rounded-md text-sm font-medium text-foreground underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <details className="group">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-md text-sm font-medium text-foreground underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             {copy.otherAnswers(others.length)}
+            <ChevronDown className="h-4 w-4 group-open:rotate-180" aria-hidden />
           </summary>
           <ul className="mt-2 space-y-5 border-l-2 border-border pl-4">
             {others.map((mention) => (

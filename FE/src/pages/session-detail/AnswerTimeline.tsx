@@ -3,6 +3,7 @@ import { Loader2 } from 'lucide-react';
 import { StructuredFeedback } from '@/components/feedback/StructuredFeedback';
 import { Progress } from '@/components/ui/progress';
 import { getLocalizedQuestionCategory } from '@/lib/api';
+import { difficulties } from '@/lib/mock-data';
 import { formatScore, toScoreProgress } from '@/lib/score';
 import { cn } from '@/lib/utils';
 import type { ReviewCopy } from './copy';
@@ -52,7 +53,7 @@ function Turn({ turn, language, copy, highlight }: {
       {score !== null && <Progress aria-hidden value={toScoreProgress(score)} className="h-1.5" />}
       {question && (
         <p className="text-sm text-muted-foreground">
-          <span className="capitalize">{question.difficulty}</span> • {getLocalizedQuestionCategory(question, language)}
+          {difficulties.find(({ id }) => id === question.difficulty)?.name[language] ?? question.difficulty} • {getLocalizedQuestionCategory(question, language)}
         </p>
       )}
       {(transcript || status === 'scored') && (

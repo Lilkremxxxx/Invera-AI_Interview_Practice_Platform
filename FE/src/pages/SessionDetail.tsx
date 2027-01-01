@@ -44,13 +44,16 @@ const SessionDetail = () => {
       <ReviewNotice state={state} turns={turns} copy={copy} />
       {state !== 'empty' && (
         <div className="grid items-start gap-10 xl:grid-cols-2">
-          <CriteriaPanel
-            groups={groupCriteria(turns, language)}
-            upgradeHint={turns.find((turn) => turn.feedback?.upgradeHint)?.feedback?.upgradeHint}
-            language={language}
-            copy={copy}
-            onShow={({ turn, range }) => range && setHighlight({ turnKey: turn.key, range })}
-          />
+          {/* Stays in view next to the answers, so a quote is never far from its transcript. */}
+          <div className="min-w-0 xl:sticky xl:top-6 xl:max-h-[calc(100vh-3rem)] xl:overflow-y-auto xl:p-1">
+            <CriteriaPanel
+              groups={groupCriteria(turns, language)}
+              upgradeHint={turns.find((turn) => turn.feedback?.upgradeHint)?.feedback?.upgradeHint}
+              language={language}
+              copy={copy}
+              onShow={({ turn, range }) => range && setHighlight({ turnKey: turn.key, range })}
+            />
+          </div>
           <div className="min-w-0 space-y-10">
             {stats && <SpeakingIndicators stats={stats} copy={copy} />}
             <AnswerTimeline turns={turns} language={language} copy={copy} highlight={highlight} />

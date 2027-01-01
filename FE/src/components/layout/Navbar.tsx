@@ -33,7 +33,7 @@ export const Navbar = () => {
           {/* Logo */}
           <Link 
             to="/" 
-            className="flex items-center gap-2.5 group focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 rounded-lg"
+            className="flex min-h-11 items-center gap-2.5 group focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 rounded-lg"
           >
             <BrandIcon className="w-9 h-9 shadow-md transition-transform group-hover:-translate-y-0.5" />
             <span className="font-bold text-xl text-foreground group-hover:text-accent transition-colors">
@@ -72,7 +72,7 @@ export const Navbar = () => {
             >
               <Globe className="w-3.5 h-3.5 text-teal-800 dark:text-accent" />
               <span className={language === 'vi' ? 'text-teal-800 dark:text-accent font-bold font-sans' : 'text-muted-foreground'}>VI</span>
-              <span className="text-border/60">|</span>
+              <span aria-hidden className="text-border/60">|</span>
               <span className={language === 'en' ? 'text-teal-800 dark:text-accent font-bold font-sans' : 'text-muted-foreground'}>EN</span>
             </button>
             <Button 

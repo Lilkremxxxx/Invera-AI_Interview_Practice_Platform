@@ -52,7 +52,7 @@ function parseEvaluationReport(text: string): ParsedSection[] {
 
     if (currentSection) {
       // Clean the line: remove heading markers, but keep list markers for rendering.
-      let clean = trimmed.replace(/^#{1,3}\s*/, '').trim();
+      const clean = trimmed.replace(/^#{1,3}\s*/, '').trim();
       if (clean) currentSection.lines.push(clean);
     }
   }
@@ -90,7 +90,7 @@ function normalizeLine(line: string): string {
 }
 
 function stripBulletMarker(line: string): string {
-  return normalizeLine(line).replace(/^[\*\-]\s+/, '').trim();
+  return normalizeLine(line).replace(/^[*-]\s+/, '').trim();
 }
 
 function extractScore(section: ParsedSection): number | null {

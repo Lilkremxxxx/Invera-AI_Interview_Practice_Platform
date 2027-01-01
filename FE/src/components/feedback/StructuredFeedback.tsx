@@ -4,7 +4,6 @@ import {
   CheckCircle2,
   CircleHelp,
   ListChecks,
-  Sparkles,
   Target,
   TrendingUp,
 } from 'lucide-react';
@@ -49,20 +48,18 @@ function FeedbackListCard({
   title,
   items,
   icon,
-  toneClass,
 }: {
   title: string;
   items: string[];
   icon: React.ReactNode;
-  toneClass: string;
 }) {
   if (items.length === 0) {
     return null;
   }
 
   return (
-    <div className={cn('rounded-2xl border p-4 md:p-5', toneClass)}>
-      <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground">
+    <div>
+      <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-foreground">
         {icon}
         <span>{title}</span>
       </div>
@@ -99,23 +96,9 @@ export function StructuredFeedback({ feedback, hideCriteria = false, className }
   return (
     <div className={cn('space-y-4', className)}>
       {parsed.summary && (
-        <div className="rounded-2xl border border-accent/30 bg-accent/5 p-4 md:p-5">
-          <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-teal-800 dark:text-accent">
-            <Sparkles className="h-4 w-4" />
-            <span>{parsed.language === 'vi' ? 'Tóm tắt nhanh' : 'Quick summary'}</span>
-          </div>
-          <ul className="space-y-2 text-sm leading-7 text-foreground">
-            <li className="flex gap-2">
-              <span className="mt-2 h-1.5 w-1.5 flex-shrink-0 rounded-full bg-current opacity-70" />
-              <span><strong>{copy.summary}:</strong> {parsed.summary}</span>
-            </li>
-            {parsed.summaryGaps && (
-              <li className="flex gap-2">
-                <span className="mt-2 h-1.5 w-1.5 flex-shrink-0 rounded-full bg-current opacity-70" />
-                <span><strong>{copy.gaps}:</strong> {parsed.summaryGaps}</span>
-              </li>
-            )}
-          </ul>
+        <div className="space-y-2 text-sm leading-7 text-foreground">
+          <p><strong>{copy.summary}:</strong> {parsed.summary}</p>
+          {parsed.summaryGaps && <p><strong>{copy.gaps}:</strong> {parsed.summaryGaps}</p>}
         </div>
       )}
 
@@ -129,7 +112,7 @@ export function StructuredFeedback({ feedback, hideCriteria = false, className }
       {!hideCriteria && parsed.criteria.length > 0 && (
         <div className="rounded-2xl border bg-card/80 p-4 md:p-5">
           <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-foreground">
-            <Target className="h-4 w-4 text-accent" />
+            <Target className="h-4 w-4 text-teal-800 dark:text-accent" />
             <span>{parsed.language === 'vi' ? 'Tiêu chí chấm' : 'Scoring criteria'}</span>
           </div>
           <div className="grid gap-3">
@@ -165,26 +148,22 @@ export function StructuredFeedback({ feedback, hideCriteria = false, className }
         <FeedbackListCard
           title={copy.strengths}
           items={parsed.strengths}
-          icon={<CheckCircle2 className="h-4 w-4 text-success" />}
-          toneClass="border-success/20 bg-success/5"
+          icon={<CheckCircle2 className="h-4 w-4 text-emerald-700 dark:text-success" />}
         />
         <FeedbackListCard
           title={copy.gaps}
           items={parsed.gaps}
-          icon={<AlertCircle className="h-4 w-4 text-warning" />}
-          toneClass="border-warning/20 bg-warning/5"
+          icon={<AlertCircle className="h-4 w-4 text-amber-700 dark:text-warning" />}
         />
         <FeedbackListCard
           title={copy.improvements}
           items={parsed.improvements}
-          icon={<TrendingUp className="h-4 w-4 text-accent" />}
-          toneClass="border-accent/20 bg-accent/5"
+          icon={<TrendingUp className="h-4 w-4 text-teal-800 dark:text-accent" />}
         />
         <FeedbackListCard
           title={copy.outline}
           items={parsed.betterOutline}
-          icon={<ListChecks className="h-4 w-4 text-info" />}
-          toneClass="border-info/20 bg-info/5"
+          icon={<ListChecks className="h-4 w-4 text-sky-700 dark:text-info" />}
         />
       </div>
 
@@ -192,7 +171,6 @@ export function StructuredFeedback({ feedback, hideCriteria = false, className }
         title={copy.followUp}
         items={parsed.followUp}
         icon={<CircleHelp className="h-4 w-4 text-foreground" />}
-        toneClass="border-border bg-muted/30"
       />
 
       {!hideCriteria && parsed.upgradeHint && <p className="text-sm text-muted-foreground">{parsed.upgradeHint}</p>}
