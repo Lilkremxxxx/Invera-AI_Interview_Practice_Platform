@@ -121,3 +121,25 @@ def test_the_report_says_when_the_previous_session_has_no_average(monkeypatch, l
 
     metrics = _report_prompt(monkeypatch, language=language, previous_average=None)[1]["previous_session_metrics"]
     assert "None" not in metrics
+
+
+PAUSE_WORDS = re.compile(r"pause|khoảng dừng", re.IGNORECASE)
+
+
+@pytest.mark.parametrize("language", ["vi", "en"])
+def test_the_report_does_not_mention_pauses_that_were_not_measured(monkeypatch, language):
+    system, payload = _report_prompt(monkeypatch, language=language)
+
+    assert not PAUSE_WORDS.search(system)
+    assert not PAUSE_WORDS.search(json.dumps(payload, ensure_ascii=False))
+    assert payload["interview_session"][0]["telemetry"] == {"fillerWordsCount": 2}
+
+
+@pytest.mark.parametrize("language, label", [("vi", "dừng dài"), ("en", "Long Pauses")])
+def test_the_report_keeps_pauses_that_were_measured(monkeypatch, language, label):
+    system, payload = _report_prompt(monkeypatch, language=language, pauses=4, previous_pauses=3)
+
+    assert PAUSE_WORDS.search(system)
+    assert re.search(rf"{label}.*: 4", payload["current_session_metrics"])
+    assert re.search(rf"{label}.*: 3", payload["previous_session_metrics"])
+    assert payload["interview_session"][0]["telemetry"] == {"longPausesCount": 4, "fillerWordsCount": 2}

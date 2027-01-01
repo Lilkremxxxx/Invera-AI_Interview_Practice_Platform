@@ -208,6 +208,10 @@ async def generate_session_evaluation_and_plan(
             
             avg_p_score = f"{prev_session['avg_score']}/10" if prev_session["avg_score"] is not None else "N/A"
 
+            p_pause_line = ""
+            if p_pauses:
+                p_pause_line = f"\n- Tổng số khoảng dừng dài: {p_pauses}" if language == "vi" else f"\n- Total Long Pauses: {p_pauses}"
+
             if language == "vi":
                 prev_session_text = f"""
 ### Số liệu ở Phiên luyện tập trước (ID: {prev_session['id']}, Vai trò: {prev_session['role']}):
@@ -216,8 +220,7 @@ async def generate_session_evaluation_and_plan(
 - Biểu cảm thân thiện (Smile): {f"{int(avg_p_smile * 100)}%" if avg_p_smile is not None else "N/A"}
 - Tư thế ngồi thẳng (Posture): {f"{int(avg_p_posture * 100)}%" if avg_p_posture is not None else "N/A"}
 - Tốc độ nói: {f"{int(avg_p_wpm)} WPM" if avg_p_wpm is not None else "N/A"}
-- Tổng số từ thừa: {p_fillers}
-- Tổng số khoảng dừng dài: {p_pauses}
+- Tổng số từ thừa: {p_fillers}{p_pause_line}
 """
             else:
                 prev_session_text = f"""
@@ -227,8 +230,7 @@ async def generate_session_evaluation_and_plan(
 - Friendly Expression (Smile): {f"{int(avg_p_smile * 100)}%" if avg_p_smile is not None else "N/A"}
 - Body Posture Score: {f"{int(avg_p_posture * 100)}%" if avg_p_posture is not None else "N/A"}
 - Speaking Pace: {f"{int(avg_p_wpm)} WPM" if avg_p_wpm is not None else "N/A"}
-- Total Filler Words: {p_fillers}
-- Total Long Pauses: {p_pauses}
+- Total Filler Words: {p_fillers}{p_pause_line}
 """
 
     # 3. Calculate current session averages
@@ -273,6 +275,9 @@ async def generate_session_evaluation_and_plan(
                 c_tension.append(telemetry_dict["avgTensionScore"])
             c_fillers += telemetry_dict.get("fillerWordsCount", 0)
             c_pauses += telemetry_dict.get("longPausesCount", 0)
+            # The interview room cannot measure pauses and always sends 0, so a 0 must not reach the report.
+            if not telemetry_dict.get("longPausesCount"):
+                telemetry_dict.pop("longPausesCount", None)
 
         history.append({
             "question": r["question_text"],
@@ -291,14 +296,22 @@ async def generate_session_evaluation_and_plan(
     avg_c_yaw = sum(c_yaw)/len(c_yaw) if c_yaw else None
     avg_c_tension = sum(c_tension)/len(c_tension) if c_tension else None
 
+    pause_line = pause_topic = pause_task = ""
+    if c_pauses and language == "vi":
+        pause_line = f"\n- Tổng số khoảng dừng dài (>3.5s): {c_pauses} lần"
+        pause_topic = ", khoảng dừng"
+        pause_task = "- Phân tích Khoảng dừng dài (Long Pauses): Phân tích xem các khoảng dừng có tự nhiên không.\n"
+    elif c_pauses:
+        pause_line = f"\n- Total Long Pauses: {c_pauses}"
+        pause_task = "- Long Pauses: Evaluation of pauses (>3s) and whether they are natural.\n"
+
     if language == "vi":
         curr_metrics_text = f"""Số liệu thống kê Non-Verbal và Speech phiên hiện tại:
 - Giao tiếp mắt: {f"{int(avg_c_gaze * 100)}% thời gian" if avg_c_gaze is not None else "N/A"}
 - Biểu cảm thân thiện (Smile): {f"{int(avg_c_smile * 100)}% thời gian" if avg_c_smile is not None else "N/A"}
 - Tư thế đúng (Posture): {f"{int(avg_c_posture * 100)}% thời gian" if avg_c_posture is not None else "N/A"}
 - Tốc độ nói: {f"{int(avg_c_wpm)} từ/phút (WPM)" if avg_c_wpm is not None else "N/A"}
-- Tổng số từ thừa (Filler words): {c_fillers} từ
-- Tổng số khoảng dừng dài (>3.5s): {c_pauses} lần
+- Tổng số từ thừa (Filler words): {c_fillers} từ{pause_line}
 - Tỉ lệ chớp mắt (Blink): {f"{int(avg_c_blink * 100)}%" if avg_c_blink is not None else "N/A"} (cao = căng thẳng)
 - Độ lắc đầu (Head Yaw): {f"{avg_c_yaw:.1f}" if avg_c_yaw is not None else "N/A"} (cao = thiếu tập trung)
 - Độ căng thẳng (Tension): {f"{int(avg_c_tension * 100)}%" if avg_c_tension is not None else "N/A"} (cao = stress)"""
@@ -308,8 +321,7 @@ async def generate_session_evaluation_and_plan(
 - Friendly Expression (Smile): {f"{int(avg_c_smile * 100)}%" if avg_c_smile is not None else "N/A"}
 - Body Posture Score: {f"{int(avg_c_posture * 100)}%" if avg_c_posture is not None else "N/A"}
 - Speaking Pace: {f"{int(avg_c_wpm)} WPM" if avg_c_wpm is not None else "N/A"}
-- Total Filler Words: {c_fillers}
-- Total Long Pauses: {c_pauses}
+- Total Filler Words: {c_fillers}{pause_line}
 - Blink Ratio: {f"{int(avg_c_blink * 100)}%" if avg_c_blink is not None else "N/A"} (high = nervousness)
 - Head Movement (Yaw): {f"{avg_c_yaw:.1f}" if avg_c_yaw is not None else "N/A"} (high = distraction)
 - Tension Score: {f"{int(avg_c_tension * 100)}%" if avg_c_tension is not None else "N/A"} (high = stress)"""
@@ -318,7 +330,7 @@ async def generate_session_evaluation_and_plan(
     if language == "vi":
         system_prompt = (
             "Bạn là một chuyên gia đánh giá kỹ năng phỏng vấn tuyển dụng chuyên nghiệp.\n"
-            "Hãy dựa trên danh sách các câu hỏi, câu trả lời, điểm số, nhận xét chi tiết của AI và các số liệu thống kê Non-Verbal / Speech (Giao tiếp mắt, tư thế, khung hình, tốc độ nói, từ thừa, khoảng dừng) của ứng viên để:\n"
+            f"Hãy dựa trên danh sách các câu hỏi, câu trả lời, điểm số, nhận xét chi tiết của AI và các số liệu thống kê Non-Verbal / Speech (Giao tiếp mắt, tư thế, khung hình, tốc độ nói, từ thừa{pause_topic}) của ứng viên để:\n"
             "1. Tạo một Báo cáo đánh giá (Evaluation Report) chi tiết bằng tiếng Việt.\n"
             "2. Tạo một Kế hoạch luyện tập (Practice Plan) chi tiết bằng tiếng Việt.\n\n"
             "Báo cáo đánh giá (Evaluation Report) PHẢI được cấu trúc rõ ràng thành 6 phần chính sau đây:\n\n"
@@ -329,7 +341,7 @@ async def generate_session_evaluation_and_plan(
             "### 2. Verbal Delivery (Kỹ năng diễn đạt và Giọng nói)\n"
             "- BẮT BUỘC phải nhắc trực tiếp chỉ số Tốc độ nói (Speaking Pace / WPM) nếu có dữ liệu, không được bỏ qua.\n"
             "- Phân tích Từ thừa (Filler Words): Nhận xét số lượng từ thừa (như à, ừ, thì, là, kiểu, like, you know...) và cách khắc phục.\n"
-            "- Phân tích Khoảng dừng dài (Long Pauses): Phân tích xem các khoảng dừng có tự nhiên không.\n\n"
+            f"{pause_task}\n"
             "### 3. Interview Performance (Nội dung và Cấu trúc trả lời)\n"
             "- Đánh giá mức độ trả lời đúng trọng tâm câu hỏi.\n"
             "- Đánh giá việc áp dụng cấu trúc câu trả lời (nếu áp dụng theo cấu trúc STAR hoặc logic mạch lạc thì ghi nhận điểm cộng, không bắt buộc).\n"
@@ -366,7 +378,7 @@ async def generate_session_evaluation_and_plan(
             "### 2. Verbal Delivery (Speech delivery and audio feedback)\n"
             "- You MUST explicitly mention Speaking Pace (WPM) when telemetry is present.\n"
             "- Filler Words: Total counts of filler words (uh, um, like, you know...) and ways to reduce them.\n"
-            "- Long Pauses: Evaluation of pauses (>3s) and whether they are natural.\n\n"
+            f"{pause_task}\n"
             "### 3. Interview Performance (Content quality and structure)\n"
             "- Relevance and accuracy of answers.\n"
             "- Evaluation of answer structure (bonus points if STAR or logical structure is applied, not mandatory).\n"
