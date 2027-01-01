@@ -29,7 +29,6 @@ export function useSpeechDelivery({ isRecording, answerText, language }: UseSpee
   useEffect(() => {
     if (!isRecording) {
       recordingSecondsRef.current = 0;
-      recordingStartedAtRef.current = 0;
       lastWordCountRef.current = 0;
       lastSpeechTimeRef.current = Date.now();
       setSpeechWpm(0);
@@ -38,9 +37,7 @@ export function useSpeechDelivery({ isRecording, answerText, language }: UseSpee
       return;
     }
 
-    if (recordingStartedAtRef.current === 0) {
-      recordingStartedAtRef.current = Date.now();
-    }
+    recordingStartedAtRef.current = Date.now();
 
     const interval = setInterval(() => {
       recordingSecondsRef.current += 1;
@@ -76,9 +73,8 @@ export function useSpeechDelivery({ isRecording, answerText, language }: UseSpee
     setFillerCount(countFillerWords(answerText || '', language));
   }, [answerText, language, isRecording]);
 
-  const getRecordingDurationSec = () => (recordingStartedAtRef.current > 0
-    ? Math.max(1, Math.round((Date.now() - recordingStartedAtRef.current) / 1000))
-    : recordingSecondsRef.current);
+  // Read from the recorder's onstop, which comes after isRecording has turned false.
+  const getRecordingDurationSec = () => Math.max(1, Math.round((Date.now() - recordingStartedAtRef.current) / 1000));
 
   return { stats: { speechWpm, fillerCount, pauseCount }, recordingSecondsRef, getRecordingDurationSec };
 }

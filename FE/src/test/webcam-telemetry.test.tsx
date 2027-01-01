@@ -28,8 +28,11 @@ class FakeMediaRecorder {
   start = vi.fn(() => { this.state = "recording"; });
   stop = vi.fn(() => {
     this.state = "inactive";
-    this.ondataavailable?.({ data: new Blob(["tail"]) });
-    this.onstop?.();
+    // Like a real recorder: both events come later, after React has run the effects of the same update.
+    queueMicrotask(() => {
+      this.ondataavailable?.({ data: new Blob(["tail"]) });
+      this.onstop?.();
+    });
   });
   constructor(public stream: MediaStream, public options: MediaRecorderOptions) {
     FakeMediaRecorder.instances.push(this);
@@ -272,6 +275,7 @@ describe("WebcamTelemetry", () => {
       recorder.ondataavailable!({ data: new Blob(["head-"]) });
       recorder.ondataavailable!({ data: new Blob([]) });
       rerender(ui());
+      await settle();
       expect(onRecordingChunk).toHaveBeenCalledTimes(2);
       expect(onRecordingStop).toHaveBeenCalledTimes(1);
       const [blob] = onRecordingStop.mock.calls[0];
@@ -295,12 +299,13 @@ describe("WebcamTelemetry", () => {
       rerender(ui({ isRecording: true }));
       await seconds(3);
       rerender(ui());
+      await settle();
       expect(onRecordingStop.mock.calls[0][1]).toEqual({
         gazeRatio: 1, smileRatio: 0, slouchRatio: 0, handGestures: 0, fidgetRatio: 0,
         happyRatio: 0, stressedRatio: 0, neutralRatio: 1, surprisedRatio: 0,
         speakingPace: 0, fillerWordsCount: 0, longPausesCount: 0,
         bodyPostureScore: 1, presentationConfidence: 55,
-        blinkRatio: 0, avgHeadYaw: 0, avgTensionScore: 0, recordingDurationSec: 0,
+        blinkRatio: 0, avgHeadYaw: 0, avgTensionScore: 0, recordingDurationSec: 3,
       });
     });
 
@@ -318,6 +323,7 @@ describe("WebcamTelemetry", () => {
       await analyse(noFace, noPose);
       await seconds(2);
       rerender(ui());
+      await settle();
       expect(onRecordingStop.mock.calls[0][1]).toMatchInlineSnapshot(`
         {
           "avgHeadYaw": 2.8,
@@ -332,7 +338,7 @@ describe("WebcamTelemetry", () => {
           "longPausesCount": 0,
           "neutralRatio": 0.5,
           "presentationConfidence": 42,
-          "recordingDurationSec": 0,
+          "recordingDurationSec": 2,
           "slouchRatio": 0.17,
           "smileRatio": 0.17,
           "speakingPace": 0,
@@ -342,22 +348,29 @@ describe("WebcamTelemetry", () => {
       `);
     });
 
-    it("keeps the speech numbers from the moment recording started, and a zero duration", async () => {
+    it("sends the duration, but the speech numbers from the moment recording started", async () => {
       const { rerender } = await openCamera();
       rerender(ui({ isRecording: true, answerText: "um so I built it" }));
       await seconds(10);
       expect(screen.getByText("30 WPM")).toBeInTheDocument();
       rerender(ui({ answerText: "um so I built it" }));
+      await settle();
       expect(onRecordingStop.mock.calls[0][1]).toMatchObject({
-        speakingPace: 0, fillerWordsCount: 0, longPausesCount: 0, recordingDurationSec: 0,
+        speakingPace: 0, fillerWordsCount: 0, longPausesCount: 0, recordingDurationSec: 10,
       });
+
+      rerender(ui({ isRecording: true }));
+      await seconds(4);
+      rerender(ui());
+      await settle();
+      expect(onRecordingStop.mock.calls[1][1].recordingDurationSec).toBe(4);
     });
 
     it("reports the real duration when the recorder stops on its own", async () => {
       const { rerender } = await openCamera();
       rerender(ui({ isRecording: true }));
       await seconds(7);
-      act(() => FakeMediaRecorder.instances[0].stop());
+      await act(async () => FakeMediaRecorder.instances[0].stop());
       expect(onRecordingStop.mock.calls[0][1].recordingDurationSec).toBe(7);
     });
   });
