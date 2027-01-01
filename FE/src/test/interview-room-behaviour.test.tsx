@@ -282,7 +282,7 @@ describe("InterviewRoom behaviour", () => {
       expect(mocks.webcam.props?.isRecording).toBe(false);
     });
 
-    it("drives the webcam, stops its tracks, uploads the video and advances", async () => {
+    it("drives the webcam, uploads the video, advances and keeps the camera for the next question", async () => {
       await openRoom(buildSession({ mode: "camera" }));
       const stream = liveStream();
       act(() => mocks.webcam.props!.onCameraReady(stream));
@@ -292,7 +292,6 @@ describe("InterviewRoom behaviour", () => {
       onRecordingStart(stream);
 
       await click(/^stop$/i);
-      expect(stream.tracks[0].stop).toHaveBeenCalledTimes(1);
       expect(mocks.webcam.props?.isRecording).toBe(false);
 
       await act(async () => onRecordingStop(new Blob(["video"]), TELEMETRY));
@@ -302,6 +301,11 @@ describe("InterviewRoom behaviour", () => {
       ]);
       expect(screen.getByText("Question 2 / 2")).toBeInTheDocument();
       expect(getUserMedia).not.toHaveBeenCalled();
+
+      expect(stream.tracks[0].stop).not.toHaveBeenCalled();
+      await click(/^record$/i);
+      expect(mocks.webcam.props?.isRecording).toBe(true);
+      expect(mocks.toast).not.toHaveBeenCalled();
     });
 
     it("advances without uploading when the recording is empty", async () => {

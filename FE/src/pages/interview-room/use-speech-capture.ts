@@ -106,7 +106,6 @@ export function useSpeechCapture({
 
   const handleVideoRecorded = (videoBlob: Blob, telemetry: TelemetryData) => {
     setIsRecording(false);
-    stopTracks();
 
     const questionId = question.id;
     if (videoBlob.size && sessionId) {
@@ -191,8 +190,8 @@ export function useSpeechCapture({
 
   const stop = () => {
     if (mode === 'camera') {
+      // WebcamTelemetry stops its recorder on this; the camera stays open for the next question.
       setIsRecording(false);
-      stopTracks();
       return;
     }
     const recorder = mediaRecorderRef.current;
