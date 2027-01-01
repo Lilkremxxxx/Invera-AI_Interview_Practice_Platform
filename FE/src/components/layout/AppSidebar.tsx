@@ -163,7 +163,16 @@ export const AppSidebar = () => {
               <Menu className="h-5 w-5" />
             </Button>
           </SheetTrigger>
-          <SheetContent side="left" aria-describedby={undefined} className="w-64 border-sidebar-border bg-sidebar p-0 text-sidebar-foreground">
+          <SheetContent
+            side="left"
+            aria-describedby={undefined}
+            className="w-64 border-sidebar-border bg-sidebar p-0 text-sidebar-foreground"
+            // By default Radix skips links, which puts the focus on the sign-out button.
+            onOpenAutoFocus={(event) => {
+              event.preventDefault();
+              (event.currentTarget as HTMLElement).querySelector('a')?.focus();
+            }}
+          >
             <SheetTitle className="sr-only">{t('sidebar', 'menu')}</SheetTitle>
             {content}
           </SheetContent>
