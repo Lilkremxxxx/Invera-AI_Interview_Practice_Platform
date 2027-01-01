@@ -99,7 +99,11 @@ def test_matching_ignores_case_punctuation_and_unicode_form(form, question, expe
     assert _detect_task_type("", unicodedata.normalize(form, question), "backend", TECH) == expected
 
 
-@pytest.mark.xfail(strict=True, reason="sanitize_user_text joins the words on both sides of a line break")
+@pytest.mark.parametrize("line_break", ["\n", "\r\n", "\r", "\n\n", "\u2028"])
+def test_sanitizing_keeps_the_words_around_a_line_break_apart(line_break):
+    assert sanitize_user_text(f"I used a queue{line_break}State lives in Redis") == "I used a queue State lives in Redis"
+
+
 def test_a_keyword_at_the_end_of_a_line_is_found_after_sanitizing():
     question = sanitize_user_text("Explain hexagonal architecture\nGive one example")
     assert _detect_task_type("Backend", question, "backend", TECH) == "system_design"
