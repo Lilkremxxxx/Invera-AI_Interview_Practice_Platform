@@ -1,6 +1,6 @@
+import type { ReactNode } from 'react';
 import { Clock } from 'lucide-react';
 
-import { Button } from '@/components/ui/button';
 import type { SessionDetail } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { formatCountdown, getLevelLabel, getRoleLabel, type RoomCopy } from './copy';
@@ -12,11 +12,12 @@ interface RoomTopBarProps {
   totalQuestions: number;
   remainingSeconds: number | null;
   isLastMinute: boolean;
-  onEnd: () => void;
+  /** The End button. */
+  children: ReactNode;
 }
 
 export const RoomTopBar = ({
-  copy, session, currentQuestion, totalQuestions, remainingSeconds, isLastMinute, onEnd,
+  copy, session, currentQuestion, totalQuestions, remainingSeconds, isLastMinute, children,
 }: RoomTopBarProps) => (
   <header className="sticky top-0 z-40 border-b border-border bg-card">
     <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
@@ -43,7 +44,7 @@ export const RoomTopBar = ({
             <span>{copy.timeLeft} {formatCountdown(remainingSeconds)}</span>
           </p>
         )}
-        <Button variant="outline" className="h-11 hover:text-foreground" onClick={onEnd}>{copy.end}</Button>
+        {children}
       </div>
     </div>
   </header>

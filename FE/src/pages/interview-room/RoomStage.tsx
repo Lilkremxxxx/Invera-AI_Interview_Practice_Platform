@@ -55,6 +55,12 @@ export function RoomStage({
     );
   }, [question?.id]);
 
+  // Only the button in the preview turns the camera off, and it is gone by then.
+  const actionRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (phase === 'off') actionRef.current?.focus();
+  }, [phase]);
+
   const hasCamera = mode === 'camera';
   const status = copy.status(phase, { mode, isLast, questionNumber });
   const isRecording = phase === 'recording';
@@ -141,7 +147,7 @@ export function RoomStage({
             {copy.stop}
           </Button>
         ) : hasCamera && ['off', 'blocked', 'failed'].includes(phase) ? (
-          <Button variant="accent" size="xl" className={primaryButton} onClick={onStartCamera}>
+          <Button ref={actionRef} variant="accent" size="xl" className={primaryButton} onClick={onStartCamera}>
             <Camera aria-hidden />
             {copy.startCamera}
           </Button>

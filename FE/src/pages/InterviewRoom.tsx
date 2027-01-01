@@ -98,14 +98,6 @@ const InterviewRoom = () => {
 
   return (
     <div className="min-h-[100svh] bg-background">
-      <EndSessionDialog
-        copy={copy}
-        open={navigation.endDialogOpen}
-        onOpenChange={navigation.setEndDialogOpen}
-        isRecording={capture.isRecording}
-        isCompleting={navigation.isCompleting}
-        onConfirm={() => void navigation.endSession()}
-      />
       <RoomTopBar
         copy={copy}
         session={session}
@@ -113,8 +105,16 @@ const InterviewRoom = () => {
         totalQuestions={totalQuestions}
         remainingSeconds={timer.remainingSeconds}
         isLastMinute={isLastMinute}
-        onEnd={() => navigation.setEndDialogOpen(true)}
-      />
+      >
+        <EndSessionDialog
+          copy={copy}
+          open={navigation.endDialogOpen}
+          onOpenChange={navigation.setEndDialogOpen}
+          isRecording={capture.isRecording}
+          isCompleting={navigation.isCompleting}
+          onConfirm={() => void navigation.endSession()}
+        />
+      </RoomTopBar>
       <main className="mx-auto max-w-6xl p-4 sm:px-6">
         <RoomStage
           copy={copy}

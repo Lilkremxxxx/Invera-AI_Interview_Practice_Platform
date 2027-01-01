@@ -614,6 +614,25 @@ describe("InterviewRoom behaviour", () => {
       expect(heading).toHaveFocus();
     });
 
+    it("gives the focus back to End when the user stays", async () => {
+      await openRoom();
+      await click(/^end$/i);
+      await click(/^stay$/i);
+      expect(button(/^end$/i)).toHaveFocus();
+    });
+
+    it("moves the focus to the button that turns the camera on again once it is off", async () => {
+      await openRoom(buildSession({ mode: "camera" }));
+      const report = (status: string) => act(async () => mocks.webcam.props!.onStatusChange(status, vi.fn()));
+      await report("ready");
+      expect(document.body).toHaveFocus();
+      await report("off");
+      expect(button(/turn on camera/i)).toHaveFocus();
+      await report("opening");
+      await report("ready");
+      expect(button(/^record$/i)).toHaveFocus();
+    });
+
     it("announces phases and the last minute once, never the countdown", async () => {
       await openRoom();
       const spoken: string[] = [];

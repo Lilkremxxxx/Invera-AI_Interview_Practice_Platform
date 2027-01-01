@@ -9,7 +9,9 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
 import type { RoomCopy } from './copy';
 
 interface EndSessionDialogProps {
@@ -21,8 +23,12 @@ interface EndSessionDialogProps {
   onConfirm: () => void;
 }
 
+/** The End button and its question. Together, so that the focus returns to the button when the user stays. */
 export const EndSessionDialog = ({ copy, open, onOpenChange, isRecording, isCompleting, onConfirm }: EndSessionDialogProps) => (
   <AlertDialog open={open} onOpenChange={onOpenChange}>
+    <AlertDialogTrigger asChild>
+      <Button variant="outline" className="h-11 hover:text-foreground">{copy.end}</Button>
+    </AlertDialogTrigger>
     <AlertDialogContent className="max-w-[calc(100vw-2rem)] rounded-2xl sm:max-w-md">
       <AlertDialogHeader>
         <AlertDialogTitle>{copy.confirmEndTitle}</AlertDialogTitle>
