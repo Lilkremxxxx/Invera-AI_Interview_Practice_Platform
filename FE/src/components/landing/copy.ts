@@ -40,8 +40,8 @@ export const getLandingCopy = (language: LandingLanguage) => {
     followUp: vi ? 'Câu hỏi thêm' : 'Follow-up',
     followUpSample: vi ? 'Bạn đã bỏ bớt việc nào để kịp hạn?' : 'Which task did you drop to make the deadline?',
     indicators: vi
-      ? [['Tốc độ nói', '124', 'từ/phút'], ['Ngừng trên 3 giây', '2', 'lần'], ['Từ đệm', '3', 'lần']]
-      : [['Pace', '124', 'words/min'], ['Pauses over 3 seconds', '2', 'times'], ['Filler words', '3', 'times']],
+      ? [['Tốc độ nói', '124', 'từ/phút'], ['Từ đệm', '3', 'lần']]
+      : [['Pace', '124', 'words/min'], ['Filler words', '3', 'times']],
     review: vi ? 'Xem lại' : 'Review',
     reviewBody: vi
       ? 'Mỗi tiêu chí có mức đánh giá. Từ gói Basic, bạn thấy cả câu mình đã nói làm căn cứ. Bấm vào câu trích để xem nó nằm ở đâu trong câu trả lời.'
@@ -74,13 +74,13 @@ export const getLandingCopy = (language: LandingLanguage) => {
     faqItems: vi
       ? [
           ['Điểm được chấm thế nào?', 'Một mô hình AI đọc phần chữ của câu trả lời và đánh giá theo sáu tiêu chí, từ hiểu vấn đề đến giao tiếp. Mỗi câu có điểm trên 10. Điểm giúp bạn biết nên tập gì tiếp, không dự đoán kết quả tuyển dụng.'],
-          ['Giọng nói và video của tôi đi đâu?', 'Bản ghi được gửi tới máy chủ Invera để chuyển thành chữ. Phần chữ được lưu trong tài khoản của bạn và gửi tới một dịch vụ AI bên ngoài để chấm điểm. Bạn có thể xoá tài khoản trong phần Cài đặt.'],
+          ['Giọng nói và video của tôi đi đâu?', 'Hình từ camera được phân tích ngay trong trình duyệt và không gửi đi. Phần âm thanh được gửi tới máy chủ Invera để chuyển thành chữ. Phần chữ được lưu trong tài khoản của bạn và gửi tới một dịch vụ AI bên ngoài để chấm điểm. Bạn có thể xoá tài khoản trong phần Cài đặt.'],
           ['Tôi cần chuẩn bị gì?', 'Một trình duyệt có camera và micro. Bạn cần bật camera trước khi ghi câu trả lời.'],
           ['Tôi có thể luyện bằng tiếng Anh không?', 'Có. Bạn chọn tiếng Việt hoặc tiếng Anh khi tạo buổi luyện.'],
         ]
       : [
           ['How is an answer scored?', 'An AI model reads the text of your answer and rates it on six criteria, from understanding the problem to communication. Each answer gets a score out of 10. The score tells you what to practise next. It does not predict a hiring decision.'],
-          ['Where do my voice and video go?', 'The recording is sent to the Invera server to be turned into text. The text is stored in your account and sent to an outside AI service for scoring. You can delete your account in Settings.'],
+          ['Where do my voice and video go?', 'The camera picture is analysed in your browser and is not sent. The audio is sent to the Invera server to be turned into text. The text is stored in your account and sent to an outside AI service for scoring. You can delete your account in Settings.'],
           ['What do I need?', 'A browser with a camera and a microphone. The camera has to be on before you record an answer.'],
           ['Can I practise in English?', 'Yes. You choose Vietnamese or English when you create a session.'],
         ],

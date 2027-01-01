@@ -123,6 +123,13 @@ describe('telemetry', () => {
     expect(speakingStats(buildTurns(session(), 'vi'))).toBeNull();
   });
 
+  it('shows no pause count when the room reported 0, because the room cannot measure pauses yet', () => {
+    const turns = buildTurns(session({
+      answers: [answer('a1', 1, { telemetry_data: { speakingPace: 120, longPausesCount: 0, fillerWordsCount: 0 } })],
+    }), 'vi');
+    expect(speakingStats(turns)).toEqual({ pace: 120, pauses: null, fillers: 0 });
+  });
+
   it('averages the camera indicators as the page did before', () => {
     expect(averageCameraTelemetry(session().answers)).toBeNull();
     expect(averageCameraTelemetry([

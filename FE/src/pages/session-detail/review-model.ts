@@ -168,7 +168,8 @@ const numbers = (values: (number | null | undefined)[]) => values.filter((value)
 export function speakingStats(turns: ReviewTurn[]) {
   const telemetry = turns.map((turn) => turn.telemetry);
   const paces = numbers(telemetry.map((data) => data?.speakingPace)).filter((pace) => pace > 0);
-  const pauses = numbers(telemetry.map((data) => data?.longPausesCount));
+  // The room has no live transcript to find pauses in, so it always reports 0: that means "not measured".
+  const pauses = numbers(telemetry.map((data) => data?.longPausesCount)).filter((count) => count > 0);
   const fillers = numbers(telemetry.map((data) => data?.fillerWordsCount));
   if (!paces.length && !pauses.length && !fillers.length) return null;
   return {
