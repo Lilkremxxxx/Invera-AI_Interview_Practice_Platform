@@ -1,19 +1,21 @@
 import {
   AlertCircle,
+  AlertTriangle,
   CheckCircle2,
   CircleHelp,
   ListChecks,
-  Sparkles,
   Target,
   TrendingUp,
 } from 'lucide-react';
 
-import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
-import { parseStructuredFeedback } from '@/lib/feedback';
+import { parseStructuredFeedback, type ParsedFeedback } from '@/lib/feedback';
+import { LevelBadge } from './LevelBadge';
 
 interface StructuredFeedbackProps {
-  feedback: string;
+  feedback: string | ParsedFeedback;
+  /** For pages that already list the criteria, with the upgrade line, somewhere else. */
+  hideCriteria?: boolean;
   className?: string;
 }
 
@@ -28,9 +30,6 @@ const sectionCopy = {
     missing: 'Thiếu',
     quote: 'Trích dẫn',
     noFeedback: 'Chưa có phản hồi chi tiết.',
-    strong: 'Tốt',
-    mixed: 'Trung bình',
-    weak: 'Yếu',
   },
   en: {
     strengths: 'Strengths',
@@ -42,50 +41,25 @@ const sectionCopy = {
     missing: 'Missing',
     quote: 'Quote',
     noFeedback: 'No detailed feedback yet.',
-    strong: 'Strong',
-    mixed: 'Mixed',
-    weak: 'Weak',
   },
 };
-
-function assessmentClasses(assessment: 'strong' | 'mixed' | 'weak' | null) {
-  switch (assessment) {
-    case 'strong':
-      return 'bg-success/12 text-success border-success/20';
-    case 'mixed':
-      return 'bg-warning/12 text-warning border-warning/20';
-    case 'weak':
-      return 'bg-destructive/12 text-destructive border-destructive/20';
-    default:
-      return 'bg-muted text-muted-foreground border-border';
-  }
-}
-
-function assessmentLabel(language: 'vi' | 'en', assessment: 'strong' | 'mixed' | 'weak' | null) {
-  if (!assessment) {
-    return null;
-  }
-  return sectionCopy[language][assessment];
-}
 
 function FeedbackListCard({
   title,
   items,
   icon,
-  toneClass,
 }: {
   title: string;
   items: string[];
   icon: React.ReactNode;
-  toneClass: string;
 }) {
   if (items.length === 0) {
     return null;
   }
 
   return (
-    <div className={cn('rounded-2xl border p-4 md:p-5', toneClass)}>
-      <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground">
+    <div>
+      <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-foreground">
         {icon}
         <span>{title}</span>
       </div>
@@ -101,8 +75,8 @@ function FeedbackListCard({
   );
 }
 
-export function StructuredFeedback({ feedback, className }: StructuredFeedbackProps) {
-  const parsed = parseStructuredFeedback(feedback);
+export function StructuredFeedback({ feedback, hideCriteria = false, className }: StructuredFeedbackProps) {
+  const parsed = typeof feedback === 'string' ? parseStructuredFeedback(feedback) : feedback;
   const copy = sectionCopy[parsed.language];
 
   if (!parsed.isStructured) {
@@ -113,7 +87,7 @@ export function StructuredFeedback({ feedback, className }: StructuredFeedbackPr
             {paragraph}
           </p>
         )) : (
-          <p>{feedback || copy.noFeedback}</p>
+          <p>{copy.noFeedback}</p>
         )}
       </div>
     );
@@ -122,30 +96,23 @@ export function StructuredFeedback({ feedback, className }: StructuredFeedbackPr
   return (
     <div className={cn('space-y-4', className)}>
       {parsed.summary && (
-        <div className="rounded-2xl border border-accent/20 bg-gradient-to-br from-accent/10 via-accent/5 to-transparent p-5">
-          <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-accent">
-            <Sparkles className="h-4 w-4" />
-            <span>{parsed.language === 'vi' ? 'Tóm tắt nhanh' : 'Quick summary'}</span>
-          </div>
-          <ul className="space-y-2 text-sm leading-7 text-foreground">
-            <li className="flex gap-2">
-              <span className="mt-2 h-1.5 w-1.5 flex-shrink-0 rounded-full bg-current opacity-70" />
-              <span><strong>{copy.summary}:</strong> {parsed.summary}</span>
-            </li>
-            {parsed.summaryGaps && (
-              <li className="flex gap-2">
-                <span className="mt-2 h-1.5 w-1.5 flex-shrink-0 rounded-full bg-current opacity-70" />
-                <span><strong>{copy.gaps}:</strong> {parsed.summaryGaps}</span>
-              </li>
-            )}
-          </ul>
+        <div className="space-y-2 text-sm leading-7 text-foreground">
+          <p><strong>{copy.summary}:</strong> {parsed.summary}</p>
+          {parsed.summaryGaps && <p><strong>{copy.gaps}:</strong> {parsed.summaryGaps}</p>}
         </div>
       )}
 
-      {parsed.criteria.length > 0 && (
+      {parsed.warnings.map((warning) => (
+        <p key={warning} className="flex gap-2 rounded-xl border border-border bg-card p-4 text-sm font-medium leading-6 text-foreground">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-warning" aria-hidden />
+          {warning}
+        </p>
+      ))}
+
+      {!hideCriteria && parsed.criteria.length > 0 && (
         <div className="rounded-2xl border bg-card/80 p-4 md:p-5">
           <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-foreground">
-            <Target className="h-4 w-4 text-accent" />
+            <Target className="h-4 w-4 text-teal-800 dark:text-accent" />
             <span>{parsed.language === 'vi' ? 'Tiêu chí chấm' : 'Scoring criteria'}</span>
           </div>
           <div className="grid gap-3">
@@ -156,14 +123,7 @@ export function StructuredFeedback({ feedback, className }: StructuredFeedbackPr
               >
                 <div className="mb-3 flex flex-wrap items-center gap-2">
                   <p className="font-semibold text-foreground">{criterion.title}</p>
-                  {assessmentLabel(parsed.language, criterion.assessment) && (
-                    <Badge
-                      variant="outline"
-                      className={cn('border text-[11px] font-semibold uppercase tracking-[0.16em]', assessmentClasses(criterion.assessment))}
-                    >
-                      {assessmentLabel(parsed.language, criterion.assessment)}
-                    </Badge>
-                  )}
+                  {criterion.assessment && <LevelBadge level={criterion.assessment} language={parsed.language} />}
                 </div>
                 {criterion.quote && (
                   <blockquote className="mb-3 rounded-lg border-l-4 border-accent/50 bg-accent/5 px-3 py-2 text-sm italic leading-6 text-foreground/85">
@@ -188,26 +148,22 @@ export function StructuredFeedback({ feedback, className }: StructuredFeedbackPr
         <FeedbackListCard
           title={copy.strengths}
           items={parsed.strengths}
-          icon={<CheckCircle2 className="h-4 w-4 text-success" />}
-          toneClass="border-success/20 bg-success/5"
+          icon={<CheckCircle2 className="h-4 w-4 text-emerald-700 dark:text-success" />}
         />
         <FeedbackListCard
           title={copy.gaps}
           items={parsed.gaps}
-          icon={<AlertCircle className="h-4 w-4 text-warning" />}
-          toneClass="border-warning/20 bg-warning/5"
+          icon={<AlertCircle className="h-4 w-4 text-amber-700 dark:text-warning" />}
         />
         <FeedbackListCard
           title={copy.improvements}
           items={parsed.improvements}
-          icon={<TrendingUp className="h-4 w-4 text-accent" />}
-          toneClass="border-accent/20 bg-accent/5"
+          icon={<TrendingUp className="h-4 w-4 text-teal-800 dark:text-accent" />}
         />
         <FeedbackListCard
           title={copy.outline}
           items={parsed.betterOutline}
-          icon={<ListChecks className="h-4 w-4 text-info" />}
-          toneClass="border-info/20 bg-info/5"
+          icon={<ListChecks className="h-4 w-4 text-sky-700 dark:text-info" />}
         />
       </div>
 
@@ -215,8 +171,9 @@ export function StructuredFeedback({ feedback, className }: StructuredFeedbackPr
         title={copy.followUp}
         items={parsed.followUp}
         icon={<CircleHelp className="h-4 w-4 text-foreground" />}
-        toneClass="border-border bg-muted/30"
       />
+
+      {!hideCriteria && parsed.upgradeHint && <p className="text-sm text-muted-foreground">{parsed.upgradeHint}</p>}
     </div>
   );
 }

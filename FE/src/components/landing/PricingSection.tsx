@@ -1,76 +1,47 @@
-import { useState } from 'react';
+import { Check } from 'lucide-react';
 
-import { cn } from '@/lib/utils';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { MascotDecoration } from './MascotDecoration';
-import { PricingComparisonSheet } from '@/components/pricing/PricingComparisonSheet';
+import { pricingPlans } from '@/lib/mock-data';
+import { getLandingCopy } from './copy';
 
-const pricingSectionCopy = {
-  badge: { vi: 'Bảng giá', en: 'Pricing' },
-  title: { vi: 'Bảng giá so sánh rõ ràng', en: 'A clear pricing comparison sheet' },
-  description: {
-    vi: 'So sánh trực tiếp các gói trong một sheet, giống bảng tính bạn đã gửi.',
-    en: 'Compare every plan in a single sheet, matching the spreadsheet-style layout you shared.',
-  },
-  month: { vi: 'Theo tháng', en: 'Monthly' },
-  year: { vi: 'Theo năm', en: 'Yearly' },
-} as const;
+const formatVnd = (amount: number, language: 'vi' | 'en') =>
+  language === 'vi' ? `${amount.toLocaleString('vi-VN')} đ` : `${amount.toLocaleString('en-US')} VND`;
 
 export const PricingSection = () => {
-  const [billing, setBilling] = useState<'month' | 'year'>('month');
   const { language } = useLanguage();
+  const copy = getLandingCopy(language);
 
   return (
-    <section id="pricing" className="relative scroll-mt-24 overflow-hidden py-20 bg-background">
-      <MascotDecoration
-        index={6}
-        className="absolute left-2 top-24 hidden w-24 -rotate-6 opacity-90 lg:block xl:left-12 xl:w-32"
-      />
-      <div className="container relative mx-auto px-4">
-        <div className="text-center mb-10">
-          <span className="inline-block px-4 py-1.5 rounded-full bg-accent/10 text-accent text-sm font-medium mb-4">
-            {pricingSectionCopy.badge[language]}
-          </span>
-          <h2 className="text-3xl md:text-4xl font-bold text-primary dark:text-foreground mb-4">
-            {pricingSectionCopy.title[language]}
-          </h2>
-          <p className="text-lg text-primary/70 dark:text-muted-foreground max-w-2xl mx-auto">
-            {pricingSectionCopy.description[language]}
-          </p>
-        </div>
-
-        <div className="flex items-center justify-center gap-3 mb-12">
-          <button
-            onClick={() => setBilling('month')}
-            className={cn(
-              'px-5 py-2 rounded-full text-sm font-medium transition-all',
-              billing === 'month'
-                ? 'bg-accent text-white shadow'
-                : 'bg-muted text-muted-foreground hover:bg-muted/80',
-            )}
-          >
-            {pricingSectionCopy.month[language]}
-          </button>
-          <button
-            onClick={() => setBilling('year')}
-            className={cn(
-              'px-5 py-2 rounded-full text-sm font-medium transition-all',
-              billing === 'year'
-                ? 'bg-accent text-white shadow'
-                : 'bg-muted text-muted-foreground hover:bg-muted/80',
-            )}
-          >
-            {pricingSectionCopy.year[language]}
-          </button>
-        </div>
-
-        <div className="max-w-7xl mx-auto">
-          <PricingComparisonSheet
-            billingPeriod={billing}
-            language={language}
-          />
-        </div>
-      </div>
+    <section id="pricing" className="container mx-auto scroll-mt-24 px-4 py-16 sm:px-6 lg:px-8">
+      <h2 className="text-3xl font-bold text-foreground md:text-4xl">{copy.pricing}</h2>
+      <p className="mt-3 text-muted-foreground">{copy.pricingBody}</p>
+      <ul className="mt-10 grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
+        {pricingPlans.map((plan) => (
+          <li key={plan.id} className="border-t-2 border-foreground pt-5">
+            <h3 className="text-lg font-bold text-foreground">{plan.name}</h3>
+            <p className="mt-2 text-foreground">
+              {plan.priceMonth ? (
+                <>
+                  <span className="text-2xl font-bold tabular-nums">{formatVnd(plan.priceMonth, language)}</span> {copy.perMonth}
+                </>
+              ) : (
+                <span className="text-2xl font-bold">{copy.free}</span>
+              )}
+            </p>
+            <p className="min-h-6 text-sm tabular-nums text-muted-foreground">
+              {plan.priceYear > 0 && copy.perYear(formatVnd(plan.priceYear, language))}
+            </p>
+            <ul className="mt-5 space-y-3 text-sm leading-6 text-foreground">
+              {[plan.priceMonth ? copy.sessions(plan.sessionsPerMonth) : copy.trialSessions, ...copy.planFeatures[plan.id]].map((feature) => (
+                <li key={feature} className="flex gap-2">
+                  <Check className="mt-1 h-4 w-4 shrink-0 text-teal-800 dark:text-accent" aria-hidden />
+                  {feature}
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 };
