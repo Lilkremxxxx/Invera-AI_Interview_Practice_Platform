@@ -13,6 +13,28 @@ def coerce_telemetry_data(raw_value: Any) -> dict[str, Any] | None:
     return None
 
 
+# What a failed answer holds besides its 0. Rows from before score_source have only these texts.
+_FAILED_FEEDBACK = ("Lỗi chấm điểm.", "Lỗi xử lý.")
+_FAILED_TRANSCRIPT = "[Lỗi STT]"
+
+
+def score_text(answer: dict[str, Any], language: str) -> str:
+    """The text after "Score:"."""
+    source = answer.get("score_source")
+    if (
+        source == "error"
+        or (answer.get("feedback") or "").strip() in _FAILED_FEEDBACK
+        or (answer.get("answer_text") or "").strip() == _FAILED_TRANSCRIPT
+    ):
+        return "chưa chấm được" if language == "vi" else "not scored"
+    score = f"{answer['score']}/10"
+    if source != "fallback":
+        return score
+    if language == "vi":
+        return f"{score} (điểm tạm tính: lúc đó AI chấm điểm không dùng được, nên điểm này được ước lượng theo từ khóa)"
+    return f"{score} (provisional: the AI grader was unavailable, so this was estimated from keywords)"
+
+
 def _metric_labels(language: str) -> dict[str, str]:
     if language == "vi":
         return {

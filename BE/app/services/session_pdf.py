@@ -15,7 +15,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from app.core.text_processing import sanitize_user_text
-from app.services.session_export import build_video_metric_blocks, sanitize_metric_note
+from app.services.session_export import build_video_metric_blocks, sanitize_metric_note, score_text
 
 
 FONT_REGULAR = "InveraPdfRegular"
@@ -443,8 +443,7 @@ def build_sessions_pdf(*, sessions: list[dict[str, Any]], language: str, export_
 
             story.append(_paragraph(labels["feedback"], styles["section_label"]))
             if answer and answer.get("score") is not None:
-                score_text = f"{labels['score']}: {answer['score']}/10"
-                story.append(_paragraph(score_text, styles["body"]))
+                story.append(_paragraph(f"{labels['score']}: {score_text(answer, language)}", styles["body"]))
             feedback_text = sanitize_user_text(answer["feedback"]) if answer and answer.get("feedback") else labels["empty_feedback"]
             story.append(_paragraph(feedback_text, styles["body"]))
             metric_blocks = build_video_metric_blocks(answer or {}, language) if answer else []
