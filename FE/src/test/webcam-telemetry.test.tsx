@@ -200,15 +200,21 @@ describe("WebcamTelemetry", () => {
       expect(rafQueue.size).toBe(0);
     });
 
-    it("stays on the loading card when a model fails to load", async () => {
+    it("opens the camera without analysis, and says so, when a model fails to load", async () => {
       const log = vi.spyOn(console, "error").mockImplementation(() => {});
       mediapipe.createFace.mockRejectedValue(new Error("no wasm"));
-      render(ui());
-      await vi.waitFor(() => expect(log).toHaveBeenCalledWith("Failed to load MediaPipe models:", expect.any(Error)));
+      const { rerender } = await openCamera();
+      expect(log).toHaveBeenCalledWith("Failed to load MediaPipe models:", expect.any(Error));
+      expect(screen.queryByText("Loading machine learning models...")).not.toBeInTheDocument();
+      expect(screen.getByRole("status")).toHaveTextContent("Camera analysis is unavailable. You can still record your answers.");
+      expect(onCameraReady).toHaveBeenCalledTimes(1);
+
+      rerender(ui({ isRecording: true }));
+      await raf();
+      expect(screen.queryByText(/WPM|Analyzing/)).not.toBeInTheDocument();
+      rerender(ui());
       await settle();
-      expect(screen.getByText("55% completed")).toBeInTheDocument();
-      expect(screen.queryByText("no wasm")).not.toBeInTheDocument();
-      expect(getUserMedia).not.toHaveBeenCalled();
+      expect(onRecordingStop).toHaveBeenCalledTimes(1);
     });
 
     it("shows the camera error and lets the user retry", async () => {

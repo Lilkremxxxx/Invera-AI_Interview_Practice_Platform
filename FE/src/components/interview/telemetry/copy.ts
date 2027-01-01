@@ -7,6 +7,9 @@ export const getTelemetryCopy = (language: TelemetryLanguage) => ({
   initializing: language === 'vi' ? 'Đang khởi tạo Camera & AI...' : 'Initializing Camera & AI...',
   error: language === 'vi' ? 'Không thể mở camera. Quay lại chế độ ghi âm.' : 'Camera error. Falling back to audio.',
   loadingModels: language === 'vi' ? 'Đang tải mô hình học máy (MediaPipe)...' : 'Loading machine learning models...',
+  analysisUnavailable: language === 'vi'
+    ? 'Không phân tích được hình ảnh camera. Bạn vẫn có thể ghi câu trả lời.'
+    : 'Camera analysis is unavailable. You can still record your answers.',
   expressionHappy: language === 'vi' ? 'Biểu cảm: Thân thiện' : 'Expression: Friendly',
   expressionNeutral: language === 'vi' ? 'Biểu cảm: Bình thường' : 'Expression: Neutral',
   expressionSurprised: language === 'vi' ? 'Biểu cảm: Ngạc nhiên' : 'Expression: Surprised',

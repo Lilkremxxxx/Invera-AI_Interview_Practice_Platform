@@ -41,12 +41,10 @@ export const WebcamTelemetry: React.FC<WebcamTelemetryProps> = ({
 }) => {
   const copy = getTelemetryCopy(language);
 
-  const models = useMediaPipeModels((message) => {
-    camera.setErrorMessage(message);
-    camera.setCameraState('error');
-  });
+  const models = useMediaPipeModels();
+  const analysisUnavailable = models.loadFailed;
   const camera = useWebcamStream({
-    autoStart: models.isModelsLoaded,
+    autoStart: models.isModelsLoaded || models.loadFailed,
     onRelease: () => tracking.releasePreview(),
     onCameraReady,
     onCameraClose,
@@ -104,7 +102,7 @@ export const WebcamTelemetry: React.FC<WebcamTelemetryProps> = ({
     }
   }, [isRecording, startTracking, stopTracking]);
 
-  if (!models.isModelsLoaded) {
+  if (!models.isModelsLoaded && !models.loadFailed) {
     return <ModelLoadingCard label={copy.loadingModels} progress={models.loadingProgress} />;
   }
 
@@ -129,20 +127,26 @@ export const WebcamTelemetry: React.FC<WebcamTelemetryProps> = ({
             />
 
             {/* Realtime Coaching Badge (Only 1 alert overlay shown at a time) */}
-            {isRecording && coaching.coachingMessage && <CoachingBadge message={coaching.coachingMessage} />}
+            {!analysisUnavailable && isRecording && coaching.coachingMessage && <CoachingBadge message={coaching.coachingMessage} />}
 
-            <TelemetryHud
-              copy={copy}
-              currentEmotion={signals.currentEmotion}
-              handGesturesCount={signals.handGesturesCount}
-              speechWpm={speechWpm}
-              confidenceScore={coaching.confidenceScore}
-            />
+            {!analysisUnavailable && (
+              <TelemetryHud
+                copy={copy}
+                currentEmotion={signals.currentEmotion}
+                handGesturesCount={signals.handGesturesCount}
+                speechWpm={speechWpm}
+                confidenceScore={coaching.confidenceScore}
+              />
+            )}
           </>
         ) : (
           <CameraPlaceholder copy={copy} cameraState={camera.cameraState} errorMessage={camera.errorMessage} />
         )}
       </div>
+
+      {analysisUnavailable && (
+        <p role="status" className="text-sm text-muted-foreground">{copy.analysisUnavailable}</p>
+      )}
 
       {/* Controller Buttons */}
       <div className="flex items-center justify-between border-t pt-3">
