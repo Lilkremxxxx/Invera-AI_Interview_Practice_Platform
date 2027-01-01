@@ -14,6 +14,8 @@ export default {
     },
     extend: {
       colors: {
+        /** Highlighter: marks the words a score rests on. Always with dark text. */
+        marker: "#ffe14d",
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
@@ -77,6 +79,7 @@ export default {
       },
       fontFamily: {
         sans: ['Inter', 'system-ui', 'sans-serif'],
+        display: ['Archivo', 'Inter', 'sans-serif'],
       },
       boxShadow: {
         'glow': 'var(--shadow-glow)',
