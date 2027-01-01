@@ -93,6 +93,39 @@ describe('SessionDetail', () => {
     expect(screen.getByTestId('overall-score')).toHaveTextContent('7.0');
   });
 
+  it('says a keyword score is provisional, for an answer and for a follow-up', async () => {
+    const label = 'Điểm tạm tính: lúc đó AI chấm điểm không dùng được, nên điểm này được ước lượng theo từ khóa.';
+    renderPage(session({
+      answers: [
+        answer('a1', 1, {
+          score: 6, score_source: 'fallback',
+          follow_up_question_text: 'Vì sao?', follow_up_answer_text: 'Vì nhanh hơn.',
+          follow_up_score: 5, follow_up_score_source: 'model', follow_up_feedback: freeFeedback,
+        }),
+        answer('a2', 2, {
+          score_source: 'guard',
+          follow_up_question_text: 'Sau đó?', follow_up_answer_text: 'Em viết lại.',
+          follow_up_score: 4, follow_up_score_source: 'fallback', follow_up_feedback: freeFeedback,
+        }),
+      ],
+    }));
+    const estimated = await screen.findByRole('listitem', { name: /^Câu 1/ });
+    expect(estimated).toHaveTextContent('6.0/10');
+    expect(estimated).toHaveTextContent(label);
+    expect(screen.getByRole('listitem', { name: /Vì sao/ })).not.toHaveTextContent('tạm tính');
+    expect(screen.getByRole('listitem', { name: /^Câu 2/ })).not.toHaveTextContent('tạm tính');
+    expect(screen.getByRole('listitem', { name: /Sau đó/ })).toHaveTextContent(label);
+  });
+
+  it('does not say that a session where every answer failed is still waiting', async () => {
+    const failed = answer('a1', 1, { score: 0, score_source: 'error', feedback: 'Lỗi chấm điểm.' });
+    renderPage(session({ avg_score: null, evaluation_report: null, answers: [failed] }));
+    expect(await screen.findByText('Hoàn thành')).toBeInTheDocument();
+    expect(screen.queryByText('Đợi AI chấm điểm')).not.toBeInTheDocument();
+    expect(screen.getByTestId('overall-score')).toHaveTextContent('Chưa có điểm');
+    expect(screen.getByRole('listitem', { name: /Câu 1/ })).not.toHaveTextContent('0.0');
+  });
+
   it('shows scores, criteria, speaking indicators and the report when all is ready', async () => {
     renderPage(session({
       practice_plan: 'plan',
