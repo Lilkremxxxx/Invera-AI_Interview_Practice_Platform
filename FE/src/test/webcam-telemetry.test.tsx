@@ -70,6 +70,7 @@ const noPose = { landmarks: [] };
 
 describe("WebcamTelemetry", () => {
   let rafQueue: Map<number, FrameRequestCallback>;
+  let frameTime = 1_000;
   let draw: string[];
   let pixel: number;
   let tracks: Array<{ stop: ReturnType<typeof vi.fn> }>;
@@ -103,18 +104,17 @@ describe("WebcamTelemetry", () => {
     });
     return view;
   };
-  const raf = () => act(async () => {
+  const raf = (ms = 0) => act(async () => {
+    frameTime += ms;
     const callbacks = [...rafQueue.values()];
     rafQueue.clear();
-    callbacks.forEach((callback) => callback(0));
+    callbacks.forEach((callback) => callback(frameTime));
   });
-  /** The loop only analyses every third animation frame. */
+  /** The loop analyses a frame every 125 ms. */
   const analyse = async (faceResult: unknown, poseResult: unknown = pose()) => {
     mediapipe.detectFace.mockReturnValue(faceResult);
     mediapipe.detectPose.mockReturnValue(poseResult);
-    await raf();
-    await raf();
-    await raf();
+    await raf(125);
   };
   const seconds = async (count: number) => {
     for (let i = 0; i < count; i += 1) {
@@ -612,14 +612,22 @@ describe("WebcamTelemetry", () => {
     `);
   });
 
+  it.each([60, 120, 144])("analyses about 8 frames a second on a %i Hz screen", async (hertz) => {
+    mediapipe.detectFace.mockReturnValue(noFace);
+    mediapipe.detectPose.mockReturnValue(noPose);
+    const { rerender } = await openCamera();
+    rerender(ui({ isRecording: true }));
+    for (let i = 0; i < hertz * 2; i += 1) await raf(1_000 / hertz);
+    expect(mediapipe.detectFace.mock.calls.length / 2).toBeGreaterThanOrEqual(7);
+    expect(mediapipe.detectFace.mock.calls.length / 2).toBeLessThanOrEqual(8.5);
+  });
+
   it("says so when a detector throws, and tries again with the next recording", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const { rerender } = await openCamera();
     rerender(ui({ isRecording: true }));
     mediapipe.detectFace.mockImplementationOnce(() => { throw new Error("gpu lost"); });
-    await raf();
-    await raf();
-    await raf();
+    await raf(125);
     expect(log).toHaveBeenCalledWith("MediaPipe tracking failed:", expect.any(Error));
     expect(rafQueue.size).toBe(0);
     expect(screen.getByRole("status")).toHaveTextContent("Camera analysis is unavailable. You can still record your answers.");
