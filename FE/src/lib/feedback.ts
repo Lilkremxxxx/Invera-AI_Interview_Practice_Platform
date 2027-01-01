@@ -18,6 +18,8 @@ export interface ParsedFeedback {
   improvements: string[];
   betterOutline: string[];
   followUp: string[];
+  warnings: string[];
+  upgradeHint?: string;
   fallbackParagraphs: string[];
   isStructured: boolean;
 }
@@ -72,7 +74,7 @@ function matchSection(line: string): SectionKey | null {
 
 function parseCriterion(line: string): FeedbackCriterion {
   const trimmed = line.replace(/^-+\s*/, '').trim();
-  const match = trimmed.match(/^(.*?)\s*-\s*(strong|mixed|weak|fails|meets|excellent|good|fail|pass|borderline):\s*(.*?)(?:\s*\|\s*(.*))?$/i);
+  const match = trimmed.match(/^(.*?)\s*-\s*(strong|mixed|weak|fails|meets|excellent|good|fail|pass|borderline)(?::\s*(.*?)(?:\s*\|\s*(.*))?)?$/i);
   if (!match) {
     return {
       title: trimmed,
@@ -114,7 +116,7 @@ function parseCriterion(line: string): FeedbackCriterion {
     title: match[1].trim(),
     assessment,
     quote,
-    evidence: stripEvidenceConfidence(evaluation || match[3].trim()),
+    evidence: stripEvidenceConfidence(evaluation || match[3]),
     missing: missing || undefined,
   };
 }
@@ -134,6 +136,7 @@ export function parseStructuredFeedback(feedback: string): ParsedFeedback {
     improvements: [],
     betterOutline: [],
     followUp: [],
+    warnings: [],
     fallbackParagraphs: [],
     isStructured: false,
   };
@@ -154,6 +157,17 @@ export function parseStructuredFeedback(feedback: string): ParsedFeedback {
       parsed.summaryGaps = summaryGapsMatch[2].trim();
       parsed.isStructured = true;
       currentSection = null;
+      continue;
+    }
+
+    // Both lines stand on their own between sections, so they must not become items of the section above.
+    const marked = line.match(/^(⚠️|💡)\s*(.+)$/u);
+    if (marked) {
+      if (marked[1] === '💡') {
+        parsed.upgradeHint = marked[2];
+      } else {
+        parsed.warnings.push(marked[2]);
+      }
       continue;
     }
 
@@ -194,6 +208,10 @@ export function parseStructuredFeedback(feedback: string): ParsedFeedback {
         parsed.followUp.push(content);
         break;
     }
+  }
+
+  if (!parsed.isStructured) {
+    parsed.fallbackParagraphs = lines;
   }
 
   return parsed;
