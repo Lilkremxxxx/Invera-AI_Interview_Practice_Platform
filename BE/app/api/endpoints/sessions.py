@@ -62,7 +62,7 @@ from app.services.question_bank_seed import (
     translate_questions_to_vi_if_needed,
     translate_questions_to_en_if_needed,
 )
-from app.services.scoring import ScoringRequest, score_answer
+from app.services.scoring import AVERAGE_SCORE, ScoringRequest, score_answer
 from app.services.interview_tts import build_feedback_tts_script, synthesize_feedback_audio
 from app.services.transcript_cleanup import correct_transcript_text
 from app.core.security import SECRET_KEY, ALGORITHM, SESSION_COOKIE
@@ -488,8 +488,9 @@ async def _load_session_bundle(
         questions_rows = [*questions_rows, *custom_questions]
 
     avg_score = None
-    if answers_rows:
-        avg_score = round(sum(float(a["score"]) for a in answers_rows) / len(answers_rows), 1)
+    judged = [float(a["score"]) for a in answers_rows if a.get("score_source") != "error"]  # as in AVERAGE_SCORE
+    if judged:
+        avg_score = round(sum(judged) / len(judged), 1)
 
     return {
         "session_row": session_row,
@@ -1010,13 +1011,13 @@ async def list_sessions(
     current_user: UserOut = Depends(get_current_user),
 ):
     rows = await db.fetch(
-        """
+        f"""
         SELECT
             s.id, s.user_id, s.major, s.role, s.level, s.mode, s.language, s.status,
             s.created_at, s.completed_at, s.time_limit_minutes,
             s.evaluation_report, s.practice_plan,
             COUNT(DISTINCT sq.question_id)::int AS question_count,
-            AVG(a.score)::float         AS avg_score
+            {AVERAGE_SCORE}::float AS avg_score
         FROM sessions s
         LEFT JOIN session_question_sets sq ON sq.session_id = s.id
         LEFT JOIN answers a ON a.session_id = s.id
@@ -1055,7 +1056,7 @@ async def get_telemetry_overview(
     current_user: UserOut = Depends(get_current_user),
 ):
     session_rows = await db.fetch(
-        """
+        f"""
         SELECT
             s.id AS session_id,
             s.role,
@@ -1063,7 +1064,7 @@ async def get_telemetry_overview(
             s.mode,
             s.created_at,
             s.completed_at,
-            AVG(a.score)::float AS avg_score
+            {AVERAGE_SCORE}::float AS avg_score
         FROM sessions s
         LEFT JOIN answers a ON a.session_id = s.id
         WHERE s.user_id = $1
@@ -2083,7 +2084,7 @@ async def complete_session(
     # If already completed and has evaluation, skip generating again
     if session_row["status"] == 'COMPLETED' and session_row["evaluation_report"]:
         avg_row = await db.fetchrow(
-            "SELECT AVG(score)::float AS avg_score, COUNT(*)::int AS cnt FROM answers WHERE session_id = $1",
+            f"SELECT {AVERAGE_SCORE}::float AS avg_score, COUNT(*)::int AS cnt FROM answers a WHERE a.session_id = $1",
             session_id,
         )
         return SessionOut(
@@ -2122,7 +2123,7 @@ async def complete_session(
 
     # Tính avg score
     avg_row = await db.fetchrow(
-        "SELECT AVG(score)::float AS avg_score, COUNT(*)::int AS cnt FROM answers WHERE session_id = $1",
+        f"SELECT {AVERAGE_SCORE}::float AS avg_score, COUNT(*)::int AS cnt FROM answers a WHERE a.session_id = $1",
         session_id,
     )
 

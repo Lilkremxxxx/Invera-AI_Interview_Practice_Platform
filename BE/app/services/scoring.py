@@ -81,6 +81,9 @@ class ScoringRequest:
 # "guard": empty, too short or random characters, never sent to the model. "fallback": the keyword heuristic.
 # "error": the callers write it with the 0 they store when scoring or the whole job failed; score_answer never returns it.
 ScoreSource = Literal["model", "guard", "fallback", "error"]
+# The one rule for averages, for queries that name the table `answers a`: an "error" was never judged, so its 0 does not
+# count, and only errors give NULL (no average). NULL sources count. _load_session_bundle repeats the rule in Python.
+AVERAGE_SCORE = "AVG(a.score) FILTER (WHERE a.score_source IS DISTINCT FROM 'error')"
 
 
 class ScoredAnswer(tuple[float, str]):

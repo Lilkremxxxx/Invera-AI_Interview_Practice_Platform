@@ -4,6 +4,7 @@ import logging
 import uuid
 import asyncpg
 from app.services.deepseek_client import create_chat_completion
+from app.services.scoring import AVERAGE_SCORE
 
 logger = logging.getLogger(__name__)
 
@@ -128,7 +129,7 @@ async def generate_session_evaluation_and_plan(
     # 1. Fetch current session answers and telemetry
     rows = await db.fetch(
         """
-        SELECT q.text AS question_text, q.category, a.answer_text, a.score::float AS score, a.feedback, a.telemetry_data
+        SELECT q.text AS question_text, q.category, a.answer_text, a.score::float AS score, a.score_source, a.feedback, a.telemetry_data
         FROM answers a
         JOIN questions q ON a.question_id = q.id
         WHERE a.session_id = $1
@@ -158,9 +159,9 @@ async def generate_session_evaluation_and_plan(
         user_id = curr_session["user_id"]
         created_at = curr_session["created_at"]
         prev_session = await db.fetchrow(
-            """
+            f"""
             SELECT s.id, s.role, s.level, s.created_at,
-                   (SELECT AVG(score)::float FROM answers WHERE session_id = s.id) AS avg_score
+                   (SELECT {AVERAGE_SCORE}::float FROM answers a WHERE a.session_id = s.id) AS avg_score
             FROM sessions s
             WHERE s.user_id = $1 AND s.status = 'COMPLETED' AND s.created_at < $2
             ORDER BY s.created_at DESC
@@ -205,10 +206,12 @@ async def generate_session_evaluation_and_plan(
             avg_p_wpm = sum(p_wpm)/len(p_wpm) if p_wpm else None
             avg_p_posture = sum(p_posture)/len(p_posture) if p_posture else None
             
+            avg_p_score = f"{prev_session['avg_score']}/10" if prev_session["avg_score"] is not None else "N/A"
+
             if language == "vi":
                 prev_session_text = f"""
 ### Số liệu ở Phiên luyện tập trước (ID: {prev_session['id']}, Vai trò: {prev_session['role']}):
-- Điểm đánh giá trung bình: {prev_session['avg_score']}/10
+- Điểm đánh giá trung bình: {avg_p_score}
 - Giao tiếp mắt (Eye Contact): {f"{int(avg_p_gaze * 100)}%" if avg_p_gaze is not None else "N/A"}
 - Biểu cảm thân thiện (Smile): {f"{int(avg_p_smile * 100)}%" if avg_p_smile is not None else "N/A"}
 - Tư thế ngồi thẳng (Posture): {f"{int(avg_p_posture * 100)}%" if avg_p_posture is not None else "N/A"}
@@ -219,7 +222,7 @@ async def generate_session_evaluation_and_plan(
             else:
                 prev_session_text = f"""
 ### Metrics from Previous Session (ID: {prev_session['id']}, Role: {prev_session['role']}):
-- Average Answer Score: {prev_session['avg_score']}/10
+- Average Answer Score: {avg_p_score}
 - Eye Contact (Gaze Ratio): {f"{int(avg_p_gaze * 100)}%" if avg_p_gaze is not None else "N/A"}
 - Friendly Expression (Smile): {f"{int(avg_p_smile * 100)}%" if avg_p_smile is not None else "N/A"}
 - Body Posture Score: {f"{int(avg_p_posture * 100)}%" if avg_p_posture is not None else "N/A"}
@@ -275,7 +278,7 @@ async def generate_session_evaluation_and_plan(
             "question": r["question_text"],
             "category": r["category"],
             "candidate_answer": r["answer_text"],
-            "score": r["score"],
+            "score": r["score"] if r["score_source"] != "error" else None,  # nothing was judged
             "feedback": r["feedback"],
             "telemetry": telemetry_dict,
         })
