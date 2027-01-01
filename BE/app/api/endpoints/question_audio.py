@@ -29,7 +29,8 @@ async def get_question_audio(
         """
         SELECT q.text, q.text_en, q.text_vi, s.language, s.custom_questions
         FROM sessions s
-        JOIN questions q ON q.id = $2 AND q.user_id IS NULL
+        JOIN session_question_sets sq ON sq.session_id = s.id AND sq.question_id = $2
+        JOIN questions q ON q.id = sq.question_id AND q.user_id IS NULL
         WHERE s.id = $1 AND s.user_id = $3
         """,
         session_id, question_id, current_user.id,

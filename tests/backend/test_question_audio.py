@@ -285,12 +285,14 @@ class FakeDb:
     def __init__(self, language="vi", custom_questions=None):
         self.language = language
         self.custom_questions = custom_questions
-        self.questions = {90: question(user_id=None), 91: question(user_id=OWNER)}
+        self.questions = {90: question(user_id=None), 91: question(user_id=OWNER), 92: question(user_id=None)}
+        self.question_set = {90, 91}
 
     async def fetchrow(self, sql, session_id, question_id, user_id):
         assert "s.user_id = $3" in sql and "q.user_id IS NULL" in sql
         row = self.questions.get(question_id)
-        if session_id != SESSION or user_id != OWNER or row is None or row["user_id"] is not None:
+        asked = "session_question_sets" not in sql or question_id in self.question_set
+        if session_id != SESSION or user_id != OWNER or row is None or row["user_id"] is not None or not asked:
             return None
         return {**row, "language": self.language, "custom_questions": self.custom_questions}
 
@@ -367,6 +369,7 @@ def test_route_refuses_what_the_user_may_not_see(audio_dir, spoken):
     assert client_for(FakeDb(), user_id=stranger).get(url()).status_code == 404
     assert client_for(FakeDb()).get(url(session_id=uuid.uuid4())).status_code == 404
     assert client_for(FakeDb()).get(url(91)).status_code == 404  # somebody's private question
+    assert client_for(FakeDb()).get(url(92)).status_code == 404  # a bank question this session does not ask
     assert client_for(FakeDb()).get(url(2**31)).status_code == 422
 
 
