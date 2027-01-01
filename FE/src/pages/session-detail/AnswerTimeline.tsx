@@ -11,7 +11,7 @@ import type { ReviewLanguage, ReviewTurn } from './review-model';
 import { ReviewSection } from './ReviewSection';
 import { Transcript, type Highlight } from './Transcript';
 
-function TurnOutcome({ turn, copy }: { turn: ReviewTurn; copy: ReviewCopy }) {
+function TurnOutcome({ turn, language, copy }: { turn: ReviewTurn; language: ReviewLanguage; copy: ReviewCopy }) {
   switch (turn.status) {
     case 'pending':
       return (
@@ -25,7 +25,8 @@ function TurnOutcome({ turn, copy }: { turn: ReviewTurn; copy: ReviewCopy }) {
     case 'unanswered': // only a follow-up, and the interview room never asks those
       return <p className="text-sm text-muted-foreground">{copy.practiseSuggested}</p>;
     case 'scored':
-      return <StructuredFeedback feedback={turn.feedback!} hideCriteria />;
+      // The headings follow the page, also when the feedback itself is in the other language.
+      return <StructuredFeedback feedback={{ ...turn.feedback!, language }} hideCriteria />;
   }
 }
 
@@ -68,7 +69,7 @@ function Turn({ turn, language, copy, highlight }: {
           <Transcript text={transcript || copy.noTranscript} highlight={highlight} />
         </div>
       )}
-      <TurnOutcome turn={turn} copy={copy} />
+      <TurnOutcome turn={turn} language={language} copy={copy} />
     </li>
   );
 }

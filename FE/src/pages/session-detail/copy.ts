@@ -41,7 +41,7 @@ export const getReviewCopy = (language: ReviewLanguage) => {
     criteria: vi ? 'Đánh giá theo tiêu chí' : 'Criteria',
     criteriaEmpty: vi ? 'Chưa có đánh giá theo tiêu chí cho buổi này.' : 'There are no per-criterion comments for this interview.',
     missing: vi ? 'Còn thiếu' : 'Missing',
-    seeInAnswer: (where: string) => (vi ? `Xem trong ${where}` : `See it in ${where}`),
+    seeInAnswer: (where: string) => (vi ? `Xem trong ${where}` : `See it in your answer to ${where}`),
     otherAnswers: (count: number) => (vi ? `Ở ${count} câu khác` : `In ${count} other ${count === 1 ? 'answer' : 'answers'}`),
 
     speaking: vi ? 'Cách bạn nói' : 'How you spoke',
@@ -69,7 +69,7 @@ export const getReviewCopy = (language: ReviewLanguage) => {
     followUp: vi ? 'Câu hỏi thêm' : 'Follow-up',
     suggestedQuestion: vi ? 'Câu hỏi gợi ý' : 'Suggested question',
     turn: ({ number, isFollowUp }: Pick<ReviewTurn, 'number' | 'isFollowUp'>) =>
-      vi ? `câu ${number}${isFollowUp ? ', câu hỏi thêm' : ''}` : `answer ${number}${isFollowUp ? ', follow-up' : ''}`,
+      vi ? `câu ${number}${isFollowUp ? ', câu hỏi thêm' : ''}` : `question ${number}${isFollowUp ? ', follow-up' : ''}`,
     questionNumber: (number: number) => (vi ? `Câu ${number}` : `Question ${number}`),
 
     progressTitle: vi ? 'Tiến bộ phi ngôn ngữ qua từng câu' : 'Non-verbal progress by answer',

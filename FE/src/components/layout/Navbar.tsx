@@ -67,7 +67,7 @@ export const Navbar = () => {
           <div className="hidden md:flex items-center gap-3">
             <button
               onClick={toggleLanguage}
-              title={language === 'vi' ? 'Switch to English' : 'Chuyển sang Tiếng Việt'}
+              title={language === 'vi' ? 'Chuyển sang English' : 'Switch to Vietnamese'}
               className="flex min-h-11 items-center gap-1.5 px-3 py-1.5 rounded-full bg-background/50 hover:bg-accent/15 border border-border hover:border-accent/40 text-xs font-semibold font-mono tracking-wider transition-all duration-300 shadow-sm hover:shadow-[0_0_12px_rgba(172,66,60,0.15)] text-foreground/90 hover:text-foreground focus:outline-none focus:ring-2 focus:ring-accent/50"
             >
               <Globe className="w-3.5 h-3.5 text-teal-800 dark:text-accent" />
@@ -144,7 +144,7 @@ export const Navbar = () => {
                   className="h-11 w-full gap-2 font-semibold hover:text-foreground"
                 >
                   <Globe className="w-4 h-4" />
-                  <span>{language === 'vi' ? 'Chuyển sang English' : 'Switch to Tiếng Việt'}</span>
+                  <span>{language === 'vi' ? 'Chuyển sang English' : 'Switch to Vietnamese'}</span>
                 </Button>
                 <Button variant="outline" size="sm" asChild className="h-11 w-full font-semibold hover:text-foreground">
                   <Link to={secondary.to}>{secondary.label}</Link>

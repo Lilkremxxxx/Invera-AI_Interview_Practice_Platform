@@ -117,13 +117,9 @@ const NewSession = () => {
   }, [catalog]);
 
   const getMajorTotalQuestions = (majorId: string) => {
-    const fromCatalog = catalog
+    return catalog
       .filter((item) => item.major === majorId)
       .reduce((sum, item) => sum + item.total_questions, 0);
-    if (fromCatalog > 0) return fromCatalog;
-    return roles
-      .filter((r) => r.major === majorId)
-      .reduce((sum, r) => sum + r.questions, 0);
   };
 
   const selectedMajor = sessionMajors.find((major) => major.id === config.major);
@@ -387,9 +383,11 @@ const NewSession = () => {
                         >
                           <p className="font-medium text-foreground flex justify-between items-center gap-2">
                             <span>{major.name['en']}</span>
-                            <span className="text-xs font-semibold text-teal-800 dark:text-accent bg-accent/10 px-2 py-0.5 rounded-full shrink-0">
-                              {getMajorTotalQuestions(major.id)}
-                            </span>
+                            {getMajorTotalQuestions(major.id) > 0 && (
+                              <span className="text-xs font-semibold text-teal-800 dark:text-accent bg-accent/10 px-2 py-0.5 rounded-full shrink-0">
+                                {getMajorTotalQuestions(major.id)}
+                              </span>
+                            )}
                           </p>
                           <p className="mt-1 text-xs text-muted-foreground">{major.description['en']}</p>
                         </button>
@@ -421,9 +419,11 @@ const NewSession = () => {
                           <span className="text-2xl">{role.icon}</span>
                           <div>
                             <p className="font-medium text-foreground">{role.name['en']}</p>
-                            <p className="text-xs text-muted-foreground">
-                              {catalogByRole.get(`${role.major}:${role.id}`)?.total_questions ?? role.questions} {copy.questionWord}
-                            </p>
+                            {catalogByRole.has(`${role.major}:${role.id}`) && (
+                              <p className="text-xs text-muted-foreground">
+                                {catalogByRole.get(`${role.major}:${role.id}`)!.total_questions} {copy.questionWord}
+                              </p>
+                            )}
                           </div>
                         </div>
                       </button>
@@ -461,7 +461,7 @@ const NewSession = () => {
                       <div>
                         <p className="font-medium text-foreground">{level.name['en']}</p>
                         <p className="text-sm text-muted-foreground">
-                          {level.description['en']}
+                          {level.description[language]}
                           {config.role
                             ? levelCount > 0
                               ? ` · ${levelCount} ${copy.questionWord}`
@@ -507,7 +507,7 @@ const NewSession = () => {
                     <p className="text-sm text-muted-foreground">{copy.fixedTimeLimitBody}</p>
                     <div className="mt-3 flex items-center justify-between rounded-lg border bg-background px-4 py-3">
                       <span className="text-sm font-medium text-foreground">{copy.minutesPerQuestion}</span>
-                      <span className="text-sm font-semibold text-teal-800 dark:text-accent">5 min</span>
+                      <span className="text-sm font-semibold text-teal-800 dark:text-accent">{language === 'vi' ? '5 phút' : '5 min'}</span>
                     </div>
                   </div>
 

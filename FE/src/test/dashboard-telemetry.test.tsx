@@ -37,9 +37,10 @@ vi.mock("recharts", () => ({
   Label: ({ value }: any) => <div>{value}</div>,
 }));
 
+const ui = vi.hoisted(() => ({ language: "en" }));
 vi.mock("../contexts/LanguageContext", () => ({
   useLanguage: () => ({
-    language: "en",
+    language: ui.language,
     t: (_section: string, key: string) => key,
   }),
 }));
@@ -97,6 +98,7 @@ describe("Dashboard telemetry chart", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    ui.language = "en";
   });
 
   it("renders multi-metric telemetry with toggles, deltas, and a custom tooltip", async () => {
@@ -275,7 +277,10 @@ describe("Dashboard telemetry chart", () => {
     renderDashboard();
 
     expect(await screen.findByText("4.0/10")).toBeInTheDocument();
-    expect(JSON.parse(screen.getByTestId("area-chart").dataset.chart!).map((point: any) => point.score)).toEqual([0, 8]);
+    expect(JSON.parse(screen.getByTestId("area-chart").dataset.chart!)).toEqual([{ label: "10/06", score: 0 }, { label: "12/06", score: 8 }]);
+    // Skills are only known from the camera.
+    expect(screen.queryByText(/React patterns/)).not.toBeInTheDocument();
+    expect(screen.getAllByText("Not enough camera telemetry yet to build this dashboard.")).toHaveLength(2);
   });
 
   it.each([["with a report", "done"], ["without a report", null]])(
@@ -291,8 +296,8 @@ describe("Dashboard telemetry chart", () => {
       expect(row).toHaveTextContent("Not scored");
       expect(row).not.toHaveTextContent(/waiting|needs work/i);
       expect(screen.queryByTestId("area-chart")).not.toBeInTheDocument();
-      // The average, the progress chart, the skill bars and the row itself.
-      expect(screen.getAllByText("Not scored")).toHaveLength(4);
+      // The average, the progress chart and the row itself.
+      expect(screen.getAllByText("Not scored")).toHaveLength(3);
     },
   );
 
@@ -313,6 +318,29 @@ describe("Dashboard telemetry chart", () => {
 
     expect(await screen.findByText("Main answer · Not scored")).toBeInTheDocument();
     expect(screen.getByText("Main answer · 0.0/10")).toBeInTheDocument();
+  });
+
+  it("has no English labels in Vietnamese", async () => {
+    ui.language = "vi";
+    const answer = (label: string, is_follow_up: boolean) => ({
+      label, question_id: 1, is_follow_up, score: 8, submitted_at: null, telemetry_data: { gazeRatio: 0.5, presentationConfidence: 50 },
+    });
+    listSessions.mockResolvedValue([completed("one", "14", 8)]);
+    telemetryOverview.mockResolvedValue({
+      sessions: [{
+        session_id: "one", role: "frontend", level: "junior", mode: "camera", created_at: "2026-06-14T10:00:00Z", avg_score: 8,
+        summary: { gaze: 50, posture: 50, wpm: 100, fillers: 1, confidence: 50, blink: 1, tension: 1, answer_count: 2 },
+        answers: [answer("Q1", false), answer("Q1b", true)],
+      }],
+    });
+
+    const { container } = renderDashboard();
+
+    expect(await screen.findByText("Câu chính · 8.0/10")).toBeInTheDocument();
+    expect(screen.getByText("Câu hỏi thêm · 8.0/10")).toBeInTheDocument();
+    expect(screen.getByText("8.0/10 điểm")).toBeInTheDocument();
+    screen.getByTestId("line-chart").remove(); // the mock above holds English words
+    expect(container).not.toHaveTextContent(/eye contact|confidence|posture|fillers|blink|tension|telemetry|drill/i);
   });
 
   it("shows no camera numbers for an answer or a session that has none", async () => {

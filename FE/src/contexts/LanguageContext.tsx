@@ -160,10 +160,6 @@ export const translations = {
     showPassword: { vi: 'Hiện mật khẩu',                   en: 'Show password' },
     panelTitle:   { vi: 'Cải thiện kỹ năng phỏng vấn của bạn', en: 'Improve your interview skills' },
     panelSub:     { vi: 'Nói câu trả lời, đọc lại lời mình và xem điểm từng câu.', en: 'Say your answer, read it back, and see a score for each one.' },
-    feature1:     { vi: 'Câu hỏi phỏng vấn thực tế cho 10+ vị trí', en: 'Real interview questions for 10+ roles' },
-    feature2:     { vi: 'Phản hồi AI tức thì có cấu trúc',          en: 'Instant structured AI feedback' },
-    feature3:     { vi: 'Theo dõi tiến độ chi tiết',                en: 'Detailed progress tracking' },
-    feature4:     { vi: 'Luyện tập bất cứ lúc nào, bất cứ nơi đâu',en: 'Practice anytime, anywhere' },
     error:        { vi: 'Email hoặc mật khẩu không đúng. Vui lòng thử lại.', en: 'Incorrect email or password. Please try again.' },
   },
 

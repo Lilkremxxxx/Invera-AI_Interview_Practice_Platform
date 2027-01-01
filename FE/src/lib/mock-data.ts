@@ -28,24 +28,24 @@ export const sessionMajors = [
 ];
 
 export const roles = [
-  { id: 'frontend', name: { vi: 'Lập trình viên Frontend', en: 'Frontend Developer' }, icon: '💻', questions: 45, major: 'technology' },
-  { id: 'backend', name: { vi: 'Lập trình viên Backend', en: 'Backend Developer' }, icon: '⚙️', questions: 52, major: 'technology' },
-  { id: 'fullstack', name: { vi: 'Lập trình viên Full Stack', en: 'Full Stack Developer' }, icon: '🔧', questions: 68, major: 'technology' },
-  { id: 'data_scientist', name: { vi: 'Nhà khoa học dữ liệu', en: 'Data Scientist' }, icon: '📊', questions: 38, major: 'technology' },
-  { id: 'machine_learning_engineer', name: { vi: 'Kỹ sư học máy', en: 'Machine Learning Engineer' }, icon: '🤖', questions: 42, major: 'technology' },
-  { id: 'devops_engineer', name: { vi: 'Kỹ sư DevOps', en: 'DevOps Engineer' }, icon: '🚀', questions: 35, major: 'technology' },
-  { id: 'product_manager', name: { vi: 'Quản lý sản phẩm', en: 'Product Manager' }, icon: '📋', questions: 40, major: 'technology' },
-  { id: 'marketing_manager', name: { vi: 'Quản lý Marketing', en: 'Marketing Manager' }, icon: '📢', questions: 32, major: 'technology' },
-  { id: 'sales_representative', name: { vi: 'Nhân viên kinh doanh', en: 'Sales Representative' }, icon: '💼', questions: 28, major: 'technology' },
-  { id: 'ux_designer', name: { vi: 'Nhà thiết kế UX', en: 'UX Designer' }, icon: '🎨', questions: 36, major: 'technology' },
-  { id: 'financial_analyst', name: { vi: 'Chuyên viên phân tích tài chính', en: 'Financial Analyst' }, icon: '📈', questions: 24, major: 'finance' },
-  { id: 'accountant', name: { vi: 'Kế toán', en: 'Accountant' }, icon: '🧾', questions: 24, major: 'finance' },
-  { id: 'auditor', name: { vi: 'Kiểm toán viên', en: 'Auditor' }, icon: '📚', questions: 20, major: 'finance' },
-  { id: 'investment_banking_analyst', name: { vi: 'Chuyên viên phân tích ngân hàng đầu tư', en: 'Investment Banking Analyst' }, icon: '🏦', questions: 18, major: 'finance' },
-  { id: 'business_analyst', name: { vi: 'Business Analyst', en: 'Business Analyst' }, icon: '📌', questions: 20, major: 'business' },
-  { id: 'operations_analyst', name: { vi: 'Chuyên viên phân tích vận hành', en: 'Operations Analyst' }, icon: '🧠', questions: 20, major: 'business' },
-  { id: 'sales_executive', name: { vi: 'Nhân viên kinh doanh', en: 'Sales Executive' }, icon: '🤝', questions: 18, major: 'business' },
-  { id: 'marketing_executive', name: { vi: 'Nhân viên marketing', en: 'Marketing Executive' }, icon: '📣', questions: 18, major: 'business' },
+  { id: 'frontend', name: { vi: 'Lập trình viên Frontend', en: 'Frontend Developer' }, icon: '💻', major: 'technology' },
+  { id: 'backend', name: { vi: 'Lập trình viên Backend', en: 'Backend Developer' }, icon: '⚙️', major: 'technology' },
+  { id: 'fullstack', name: { vi: 'Lập trình viên Full Stack', en: 'Full Stack Developer' }, icon: '🔧', major: 'technology' },
+  { id: 'data_scientist', name: { vi: 'Nhà khoa học dữ liệu', en: 'Data Scientist' }, icon: '📊', major: 'technology' },
+  { id: 'machine_learning_engineer', name: { vi: 'Kỹ sư học máy', en: 'Machine Learning Engineer' }, icon: '🤖', major: 'technology' },
+  { id: 'devops_engineer', name: { vi: 'Kỹ sư DevOps', en: 'DevOps Engineer' }, icon: '🚀', major: 'technology' },
+  { id: 'product_manager', name: { vi: 'Quản lý sản phẩm', en: 'Product Manager' }, icon: '📋', major: 'technology' },
+  { id: 'marketing_manager', name: { vi: 'Quản lý Marketing', en: 'Marketing Manager' }, icon: '📢', major: 'technology' },
+  { id: 'sales_representative', name: { vi: 'Nhân viên kinh doanh', en: 'Sales Representative' }, icon: '💼', major: 'technology' },
+  { id: 'ux_designer', name: { vi: 'Nhà thiết kế UX', en: 'UX Designer' }, icon: '🎨', major: 'technology' },
+  { id: 'financial_analyst', name: { vi: 'Chuyên viên phân tích tài chính', en: 'Financial Analyst' }, icon: '📈', major: 'finance' },
+  { id: 'accountant', name: { vi: 'Kế toán', en: 'Accountant' }, icon: '🧾', major: 'finance' },
+  { id: 'auditor', name: { vi: 'Kiểm toán viên', en: 'Auditor' }, icon: '📚', major: 'finance' },
+  { id: 'investment_banking_analyst', name: { vi: 'Chuyên viên phân tích ngân hàng đầu tư', en: 'Investment Banking Analyst' }, icon: '🏦', major: 'finance' },
+  { id: 'business_analyst', name: { vi: 'Business Analyst', en: 'Business Analyst' }, icon: '📌', major: 'business' },
+  { id: 'operations_analyst', name: { vi: 'Chuyên viên phân tích vận hành', en: 'Operations Analyst' }, icon: '🧠', major: 'business' },
+  { id: 'sales_executive', name: { vi: 'Nhân viên kinh doanh', en: 'Sales Executive' }, icon: '🤝', major: 'business' },
+  { id: 'marketing_executive', name: { vi: 'Nhân viên marketing', en: 'Marketing Executive' }, icon: '📣', major: 'business' },
 ];
 
 export const levels = [
@@ -140,150 +140,6 @@ export const sampleQuestions = [
     text: "Bạn thấy mình ở đâu trong 5 năm tới? Vị trí này phù hợp với mục tiêu nghề nghiệp của bạn như thế nào?",
     category: 'Hành vi',
     difficulty: 'easy',
-  },
-];
-
-export const sampleFeedback = {
-  overallScore: 78,
-  criteria: {
-    relevance: 85,
-    coherence: 75,
-    structure: 72,
-    wording: 80,
-    delivery: 76,
-  },
-  strengths: [
-    "Diễn đạt rõ ràng các khái niệm kỹ thuật",
-    "Sử dụng tốt các ví dụ cụ thể từ kinh nghiệm trong quá khứ",
-    "Thể hiện cách tiếp cận giải quyết vấn đề",
-    "Trình bày tự tin với nhịp độ phù hợp",
-  ],
-  improvements: [
-    "Có thể cung cấp thêm kết quả có thể định lượng",
-    "Xem xét sử dụng phương pháp STAR cho câu hỏi hành vi",
-    "Thêm nhiều ngữ cảnh về tác động của quyết định của bạn",
-    "Giảm các từ lấp đầy như 'ừm' và 'như là'",
-  ],
-  rewriteSuggestion: {
-    original: "Tôi đã làm việc trên một dự án khá phức tạp và chúng tôi gặp một số vấn đề nhưng chúng tôi đã sửa chúng.",
-    improved: "Tôi đã dẫn dắt một dự án di chuyển liên quan đến việc chuyển đổi hệ thống cũ của chúng tôi sang kiến trúc microservices. Khi chúng tôi gặp phải các nút thắt hiệu suất, tôi đã triển khai các chiến lược bộ nhớ đệm giảm thời gian phản hồi 40% và cải thiện điểm hài lòng của người dùng.",
-  },
-  nextSteps: [
-    "Luyện tập thêm các câu hỏi thiết kế hệ thống",
-    "Xem lại phương pháp STAR cho câu trả lời hành vi",
-    "Thử bộ câu hỏi 'Lập trình viên Frontend Senior'",
-  ],
-};
-
-export const userStats = {
-  totalSessions: 24,
-  averageScore: 76,
-  practiceStreak: 7,
-  totalQuestions: 186,
-  improvementRate: 12,
-};
-
-export const recentSessions = [
-  {
-    id: '1',
-    role: { vi: 'Lập trình viên Frontend', en: 'Frontend Developer' },
-    level: { vi: 'Trung cấp', en: 'Mid-level' },
-    date: '2024-01-20',
-    score: 82,
-    questionsCount: 10,
-    mode: 'text',
-    duration: { vi: '25 phút', en: '25 min' },
-  },
-  {
-    id: '2',
-    role: { vi: 'Lập trình viên Backend', en: 'Backend Developer' },
-    level: { vi: 'Senior', en: 'Senior' },
-    date: '2024-01-19',
-    score: 75,
-    questionsCount: 10,
-    mode: 'camera',
-    duration: { vi: '32 phút', en: '32 min' },
-  },
-  {
-    id: '3',
-    role: { vi: 'Lập trình viên Full Stack', en: 'Full Stack Developer' },
-    level: { vi: 'Junior', en: 'Junior' },
-    date: '2024-01-18',
-    score: 88,
-    questionsCount: 5,
-    mode: 'text',
-    duration: { vi: '12 phút', en: '12 min' },
-  },
-  {
-    id: '4',
-    role: { vi: 'Quản lý sản phẩm', en: 'Product Manager' },
-    level: { vi: 'Trung cấp', en: 'Mid-level' },
-    date: '2024-01-17',
-    score: 71,
-    questionsCount: 10,
-    mode: 'camera',
-    duration: { vi: '28 phút', en: '28 min' },
-  },
-  {
-    id: '5',
-    role: { vi: 'Lập trình viên Frontend', en: 'Frontend Developer' },
-    level: { vi: 'Senior', en: 'Senior' },
-    date: '2024-01-15',
-    score: 79,
-    questionsCount: 15,
-    mode: 'video',
-    duration: { vi: '45 phút', en: '45 min' },
-  },
-];
-
-export const progressData = {
-  daily: [
-    { date: 'T2', score: 72 },
-    { date: 'T3', score: 75 },
-    { date: 'T4', score: 74 },
-    { date: 'T5', score: 78 },
-    { date: 'T6', score: 80 },
-    { date: 'T7', score: 82 },
-    { date: 'CN', score: 85 },
-  ],
-  weekly: [
-    { date: 'Tuần 1', score: 68 },
-    { date: 'Tuần 2', score: 72 },
-    { date: 'Tuần 3', score: 76 },
-    { date: 'Tuần 4', score: 82 },
-  ],
-  monthly: [
-    { date: 'T10', score: 62 },
-    { date: 'T11', score: 70 },
-    { date: 'T12', score: 75 },
-    { date: 'T1', score: 82 },
-  ],
-};
-
-export const testimonials = [
-  {
-    id: 1,
-    name: 'Nguyễn Thị Mai',
-    role: 'Kỹ sư phần mềm tại Google',
-    avatar: 'NM',
-    content: "Nền tảng này đã giúp tôi có được công việc mơ ước! Phản hồi từ AI cực kỳ chi tiết và giúp tôi cải thiện kỹ năng giao tiếp đáng kể.",
-    rating: 5,
-  },
-  {
-    id: 2,
-    name: 'Trần Văn Minh',
-    role: 'Quản lý sản phẩm tại Meta',
-    avatar: 'TM',
-    content: "Phản hồi có cấu trúc và theo dõi tiến độ giúp tôi có động lực trong suốt quá trình tìm việc. Rất khuyến khích cho bất kỳ ai chuẩn bị cho phỏng vấn công nghệ.",
-    rating: 5,
-  },
-  {
-    id: 3,
-    name: 'Lê Thị Hương',
-    role: 'Nhà khoa học dữ liệu tại Amazon',
-    avatar: 'LH',
-    content: "Các câu hỏi theo vị trí rất chính xác. Tôi cảm thấy tự tin hơn nhiều khi tham gia các cuộc phỏng vấn thực tế sau khi luyện tập ở đây.",
-    rating: 5,
   },
 ];
 
@@ -401,22 +257,4 @@ export const pricingPlans = [
     popular: false,
   },
 ];
-
-export const faqs = [
-  {
-    question: 'Phản hồi AI hoạt động như thế nào?',
-    answer: 'AI của chúng tôi phân tích câu trả lời của bạn dựa trên nhiều tiêu chí bao gồm mức độ liên quan, mạch lạc, cấu trúc và cách diễn đạt. Đối với chế độ giọng nói và video, chúng tôi cũng phân tích các khía cạnh trình bày như nhịp độ và sự tự tin.',
-  },
-  {
-    question: 'Tôi có thể luyện tập cho các công ty cụ thể không?',
-    answer: 'Có! Gói Pro của chúng tôi bao gồm các bộ câu hỏi dành riêng cho công ty cho các công ty công nghệ hàng đầu như Google, Meta, Amazon và nhiều hơn nữa.',
-  },
-  {
-    question: 'Dữ liệu của tôi có được bảo mật không?',
-    answer: 'Hoàn toàn. Chúng tôi coi trọng quyền riêng tư. Các phiên luyện tập và bản ghi của bạn được mã hóa và không bao giờ được chia sẻ với bên thứ ba.',
-  },
-  {
-    question: 'Độ chính xác của chuyển giọng nói thành văn bản như thế nào?',
-    answer: 'Công nghệ chuyển giọng nói thành văn bản của chúng tôi đạt độ chính xác hơn 95% cho giọng nói tiếng Anh rõ ràng. Chúng tôi hỗ trợ nhiều giọng và tiếp tục cải thiện.',
-  },
-];
+

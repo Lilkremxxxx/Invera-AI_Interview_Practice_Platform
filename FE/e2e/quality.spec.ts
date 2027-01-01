@@ -1,19 +1,19 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { axeProblems, expect, openMenu, settle, signOutButton, test } from "./test";
+import { axeProblems, expect, inEnglish, openMenu, settle, signOutButton, test, vietnameseText } from "./test";
 
 interface Screen {
   name: string;
   path: string;
-  /** Visible once the page has its data. */
+  /** Visible once the page has its data. In both languages, as are the names in `prepare`. */
   ready: (page: Page) => Locator;
   signedOut?: boolean;
   prepare?: (page: Page) => Promise<void>;
 }
 
 const heading = (name: string | RegExp) => (page: Page) => page.getByRole("heading", { name });
-const text = (value: string) => (page: Page) => page.getByText(value).first();
-const next = (page: Page) => page.getByRole("button", { name: "Tiếp theo" });
+const text = (value: string | RegExp) => (page: Page) => page.getByText(value).first();
+const next = (page: Page) => page.getByRole("button", { name: /^(Tiếp theo|Next)$/ });
 
 const chooseRole = async (page: Page) => {
   await page.getByRole("button", { name: /Frontend Developer/ }).click();
@@ -25,40 +25,51 @@ const fillForm = async (page: Page) => {
   await page.getByRole("radio", { name: /^Junior/ }).click();
   await next(page).click();
   await page.getByRole("button", { name: "5", exact: true }).click();
-  await page.getByRole("button", { name: "Khó" }).click();
+  await page.getByRole("button", { name: /^(Khó|Hard)$/ }).click();
 };
 
 const screens: Screen[] = [
-  { name: "landing", path: "/", ready: heading("Tập nói trước khi phỏng vấn thật"), signedOut: true },
-  { name: "login", path: "/login", ready: heading("Chào mừng trở lại"), signedOut: true },
+  { name: "landing", path: "/", ready: heading(/Tập nói trước khi phỏng vấn thật|Say it out loud before the real interview/), signedOut: true },
+  { name: "login", path: "/login", ready: heading(/Chào mừng trở lại|Welcome back/), signedOut: true },
   {
     name: "login, refused",
     path: "/login",
-    ready: text("Lỗi thử nghiệm."),
+    ready: text(/Email hoặc mật khẩu không đúng|Incorrect email or password/),
     signedOut: true,
     prepare: async (page) => {
       await page.getByLabel("Email").fill("ung.vien@example.com");
-      await page.getByLabel("Mật khẩu", { exact: true }).fill("sai-mat-khau");
-      await page.getByRole("button", { name: "Đăng nhập" }).click();
+      await page.getByLabel(/^(Mật khẩu|Password)$/).fill("sai-mat-khau");
+      await page.getByRole("button", { name: /^(Đăng nhập|Log in)$/ }).click();
     },
   },
-  { name: "sign-up", path: "/signup", ready: heading("Tạo tài khoản"), signedOut: true },
-  { name: "dashboard", path: "/app", ready: (page) => page.getByRole("link", { name: "Xem tất cả" }) },
-  { name: "new session, role", path: "/app/new", ready: heading("Chọn vai trò mục tiêu") },
-  { name: "new session, level", path: "/app/new", ready: heading("Chọn cấp độ kinh nghiệm"), prepare: chooseRole },
+  { name: "sign-up", path: "/signup", ready: heading(/Tạo tài khoản|Create account/), signedOut: true },
+  { name: "dashboard", path: "/app", ready: (page) => page.getByRole("link", { name: /Xem tất cả|View all/ }) },
+  { name: "new session, role", path: "/app/new", ready: heading(/Chọn vai trò mục tiêu|Choose Your Target Role/) },
+  { name: "new session, level", path: "/app/new", ready: heading(/Chọn cấp độ kinh nghiệm|Select Experience Level/), prepare: chooseRole },
   {
     name: "new session, options",
     path: "/app/new",
-    ready: heading("Cấu hình tùy chọn"),
+    ready: heading(/Cấu hình tùy chọn|Configure Options/),
     prepare: fillForm,
 
   },
-  { name: "sessions", path: "/app/sessions", ready: text("Đợi AI chấm điểm") },
-  { name: "review, scored", path: "/app/sessions/scored", ready: text("Cách bạn nói") },
-  { name: "review, scoring", path: "/app/sessions/scoring", ready: text("Đang chấm 1 câu") },
-  { name: "review, failed", path: "/app/sessions/failed", ready: text("Có 1 câu chưa chấm được") },
-  { name: "review, provisional", path: "/app/sessions/provisional", ready: text("Điểm tạm tính") },
-  { name: "review, empty", path: "/app/sessions/empty", ready: text("Chưa có câu trả lời nào") },
+  { name: "sessions", path: "/app/sessions", ready: text(/Đợi AI chấm điểm|Waiting for AI grading/) },
+  {
+    name: "sessions, one being finished",
+    path: "/app/sessions",
+    ready: text(/Hãy chờ chút Invera chấm điểm|Please wait while Invera grades/),
+    prepare: async (page) => {
+      await page.evaluate(() => sessionStorage.setItem(
+        "invera_pending_session_completion", JSON.stringify({ sessionId: "empty", status: "completing", startedAt: Date.now() }),
+      ));
+      await page.reload();
+    },
+  },
+  { name: "review, scored", path: "/app/sessions/scored", ready: text(/Cách bạn nói|How you spoke/) },
+  { name: "review, scoring", path: "/app/sessions/scoring", ready: text(/Đang chấm 1 câu|Scoring 1 answer/) },
+  { name: "review, failed", path: "/app/sessions/failed", ready: text(/Có 1 câu chưa chấm được|1 answer was not scored/) },
+  { name: "review, provisional", path: "/app/sessions/provisional", ready: text(/Điểm tạm tính|Provisional score/) },
+  { name: "review, empty", path: "/app/sessions/empty", ready: text(/Chưa có câu trả lời nào|No answers yet/) },
 ];
 
 const moving = (page: Page) => page.evaluate(() => document.getAnimations()
@@ -83,7 +94,7 @@ for (const { name, path, ready, signedOut, prepare } of screens) {
 
   test(`layout and axe: ${name}`, async ({ page, api }) => {
     api.signedIn = !signedOut;
-    api.errors.set("POST /auth/login", 400);
+    api.errors.set("POST /auth/login", 401);
     await open(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), "pixels of horizontal scroll").toBe(0);
     expect(await axeProblems(page)).toEqual([]);
@@ -91,7 +102,7 @@ for (const { name, path, ready, signedOut, prepare } of screens) {
 
   test(`reduced motion: ${name}`, async ({ page, api }) => {
     api.signedIn = !signedOut;
-    api.errors.set("POST /auth/login", 400);
+    api.errors.set("POST /auth/login", 401);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await open(page);
     expect(await moving(page)).toEqual([]);
@@ -102,6 +113,14 @@ for (const { name, path, ready, signedOut, prepare } of screens) {
     await settle(page);
     expect((await page.screenshot()).equals(await page.screenshot()), "two screenshots are equal").toBe(true);
     expect(await hiddenText(page)).toEqual([]);
+  });
+
+  test(`no Vietnamese in English: ${name}`, async ({ page, api }) => {
+    api.signedIn = !signedOut;
+    api.errors.set("POST /auth/login", 401);
+    await inEnglish(page);
+    await open(page);
+    expect(await vietnameseText(page)).toEqual([]);
   });
 }
 
@@ -247,7 +266,7 @@ for (const theme of ["light", "dark"]) {
     await expect(toast).toContainText("Lỗi thử nghiệm.");
     // Under the mouse it stays open. Otherwise it closes by itself after 5 seconds.
     await toast.hover();
-    // Set here because the app forgets the chosen theme on every page load.
+    // Set here, because the saved theme would only count from the next page load.
     await page.evaluate((value) => { document.documentElement.className = value; }, theme);
     await settle(page);
     expect(await axeProblems(page, "li[data-state=open]")).toEqual([]);
@@ -268,6 +287,7 @@ test("the checks themselves can fail", async ({ page, api }) => {
     document.body.insertAdjacentHTML("beforeend", '<img src="https://outside.example/a.png"><button></button><p style="color:#aaa;background:#fff">mờ</p>');
   });
   await expect.poll(() => api.problems.join()).toContain("CSP violation: img-src https://outside.example/a.png");
+  expect(await vietnameseText(page)).toContain("mờ");
   expect((await axeProblems(page)).map((line) => line.split(":")[0])).toEqual(expect.arrayContaining(["button-name", "color-contrast", "image-alt"]));
   await page.goto("https://outside.example/").catch(() => undefined);
   expect(api.problems).toContain("request to another host: https://outside.example");

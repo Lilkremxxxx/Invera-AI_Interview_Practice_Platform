@@ -52,6 +52,11 @@ describe("interview progress telemetry helpers", () => {
     ]);
   });
 
+  it("labels a point with the place of its question in the session", () => {
+    const answers = [{ question_id: 11, telemetry_data: {} }, { question_id: 13, telemetry_data: {}, follow_up_telemetry_data: {} }];
+    expect(buildTelemetryProgressSeries(answers, [11, 12, 13]).map(({ label }) => label)).toEqual(["Q1", "Q3", "Q3b"]);
+  });
+
   it("summarizes improvement between the first and last telemetry points", () => {
     const summary = buildTelemetryImprovementSummary([
       {

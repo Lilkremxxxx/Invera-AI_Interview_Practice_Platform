@@ -20,7 +20,7 @@ const Signup = () => {
   const [searchParams] = useSearchParams();
 
   const benefits = [
-    { vi: 'Phiên luyện tập không giới hạn', en: 'Unlimited practice sessions' },
+    { vi: 'Một phiên luyện miễn phí', en: 'One free practice session' },
     { vi: 'Phản hồi được hỗ trợ bởi AI', en: 'AI-powered feedback' },
     { vi: 'Theo dõi tiến độ của bạn', en: 'Track your progress' },
   ];
@@ -28,8 +28,8 @@ const Signup = () => {
     heroTitle: language === 'vi' ? 'Bắt đầu hành trình phỏng vấn của bạn' : 'Start your interview journey',
     heroBody:
       language === 'vi'
-        ? 'Nhận luyện tập và phản hồi cá nhân hóa để có được công việc mơ ước.'
-        : 'Get personalized practice and feedback to land your dream job.',
+        ? 'Chọn vị trí và cấp độ, trả lời câu hỏi, rồi xem điểm và nhận xét cho từng câu.'
+        : 'Pick a role and a level, answer the questions, then see a score and feedback for each one.',
     signupBody:
       language === 'vi'
         ? 'Bắt đầu luyện tập miễn phí. Không cần thẻ tín dụng.'

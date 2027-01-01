@@ -30,26 +30,8 @@ export function ThemeProvider({
   isAuthenticated = false,
   ...props
 }: ThemeProviderProps) {
-  const [theme, setTheme] = useState<Theme>(() => {
-    // Force Light Mode for guests (not authenticated)
-    if (!isAuthenticated) {
-      return "light"
-    }
-    
-    // For authenticated users, check for saved preference
-    const savedTheme = localStorage.getItem(storageKey) as Theme | null
-    return savedTheme || defaultTheme
-  })
-
-  // Force Light Mode when user logs out
-  useEffect(() => {
-    if (!isAuthenticated) {
-      const root = window.document.documentElement
-      root.classList.remove("dark", "system")
-      root.classList.add("light")
-      setTheme("light")
-    }
-  }, [isAuthenticated])
+  // Read for guests too: whether someone is signed in is often known only after the first render.
+  const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem(storageKey) as Theme | null) || defaultTheme)
 
   useEffect(() => {
     const root = window.document.documentElement

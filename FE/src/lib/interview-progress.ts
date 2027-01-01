@@ -13,6 +13,7 @@ type TelemetrySnapshot = {
 };
 
 type ProgressAnswer = {
+  question_id?: number;
   telemetry_data?: TelemetrySnapshot | null;
   follow_up_telemetry_data?: TelemetrySnapshot | null;
 };
@@ -110,11 +111,17 @@ function snapshotToPoint(snapshot: TelemetrySnapshot | null | undefined, label: 
   };
 }
 
-export function buildTelemetryProgressSeries(answers: ProgressAnswer[]): TelemetryProgressPoint[] {
+/** From 1, by the place of the question in the session: a skipped question keeps its number. By answer order when it is unknown. */
+export function questionNumber(questionIds: number[], questionId: number | undefined, answerIndex: number): number {
+  const position = questionIds.indexOf(questionId ?? NaN);
+  return (position === -1 ? answerIndex : position) + 1;
+}
+
+export function buildTelemetryProgressSeries(answers: ProgressAnswer[], questionIds: number[] = []): TelemetryProgressPoint[] {
   const points: TelemetryProgressPoint[] = [];
 
   answers.forEach((answer, index) => {
-    const answerIndex = index + 1;
+    const answerIndex = questionNumber(questionIds, answer.question_id, index);
     const mainPoint = snapshotToPoint(answer.telemetry_data, `Q${answerIndex}`, answerIndex);
     if (mainPoint) {
       points.push(mainPoint);

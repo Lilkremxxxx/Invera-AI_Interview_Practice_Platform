@@ -35,6 +35,8 @@ export class ErrorBoundary extends Component<Props, State> {
 
   public render() {
     if (this.state.hasError) {
+      // A class has no hook, and the language provider keeps this attribute up to date.
+      const isEnglish = document.documentElement.lang === "en";
       return (
         <div className="min-h-screen w-full flex items-center justify-center bg-[#0b1220] text-white p-6 sm:p-12 font-sans select-none">
           <div className="max-w-md w-full text-center space-y-8 bg-[#151f32]/80 border border-slate-800 rounded-3xl p-8 sm:p-10 shadow-2xl backdrop-blur-xl animate-in fade-in zoom-in duration-300">
@@ -47,10 +49,12 @@ export class ErrorBoundary extends Component<Props, State> {
             {/* Error Message */}
             <div className="space-y-3">
               <h2 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
-                Đã xảy ra sự cố!
+                {isEnglish ? "Something went wrong" : "Đã xảy ra sự cố!"}
               </h2>
               <p className="text-slate-400 text-sm leading-relaxed">
-                Ứng dụng gặp lỗi không mong muốn trong quá trình xử lý. Đừng lo lắng, dữ liệu phỏng vấn của bạn vẫn được lưu trữ an toàn.
+                {isEnglish
+                  ? "The app ran into an unexpected error. Answers you have already sent are still saved."
+                  : "Ứng dụng gặp lỗi không mong muốn. Các câu trả lời đã gửi vẫn được lưu."}
               </p>
             </div>
 
@@ -69,7 +73,7 @@ export class ErrorBoundary extends Component<Props, State> {
                 className="flex-1 h-12 text-sm font-semibold shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2"
               >
                 <RotateCcw className="w-4 h-4" />
-                Tải lại trang
+                {isEnglish ? "Reload the page" : "Tải lại trang"}
               </Button>
               <Button
                 onClick={this.handleGoHome}
@@ -77,7 +81,7 @@ export class ErrorBoundary extends Component<Props, State> {
                 className="flex-1 h-12 text-sm font-semibold border-slate-700 hover:bg-slate-800/50 hover:text-white transition-all flex items-center justify-center gap-2"
               >
                 <Home className="w-4 h-4" />
-                Về bảng điều khiển
+                {isEnglish ? "Go to the dashboard" : "Về bảng điều khiển"}
               </Button>
             </div>
           </div>

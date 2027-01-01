@@ -44,6 +44,13 @@ describe('Plan', () => {
     },
   );
 
+  it.each(['en', 'vi'])('promises no percentage of improvement in %s', async (language) => {
+    ui.language = language;
+    open(7);
+    expect(await screen.findByText(/Interview Prep Tip|Gợi ý luyện tập/)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent('80%');
+  });
+
   it('keeps a real zero', async () => {
     open(0);
     expect((await screen.findByText('Session Average Score')).parentElement).toHaveTextContent('0.0');

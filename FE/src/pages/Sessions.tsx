@@ -60,7 +60,7 @@ const Sessions = () => {
     setPendingCompletion(readPendingSessionCompletion());
   }, []);
 
-  const { data: sessions = [], isLoading, error } = useQuery<SessionOut[]>({
+  const { data: sessions = [], isLoading, error, dataUpdatedAt } = useQuery<SessionOut[]>({
     queryKey: ['sessions'],
     queryFn: sessionsApi.list,
     refetchInterval: (query) => {
@@ -81,9 +81,10 @@ const Sessions = () => {
     const targetSession = sessions.find((session) => session.id === pendingCompletion.sessionId);
     if (targetSession && targetSession.status === 'COMPLETED') {
       clearPendingSessionCompletion();
-      setPendingCompletion(null);
     }
-  }, [pendingCompletion, sessions]);
+    // The interview room removes the marker as well, when finishing the session failed.
+    if (!readPendingSessionCompletion()) setPendingCompletion(null);
+  }, [pendingCompletion, sessions, dataUpdatedAt]);
 
   const filteredSessions = sessions.filter(session => {
     const roleLabel = roleLabelMap[session.role]?.en?.toLowerCase() || session.role;
@@ -126,32 +127,6 @@ const Sessions = () => {
 
   return (
     <div className="space-y-8">
-      {pendingCompletion && (
-        <div 
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-4 cursor-pointer"
-          onClick={() => {
-            clearPendingSessionCompletion();
-            setPendingCompletion(null);
-          }}
-          data-testid="pending-modal-backdrop"
-        >
-          <div 
-            className="w-full max-w-md rounded-2xl border bg-card p-6 text-center shadow-2xl cursor-default"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <Loader2 className="mx-auto mb-4 h-8 w-8 motion-safe:animate-spin text-accent" />
-            <h3 className="text-lg font-semibold text-foreground">
-              {language === 'vi' ? 'Hãy chờ chút Invera chấm điểm cho bạn' : 'Please wait while Invera grades your session'}
-            </h3>
-            <p className="mt-2 text-sm text-muted-foreground">
-              {language === 'vi'
-                ? 'Phiên của bạn đang được hoàn tất ở nền.'
-                : 'Your session is being finalized in the background.'}
-            </p>
-          </div>
-        </div>
-      )}
-
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold text-foreground">{t('sessions', 'title')}</h1>
@@ -162,6 +137,25 @@ const Sessions = () => {
             <Download className="w-4 h-4" />
             {isExportingAll ? copy.exportingAll : t('sessions', 'exportAll')}
           </Button>
+        )}
+      </div>
+
+      {/* Always in the page, because a screen reader announces only what changes inside. */}
+      <div role="status" className="empty:!mt-0">
+        {pendingCompletion && (
+          <div className="flex gap-3 rounded-xl border border-border bg-card p-4">
+            <Loader2 className="mt-0.5 h-5 w-5 shrink-0 text-foreground motion-safe:animate-spin" aria-hidden />
+            <div>
+              <p className="font-semibold text-foreground">
+                {language === 'vi' ? 'Hãy chờ chút Invera chấm điểm cho bạn' : 'Please wait while Invera grades your session'}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                {language === 'vi'
+                  ? 'Phiên của bạn đang được hoàn tất ở nền.'
+                  : 'Your session is being finalized in the background.'}
+              </p>
+            </div>
+          </div>
         )}
       </div>
 
