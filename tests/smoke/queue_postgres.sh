@@ -199,6 +199,23 @@ async def run():
     )
     check(tuple(row) == ("the new question", "", 0.0, None, "", None, None), "a regenerated follow-up starts unanswered")
 
+    # The next take cannot be transcribed: our error, no score, and the follow-up of the earlier take goes.
+    def no_transcript(**_kwargs):
+        raise RuntimeError
+
+    real_transcribe, sessions.transcribe_audio_bytes = sessions.transcribe_audio_bytes, no_transcript
+    async with pool.acquire() as db:
+        await sessions._queue_recording(
+            db, kind="voice", user_id=user, session_id=session, question_id=questions[3], raw_bytes=b"x", filename="a.webm",
+            telemetry_json=None, language="en", feedback_language="en",
+        )
+    check(await work(sessions.run_answer_job, clicked, "done"), "the recording that cannot be transcribed is processed")
+    sessions.transcribe_audio_bytes = real_transcribe
+    row = await pool.fetchrow("SELECT answer_text, score::float, score_source, feedback FROM answers WHERE id = $1", clicked)
+    check(tuple(row) == ("[Lỗi STT]", 0.0, "error", "Lỗi xử lý."), "a failed transcription is stored with the source error")
+    left = await pool.fetchval("SELECT COUNT(*) FROM interview_follow_ups WHERE parent_answer_id = $1", clicked)
+    check(left == 0, "a failed transcription leaves no follow-up")
+
     # A new answer arrives while the real run_answer_job waits for a model call. Only the model calls are stand-ins;
     # they wait for an event, so the replacement always lands at the same point.
     async def replaced_during(held, question, label):
@@ -321,7 +338,7 @@ async def run():
     for days, (average, scores) in enumerate([(None, [(0, "error")]), (4.0, [(8, "model"), (0, "error"), (4, "fallback"), (0, None)])]):
         rated = await pool.fetchval(
             "INSERT INTO sessions (user_id, role, level, language, status, created_at) "
-            "VALUES ($1, 'backend', 'junior', 'en', 'COMPLETED', NOW() - $2::float8 * INTERVAL '1 day') RETURNING id", other, 9 - days,
+            "VALUES ($1, 'backend', 'junior', 'en', 'COMPLETED', NOW() - $2::float8 * INTERVAL '1 day') RETURNING id", other, float(9 - days),
         )
         want[rated] = average
         for question, (score, source) in zip(questions, scores):

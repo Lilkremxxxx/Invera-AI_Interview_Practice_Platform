@@ -163,6 +163,10 @@ class FakeQueueDb:
             if answer["feedback"] == "PENDING":
                 answer.update(feedback=args[0], score=0.0, **self._fixed_source(query))
             return
+        if "DELETE FROM interview_follow_ups" in query:
+            self.follow_ups.pop(args[0], None)
+            self.follow_up_rows.pop(args[0], None)
+            return
         if "COALESCE" in query:
             text, score, feedback, telemetry, answer_id, *source = args
             answer = self.answers[answer_id]

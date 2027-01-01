@@ -299,6 +299,29 @@ def test_recording_the_main_answer_again_gives_an_unanswered_follow_up(client, d
     assert db.follow_up_rows[answer_id] == {"question_text": "Question 2?", **unanswered}
 
 
+def test_a_second_take_that_cannot_be_transcribed_drops_the_follow_up_of_the_first(client, db, services, monkeypatch):
+    async def generate(**kwargs):
+        return {"follow_up_question_text": "Why?", "follow_up_style": "clarify"}
+
+    def broken(**kwargs):
+        raise subprocess.CalledProcessError(1, "whisper-cli")
+
+    monkeypatch.setattr(sessions, "_upsert_follow_up_question", UPSERT_FOLLOW_UP)
+    monkeypatch.setattr(sessions, "generate_follow_up_question", generate)
+    _post_voice(client, b"first take")
+    [answer_id] = db.jobs
+    _run(db, answer_id)
+    db.jobs[answer_id].update(status="done")
+    db.follow_up_rows[answer_id].update(answer_text="Because of latency", score=7.0, score_source="model")
+
+    monkeypatch.setattr(sessions, "transcribe_audio_bytes", broken)
+    _post_voice(client, b"second take")
+    _run(db, answer_id)
+
+    assert db.answers[answer_id]["score_source"] == "error"
+    assert db.follow_up_rows == {}
+
+
 def test_a_replaced_run_does_not_write_its_follow_up_on_the_new_answer(client, db, services, monkeypatch):
     monkeypatch.setattr(sessions, "_upsert_follow_up_question", UPSERT_FOLLOW_UP)
     _post_voice(client)

@@ -1439,6 +1439,9 @@ async def run_answer_job(pool: asyncpg.Pool, job) -> None:
                     json.dumps(telemetry_dict, ensure_ascii=False) if telemetry_dict is not None else None,
                     answer_id, score_source,
                 )
+                if transcription_failed:
+                    # It belongs to an earlier take, whose answer is gone.
+                    await db.execute("DELETE FROM interview_follow_ups WHERE parent_answer_id = $1", answer_id)
         elif await db.fetchval(
             "SELECT TRUE FROM interview_follow_ups WHERE parent_answer_id = $1 AND generated_at >= $2",
             answer_id, scored_at,
