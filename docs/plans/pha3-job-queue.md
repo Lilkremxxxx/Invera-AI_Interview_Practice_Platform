@@ -55,7 +55,8 @@ enqueue -> queued -> running -> done
 - **Upload limit (503 at 8):** counts only recordings uploaded since this process started that are waiting for or in
   their first run. Retries and recovered work do not count, because the live frontend drops a recording that gets a 503.
 - **What is retried:** only what ends in "Lỗi xử lý." today, plus a converter or recogniser killed by a signal (that is
-  what systemd does to them on a restart). Other speech errors and scoring errors keep their current visible result.
+  what systemd does to them on a restart). Any other speech error is stored as "[Lỗi STT]" with the source "error": it is not
+  scored and gets no follow-up. Scoring errors keep their current visible result.
 - **Re-run:** if the answer already has its score, recognition and scoring are skipped and only a missing follow-up is
   generated.
 - **Enqueue:** the answer reset and the job are one transaction, with the session row locked so a double click cannot

@@ -59,12 +59,16 @@ def db():
     return FollowUpDb()
 
 
-def _submit(db):
+def _client(db):
     app = FastAPI()
     app.include_router(sessions.router, prefix="/api/sessions")
     app.dependency_overrides[get_current_user] = lambda: USER
     app.dependency_overrides[get_db] = lambda: db
-    response = TestClient(app).post(
+    return TestClient(app)
+
+
+def _submit(db):
+    response = _client(db).post(
         f"/api/sessions/{SESSION_ID}/answers/{ANSWER_ID}/submit-follow-up", json={"answer_text": "Because of latency"}
     )
     assert response.status_code == 200
@@ -91,6 +95,18 @@ def test_a_follow_up_scoring_error_is_stored_and_returned(db, monkeypatch):
     db.row["follow_up_score_source"] = "model"
 
     assert _submit(db) == (0, "Lỗi chấm follow-up.", "error")
+
+
+def test_a_failed_transcription_cannot_get_a_follow_up_on_request(db, monkeypatch):
+    async def generate(**kwargs):
+        pytest.fail("there is no answer to follow up")
+
+    monkeypatch.setattr(sessions, "generate_follow_up_question", generate)
+    db.row.update(answer_text="[Lỗi STT]", feedback="Lỗi xử lý.")
+
+    response = _client(db).post(f"/api/sessions/{SESSION_ID}/answers/{ANSWER_ID}/follow-up")
+
+    assert response.status_code == 400
 
 
 def test_a_session_returns_the_source_of_every_score():

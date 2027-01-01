@@ -331,16 +331,30 @@ def test_a_replaced_answer_loses_the_source_of_its_old_score_and_a_repeat_keeps_
     assert answer["score_source"] is None
 
 
-def test_a_speech_error_keeps_todays_visible_result(db, services, monkeypatch):
+@pytest.mark.parametrize("kind", ["voice", "video"])
+def test_a_failed_transcription_is_our_error_not_a_scored_answer(db, services, monkeypatch, kind):
     def broken(**kwargs):
         raise subprocess.CalledProcessError(1, "whisper-cli")
 
+    async def cleanup(**kwargs):
+        pytest.fail("there is no transcript to correct")
+
     monkeypatch.setattr(sessions, "transcribe_audio_bytes", broken)
-    answer_id = _add_recording(db)
+    monkeypatch.setattr(sessions, "_cleanup_transcript_for_question", cleanup)
+    telemetry = {"recordingDurationSec": 60, "speakingPace": 0, "fillerWordsCount": 0}
+    answer_id = _add_recording(db, kind, answer={"telemetry_data": json.dumps(telemetry)})
 
     _run(db, answer_id)
+    # The process can die between the stored result and the end of the job.
+    db.jobs[answer_id].update(available_at=0)
+    _run(db, answer_id)
 
-    assert db.answers[answer_id]["answer_text"] == "[Lỗi STT]"
+    answer = db.answers[answer_id]
+    # The review page knows both texts as a failure.
+    assert (answer["answer_text"], answer["feedback"]) == ("[Lỗi STT]", "Lỗi xử lý.")
+    assert (answer["score"], answer["score_source"]) == (0, "error")
+    assert json.loads(answer["telemetry_data"]) == telemetry  # no speaking pace from the words of the error text
+    assert (services["score"], services["follow_up"]) == ([], 0)
 
 
 @pytest.mark.parametrize("returncode", [-15, -9, 255])

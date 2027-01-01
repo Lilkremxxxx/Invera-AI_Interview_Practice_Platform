@@ -1288,6 +1288,10 @@ async def get_session(
     )
 
 
+# Stored as the answer text when recognition failed. The frontend compares with it.
+FAILED_TRANSCRIPT = "[Lỗi STT]"
+
+
 async def _transcribe_recording(answer_id: uuid.UUID, payload: dict) -> str:
     audio_path = job_queue.audio_path(payload["audio_file"])
     async with STT_SEMAPHORE:
@@ -1307,7 +1311,7 @@ async def _transcribe_recording(answer_id: uuid.UUID, payload: dict) -> str:
             if isinstance(exc, subprocess.CalledProcessError) and (exc.returncode < 0 or exc.returncode == 255):
                 raise
             logger.exception("STT transcription failed for answer_id=%s", answer_id)
-            return "[Lỗi STT]"
+            return FAILED_TRANSCRIPT
 
 
 async def run_answer_job(pool: asyncpg.Pool, job) -> None:
@@ -1336,7 +1340,9 @@ async def run_answer_job(pool: asyncpg.Pool, job) -> None:
     transcript = await _transcribe_recording(answer_id, payload) if is_recording and needs_score else None
 
     async with pool.acquire() as db:
-        if transcript is not None:
+        if transcript == FAILED_TRANSCRIPT:
+            answer_text = transcript
+        elif transcript is not None:
             cleaned_transcript = await _cleanup_transcript_for_question(
                 db=db,
                 session_id=session_id,
@@ -1345,6 +1351,8 @@ async def run_answer_job(pool: asyncpg.Pool, job) -> None:
                 language=payload["language"],
             )
             answer_text = sanitize_user_text(cleaned_transcript)
+        # Also true when an earlier run stored the failure and died: there is nothing to follow up either.
+        transcription_failed = is_recording and answer_text == FAILED_TRANSCRIPT
 
         question_row = await db.fetchrow(
             """
@@ -1372,7 +1380,7 @@ async def run_answer_job(pool: asyncpg.Pool, job) -> None:
                 plan_tier = "free_trial"
 
             # Recalculate WPM and fillers from the actual Whisper transcript
-            if telemetry_dict is not None and answer_text:
+            if telemetry_dict is not None and answer_text and not transcription_failed:
                 word_count = len(re.findall(r"\b[^\s]+\b", answer_text))
                 duration_sec = telemetry_dict.get("recordingDurationSec", 0) or 0
                 if duration_sec > 0 and word_count > 0:
@@ -1386,30 +1394,33 @@ async def run_answer_job(pool: asyncpg.Pool, job) -> None:
                 filler_count += answer_text.lower().count("you know")
                 telemetry_dict["fillerWordsCount"] = filler_count
 
-            try:
-                async with SCORING_SEMAPHORE:
-                    scored = await score_answer(
-                        ScoringRequest(
-                            answer_text=answer_text,
-                            ideal_answer=localized_question_field(question_row, "ideal_answer", feedback_language),
-                            question_text=localized_question_field(question_row, "text", feedback_language),
-                            role=question_row["role"],
-                            level=question_row["level"],
-                            category=localized_question_field(question_row, "category", feedback_language),
-                            difficulty=question_row["difficulty"],
-                            major=question_row["major"],
-                            preferred_language=feedback_language,
-                            force_language=payload["force_feedback_language"],
-                            telemetry_data=telemetry_dict,
-                            plan_tier=plan_tier,
-                            resume_text=question_row["resume_text"],
+            if transcription_failed:
+                score, score_source, feedback = 0, "error", "Lỗi xử lý."
+            else:
+                try:
+                    async with SCORING_SEMAPHORE:
+                        scored = await score_answer(
+                            ScoringRequest(
+                                answer_text=answer_text,
+                                ideal_answer=localized_question_field(question_row, "ideal_answer", feedback_language),
+                                question_text=localized_question_field(question_row, "text", feedback_language),
+                                role=question_row["role"],
+                                level=question_row["level"],
+                                category=localized_question_field(question_row, "category", feedback_language),
+                                difficulty=question_row["difficulty"],
+                                major=question_row["major"],
+                                preferred_language=feedback_language,
+                                force_language=payload["force_feedback_language"],
+                                telemetry_data=telemetry_dict,
+                                plan_tier=plan_tier,
+                                resume_text=question_row["resume_text"],
+                            )
                         )
-                    )
-                (score, feedback), score_source = scored, scored.source
-            except Exception:
-                score, score_source = 0, "error"
-                logger.exception("Answer scoring failed")
-                feedback = "Lỗi chấm điểm."
+                    (score, feedback), score_source = scored, scored.source
+                except Exception:
+                    score, score_source = 0, "error"
+                    logger.exception("Answer scoring failed")
+                    feedback = "Lỗi chấm điểm."
 
             async with db.transaction():
                 if not await job_queue.lock_answer(db, job):
@@ -1431,7 +1442,7 @@ async def run_answer_job(pool: asyncpg.Pool, job) -> None:
         ):
             return
 
-        if is_recording:
+        if is_recording and not transcription_failed:
             await _upsert_follow_up_question(
                 db=db,
                 session_id=session_id,
@@ -1872,7 +1883,7 @@ async def generate_answer_follow_up(
     if not answer_row:
         raise HTTPException(status_code=404, detail="Không tìm thấy câu trả lời")
 
-    if answer_row["feedback"] == "PENDING":
+    if answer_row["feedback"] == "PENDING" or answer_row["answer_text"] == FAILED_TRANSCRIPT:
         raise HTTPException(status_code=400, detail="Cần chấm điểm câu trả lời chính trước khi tạo follow-up.")
 
     question_row = await db.fetchrow(
