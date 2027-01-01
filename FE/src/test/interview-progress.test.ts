@@ -83,6 +83,25 @@ describe("interview progress telemetry helpers", () => {
     });
   });
 
+  it("keeps a missing score null and a real zero 0", () => {
+    const session = (id: string, avg_score: number | null, answers: Parameters<typeof buildTelemetrySessionSeries>[0][number]["answers"]) => ({
+      session_id: id,
+      created_at: "2026-06-10T00:00:00Z",
+      avg_score,
+      summary: { gaze: 1, posture: 1, wpm: 1, fillers: 1, confidence: 1, blink: 1, tension: 1, answer_count: 1 },
+      answers,
+    });
+
+    expect(buildTelemetrySessionSeries([session("real-zero", 0, []), session("none", null, [])]).map((point) => point.avgScore)).toEqual([null, 0]);
+    expect(
+      buildTelemetryAnswerReplay(session("s", null, [
+        { label: "Q1", question_id: 1, score: 0, score_source: "error" },
+        { label: "Q2", question_id: 2, score: null },
+        { label: "Q3", question_id: 3, score: 0, score_source: "guard" },
+      ])).map((point) => point.score),
+    ).toEqual([null, null, 0]);
+  });
+
   it("builds a session-level telemetry trend series", () => {
     const series = buildTelemetrySessionSeries([
       {

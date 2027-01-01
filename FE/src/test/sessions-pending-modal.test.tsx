@@ -214,4 +214,26 @@ describe("Sessions pending completion modal", () => {
     });
     expect(sessionStorage.getItem(PENDING_SESSION_COMPLETION_KEY)).toBeNull();
   });
+
+  it("says a completed session without an average was not scored, not that it is waiting", () => {
+    const row = (id: string, status: string, avg_score: number | null) => ({
+      id, role: "frontend", level: "junior", mode: "camera", status,
+      created_at: "2026-05-05T00:00:00Z", question_count: 1, avg_score, evaluation_report: null,
+    });
+    testState.sessionsData = [row("failed", "COMPLETED", null), row("zero", "COMPLETED", 0), row("open", "IN_PROGRESS", null)];
+
+    render(
+      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <Sessions />
+      </MemoryRouter>,
+    );
+
+    const link = (id: string) => screen.getAllByRole("link").find((item) => item.getAttribute("href") === `/app/sessions/${id}`)!;
+    expect(link("failed")).toHaveTextContent("Không có điểm");
+    expect(link("failed")).toHaveTextContent("Hoàn thành");
+    expect(link("failed")).not.toHaveTextContent("Đợi AI chấm điểm");
+    expect(link("zero")).toHaveTextContent("Đợi AI chấm điểm");
+    expect(link("zero")).not.toHaveTextContent("Không có điểm");
+    expect(link("open")).not.toHaveTextContent("Không có điểm");
+  });
 });

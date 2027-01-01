@@ -47,6 +47,7 @@ from app.services.plans import (
 )
 from app.services.account_deletion import purge_user_data
 from app.services.profile_files import resume_file_path
+from app.services.scoring import AVERAGE_SCORE
 
 router = APIRouter()
 
@@ -452,7 +453,7 @@ async def admin_stats(
         a AS (
             SELECT 
                 COUNT(*)::int AS total_answers, 
-                COALESCE(ROUND(AVG(CASE WHEN score > 0 THEN score END)::numeric, 1)::float, 0.0) AS avg_score 
+                ROUND(AVG(CASE WHEN score > 0 THEN score END)::numeric, 1)::float AS avg_score
             FROM answers
         ),
         q AS (
@@ -1479,7 +1480,7 @@ async def admin_list_sessions(
             s.created_at, s.completed_at, s.time_limit_minutes,
             u.email AS user_email, u.full_name AS user_full_name,
             COUNT(DISTINCT sq.question_id)::int AS question_count,
-            AVG(a.score)::float AS avg_score
+            {AVERAGE_SCORE}::float AS avg_score
         FROM sessions s
         LEFT JOIN users u ON s.user_id = u.id
         LEFT JOIN session_question_sets sq ON sq.session_id = s.id

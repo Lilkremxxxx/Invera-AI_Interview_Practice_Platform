@@ -1,4 +1,4 @@
-import { Loader2 } from 'lucide-react';
+import { Info, Loader2 } from 'lucide-react';
 
 import { StructuredFeedback } from '@/components/feedback/StructuredFeedback';
 import { Progress } from '@/components/ui/progress';
@@ -35,7 +35,7 @@ function Turn({ turn, language, copy, highlight }: {
   copy: ReviewCopy;
   highlight: Highlight | null;
 }) {
-  const { question, questionText, isFollowUp, number, score, status, transcript } = turn;
+  const { question, questionText, isFollowUp, number, score, estimated, status, transcript } = turn;
   const headingId = `turn-${turn.key}`;
   return (
     <li aria-labelledby={headingId} className={cn('space-y-3 border-b border-border pb-8 last:border-b-0', isFollowUp && 'ml-4 border-l-2 pl-4 sm:ml-8')}>
@@ -46,11 +46,17 @@ function Turn({ turn, language, copy, highlight }: {
         </h3>
         {status !== 'unanswered' && (
           <p className={cn('shrink-0 tabular-nums leading-7', score === null ? 'text-sm text-muted-foreground' : 'text-lg font-bold text-foreground')}>
-            {score === null ? copy.notScored : formatScore(score)}
+            {score !== null ? formatScore(score) : status === 'failed' ? copy.notScored : copy.noScore}
           </p>
         )}
       </div>
       {score !== null && <Progress aria-hidden value={toScoreProgress(score)} className="h-1.5" />}
+      {estimated && (
+        <p className="flex gap-2 text-sm text-foreground">
+          <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          {copy.estimatedScore}
+        </p>
+      )}
       {question && (
         <p className="text-sm text-muted-foreground">
           {difficulties.find(({ id }) => id === question.difficulty)?.name[language] ?? question.difficulty} • {getLocalizedQuestionCategory(question, language)}

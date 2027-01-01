@@ -126,7 +126,7 @@ async def _finish(pool: asyncpg.Pool, job, status: str) -> None:
             await db.execute(
                 """
                 UPDATE answers
-                SET feedback = $1, score = 0, submitted_at = NOW()
+                SET feedback = $1, score = 0, score_source = 'error', submitted_at = NOW()
                 WHERE id = $2 AND feedback = 'PENDING'
                 """,
                 "Lỗi xử lý.", job["answer_id"],

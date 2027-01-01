@@ -36,6 +36,16 @@ This is the backend service for the **Invera AI Interview Practice Platform**, h
    uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
    ```
 
+## Question audio
+Bank questions are spoken ahead of time by `build_question_audio.py`; the API only serves the files. It needs the packages in `requirements-speech.txt` and `ffmpeg`. Run it from `BE/`, as the user the API runs as:
+```bash
+python build_question_audio.py --dry-run               # what is missing; loads no model
+python build_question_audio.py --language vi --limit 5 # try a few, then listen to them
+python build_question_audio.py                         # the rest; safe to stop and start again
+python build_question_audio.py --prune                 # list unused clips; add --yes to delete them
+```
+Run it again after questions are added, edited or translated, or after changing a voice. Clips go to `QUESTION_AUDIO_DIR` (default `private_uploads/question-audio`). A run that is killed (not Ctrl+C) can leave a `.tmp-*` folder there; delete it when no run is active.
+
 ## Testing
 Run the test suite using pytest:
 ```bash

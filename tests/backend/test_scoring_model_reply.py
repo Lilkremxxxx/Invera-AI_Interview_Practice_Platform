@@ -159,3 +159,30 @@ def test_source_survives_copy_and_pickle_and_is_optional(monkeypatch):
 
     assert copy.deepcopy(result).source == pickle.loads(pickle.dumps(result)).source == "model"
     assert ScoredAnswer(7.0, "text", []).source is None
+
+
+# --- the telemetry the model is shown ---
+
+
+@pytest.mark.parametrize(
+    "telemetry, shown",
+    [
+        ({"longPausesCount": 0, "fillerWordsCount": 0}, {"fillerWordsCount": 0}),
+        ({"longPausesCount": 2, "fillerWordsCount": 1}, {"longPausesCount": 2, "fillerWordsCount": 1}),
+        ({"longPausesCount": 0}, None),
+    ],
+    ids=["not-measured", "measured", "nothing-left"],
+)
+def test_the_model_is_not_told_about_pauses_nobody_measured(monkeypatch, telemetry, shown):
+    sent = {}
+
+    async def fake_chat(*, user_prompt, **_):
+        sent.update(json.loads(user_prompt))
+        return {"content": _reply([4] * 6)}
+
+    monkeypatch.setattr(scoring, "create_chat_completion", fake_chat)
+    before = dict(telemetry)
+    asyncio.run(scoring._score_with_deepseek(_request(telemetry_data=telemetry)))
+
+    assert sent.get("candidate_video_telemetry") == shown
+    assert telemetry == before  # stored with the answer later

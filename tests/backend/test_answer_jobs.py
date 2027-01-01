@@ -19,6 +19,7 @@ from app.api.endpoints.auth import get_current_user
 from app.db.session import get_db
 from app.schemas.user import UserOut
 from app.services import job_queue
+from app.services.scoring import ScoredAnswer
 from fake_queue_db import FakeQueueDb
 
 USER = UserOut(
@@ -177,7 +178,7 @@ def services(monkeypatch):
 
     async def score(request):
         calls["score"].append(request)
-        return 8.0, "Good"
+        return ScoredAnswer(8.0, "Good", [], "model")
 
     async def follow_up(*, db, answer_id, **kwargs):
         calls["follow_up"] += 1
@@ -209,6 +210,34 @@ def test_a_recording_is_transcribed_scored_and_gets_a_follow_up(db, services):
     assert services["follow_up"] == 1
 
 
+@pytest.mark.parametrize(
+    "transcript, fillers",
+    [("Kiểu như em làm web", 1), ("kiểu em làm web", 1), ("ừm, kiểu như vậy, dạ", 3), ("You know, you know, it works", 2)],
+)
+def test_a_filler_phrase_is_not_counted_twice(db, services, monkeypatch, transcript, fillers):
+    monkeypatch.setattr(sessions, "transcribe_audio_bytes", lambda **kwargs: transcript)
+    answer_id = _add_recording(db, "video", answer={"telemetry_data": '{"fillerWordsCount": 0}'})
+
+    _run(db, answer_id)
+
+    assert json.loads(db.answers[answer_id]["telemetry_data"])["fillerWordsCount"] == fillers
+
+
+@pytest.mark.parametrize(
+    "duration, pace",
+    [({"recordingDurationSec": 90}, 20), ({"recordingDurationSec": 7.5}, 240), ({"recordingDurationSec": 0}, 0),
+     ({"recordingDurationSec": None}, 0), ({}, 0)],
+    ids=["real", "fraction", "zero", "null", "missing"],
+)
+def test_the_speaking_pace_uses_the_recording_duration_and_stays_as_sent_without_one(db, services, monkeypatch, duration, pace):
+    monkeypatch.setattr(sessions, "transcribe_audio_bytes", lambda **kwargs: "em làm web, " * 10)
+    answer_id = _add_recording(db, "video", answer={"telemetry_data": json.dumps({"speakingPace": 0, **duration})})
+
+    _run(db, answer_id)
+
+    assert json.loads(db.answers[answer_id]["telemetry_data"])["speakingPace"] == pace
+
+
 def test_a_text_answer_is_scored_from_the_stored_text_without_a_follow_up(db, services):
     answer_id = db.add_job("text", answer={"answer_text": "I built a payment service"})
 
@@ -220,7 +249,7 @@ def test_a_text_answer_is_scored_from_the_stored_text_without_a_follow_up(db, se
 
 
 def test_a_rerun_after_the_score_was_stored_only_adds_the_missing_follow_up(db, services):
-    answer_id = _add_recording(db, answer={"feedback": "Good", "score": 7.0, "answer_text": "kept"})
+    answer_id = _add_recording(db, answer={"feedback": "Good", "score": 7.0, "answer_text": "kept", "score_source": "fallback"})
 
     _run(db, answer_id)
     assert (services["stt"], services["score"], services["follow_up"]) == (0, [], 1)
@@ -229,6 +258,7 @@ def test_a_rerun_after_the_score_was_stored_only_adds_the_missing_follow_up(db, 
     _run(db, answer_id)
     assert services["follow_up"] == 1
     assert (db.answers[answer_id]["answer_text"], db.answers[answer_id]["score"]) == ("kept", 7.0)
+    assert db.answers[answer_id]["score_source"] == "fallback"
 
 
 def test_a_run_that_lost_its_job_writes_nothing(db, services, monkeypatch):
@@ -236,13 +266,60 @@ def test_a_run_that_lost_its_job_writes_nothing(db, services, monkeypatch):
 
     async def score(request):
         db.jobs[answer_id].update(run_id=uuid.uuid4())
-        return 8.0, "Good"
+        return ScoredAnswer(8.0, "Good", [], "model")
 
     monkeypatch.setattr(sessions, "score_answer", score)
     _run(db, answer_id)
 
-    assert db.answers[answer_id]["feedback"] == "PENDING"
+    assert (db.answers[answer_id]["feedback"], db.answers[answer_id]["score_source"]) == ("PENDING", None)
     assert services["follow_up"] == 0
+
+
+def test_recording_the_main_answer_again_gives_an_unanswered_follow_up(client, db, services, monkeypatch):
+    async def generate(**kwargs):
+        return {"follow_up_question_text": f"Question {len(services['score'])}?", "follow_up_style": "clarify"}
+
+    monkeypatch.setattr(sessions, "_upsert_follow_up_question", UPSERT_FOLLOW_UP)
+    monkeypatch.setattr(sessions, "generate_follow_up_question", generate)
+    _post_voice(client, b"first take")
+    [answer_id] = db.jobs
+    _run(db, answer_id)
+    db.jobs[answer_id].update(status="done")
+    unanswered = {
+        "answer_text": "", "score": 0.0, "score_source": None, "feedback": "", "telemetry_data": None, "answered_at": None
+    }
+    assert db.follow_up_rows[answer_id] == {"question_text": "Question 1?", **unanswered}
+    db.follow_up_rows[answer_id].update(
+        answer_text="Because of latency", score=7.0, score_source="model", feedback="Good", telemetry_data="{}", answered_at=1.0
+    )
+
+    _post_voice(client, b"second take")
+    _run(db, answer_id)
+
+    assert db.follow_up_rows[answer_id] == {"question_text": "Question 2?", **unanswered}
+
+
+def test_a_second_take_that_cannot_be_transcribed_drops_the_follow_up_of_the_first(client, db, services, monkeypatch):
+    async def generate(**kwargs):
+        return {"follow_up_question_text": "Why?", "follow_up_style": "clarify"}
+
+    def broken(**kwargs):
+        raise subprocess.CalledProcessError(1, "whisper-cli")
+
+    monkeypatch.setattr(sessions, "_upsert_follow_up_question", UPSERT_FOLLOW_UP)
+    monkeypatch.setattr(sessions, "generate_follow_up_question", generate)
+    _post_voice(client, b"first take")
+    [answer_id] = db.jobs
+    _run(db, answer_id)
+    db.jobs[answer_id].update(status="done")
+    db.follow_up_rows[answer_id].update(answer_text="Because of latency", score=7.0, score_source="model")
+
+    monkeypatch.setattr(sessions, "transcribe_audio_bytes", broken)
+    _post_voice(client, b"second take")
+    _run(db, answer_id)
+
+    assert db.answers[answer_id]["score_source"] == "error"
+    assert db.follow_up_rows == {}
 
 
 def test_a_replaced_run_does_not_write_its_follow_up_on_the_new_answer(client, db, services, monkeypatch):
@@ -264,16 +341,67 @@ def test_a_replaced_run_does_not_write_its_follow_up_on_the_new_answer(client, d
     assert (db.jobs[answer_id]["kind"], db.jobs[answer_id]["status"]) == ("text", "queued")
 
 
-def test_a_speech_error_keeps_todays_visible_result(db, services, monkeypatch):
-    def broken(**kwargs):
-        raise subprocess.CalledProcessError(1, "whisper-cli")
+@pytest.mark.parametrize("source", ["model", "guard", "fallback"])
+def test_the_source_of_a_score_is_stored_with_it(db, services, monkeypatch, source):
+    async def score(request):
+        return ScoredAnswer(3.0, "Feedback", [], source)
 
-    monkeypatch.setattr(sessions, "transcribe_audio_bytes", broken)
-    answer_id = _add_recording(db)
+    monkeypatch.setattr(sessions, "score_answer", score)
+    answer_id = db.add_job("text", answer={"answer_text": "I built a payment service"})
 
     _run(db, answer_id)
 
-    assert db.answers[answer_id]["answer_text"] == "[Lỗi STT]"
+    assert (db.answers[answer_id]["score"], db.answers[answer_id]["score_source"]) == (3.0, source)
+
+
+def test_a_scoring_error_is_stored_as_such(db, services, monkeypatch):
+    async def score(request):
+        raise RuntimeError
+
+    monkeypatch.setattr(sessions, "score_answer", score)
+    answer_id = db.add_job("text", answer={"answer_text": "I built a payment service"})
+
+    _run(db, answer_id)
+
+    answer = db.answers[answer_id]
+    assert (answer["score"], answer["feedback"], answer["score_source"]) == (0, "Lỗi chấm điểm.", "error")
+
+
+def test_a_replaced_answer_loses_the_source_of_its_old_score_and_a_repeat_keeps_it(client, db):
+    assert _post_text(client).json()["score_source"] is None
+    [job], [answer] = db.jobs.values(), db.answers.values()
+    job.update(status="running")
+    answer.update(feedback="Good", score=7.0, score_source="fallback")
+
+    assert _post_text(client).json()["score_source"] == "fallback"  # the same submission again
+    assert _post_text(client, "a better answer").json()["score_source"] is None
+    assert answer["score_source"] is None
+
+
+@pytest.mark.parametrize("kind", ["voice", "video"])
+def test_a_failed_transcription_is_our_error_not_a_scored_answer(db, services, monkeypatch, kind):
+    def broken(**kwargs):
+        raise subprocess.CalledProcessError(1, "whisper-cli")
+
+    async def cleanup(**kwargs):
+        pytest.fail("there is no transcript to correct")
+
+    monkeypatch.setattr(sessions, "transcribe_audio_bytes", broken)
+    monkeypatch.setattr(sessions, "_cleanup_transcript_for_question", cleanup)
+    telemetry = {"recordingDurationSec": 60, "speakingPace": 0, "fillerWordsCount": 0}
+    answer_id = _add_recording(db, kind, answer={"telemetry_data": json.dumps(telemetry)})
+
+    _run(db, answer_id)
+    # The process can die between the stored result and the end of the job.
+    db.jobs[answer_id].update(available_at=0)
+    _run(db, answer_id)
+
+    answer = db.answers[answer_id]
+    # The review page knows both texts as a failure.
+    assert (answer["answer_text"], answer["feedback"]) == ("[Lỗi STT]", "Lỗi xử lý.")
+    assert (answer["score"], answer["score_source"]) == (0, "error")
+    assert json.loads(answer["telemetry_data"]) == telemetry  # no speaking pace from the words of the error text
+    assert (services["score"], services["follow_up"]) == ([], 0)
 
 
 @pytest.mark.parametrize("returncode", [-15, -9, 255])
@@ -358,7 +486,7 @@ def test_one_recogniser_at_a_time_and_slow_scoring_does_not_hold_up_the_next_rec
     async def score(request):
         while transcribed < 3:
             await asyncio.sleep(0.01)
-        return 8.0, "Good"
+        return ScoredAnswer(8.0, "Good", [], "model")
 
     monkeypatch.setattr(sessions, "transcribe_audio_bytes", transcribe)
     monkeypatch.setattr(sessions, "score_answer", score)

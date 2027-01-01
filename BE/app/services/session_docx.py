@@ -12,7 +12,7 @@ from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor
 
 from app.core.text_processing import sanitize_user_text
-from app.services.session_export import build_video_metric_blocks, sanitize_metric_note
+from app.services.session_export import build_video_metric_blocks, sanitize_metric_note, score_text
 
 
 def _text_labels(language: str) -> dict[str, str]:
@@ -288,7 +288,7 @@ def build_sessions_docx(*, sessions: list[dict[str, Any]], language: str, export
 
             _add_paragraph(doc, labels["feedback"], bold=True, size=10, color="0f766e")
             if answer and answer.get("score") is not None:
-                _add_paragraph(doc, f"{labels['score']}: {answer['score']}/10", size=10)
+                _add_paragraph(doc, f"{labels['score']}: {score_text(answer, language)}", size=10)
             feedback_text = sanitize_user_text(answer["feedback"]) if answer and answer.get("feedback") else labels["empty_feedback"]
             _add_paragraph(doc, feedback_text, size=10)
 

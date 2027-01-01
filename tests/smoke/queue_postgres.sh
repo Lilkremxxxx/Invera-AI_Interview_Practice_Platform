@@ -23,16 +23,18 @@ echo "== SQL =="
 (cd BE && python -) <<'PY'
 import asyncio
 import contextlib
+import json
 import os
 import time
 import uuid
+from types import SimpleNamespace
 
 from fastapi import HTTPException
 
 from app import main
-from app.api.endpoints import sessions
+from app.api.endpoints import admin, sessions
 from app.db.session import close_pool, create_pool
-from app.services import job_queue
+from app.services import evaluation, job_queue, scoring
 
 
 class One:
@@ -55,8 +57,9 @@ def check(ok, label):
 async def run():
     await main._run_startup_migrations()
     pool = await create_pool()
-    await pool.execute((main.BASE_DIR / "migrations" / "027_create_jobs.sql").read_text(encoding="utf-8"))
-    check(True, "migration 027 can run twice")
+    for migration in ("027_create_jobs.sql", "028_add_score_source.sql"):
+        await pool.execute((main.BASE_DIR / "migrations" / migration).read_text(encoding="utf-8"))
+        check(True, f"migration {migration[:3]} can run twice")
 
     user = await pool.fetchval(
         "INSERT INTO users (email, password_hash, email_verified) VALUES ('queue@example.invalid', 'x', true) RETURNING id"
@@ -148,6 +151,70 @@ async def run():
     check(await work(sessions.run_answer_job, clicked, "done"), "the worker runs the real job")
     answer = await pool.fetchrow("SELECT * FROM answers WHERE id = $1", clicked)
     check(answer["feedback"] not in ("PENDING", "Lỗi xử lý.", "Lỗi chấm điểm."), "the answer is scored")
+    check(answer["score_source"] == "guard", "a five-word answer is stored with the source guard")
+
+    async def submit(text):
+        async with pool.acquire() as db:
+            row = await sessions._queue_answer_job(
+                db, kind="text", session_id=session, question_id=questions[3], answer_text=text, telemetry_json=None,
+                payload={"feedback_language": "en", "force_feedback_language": True}, dedupe_key=sessions._dedupe_key(text.encode()),
+            )
+        check((row["feedback"], row["score_source"]) == ("PENDING", None), "a new submission clears the source")
+
+    # CI has no model key, so a full answer gets the keyword score.
+    await submit("I built a payment service in Python because the old one lost jobs, so I added a durable queue and retries")
+    check(await work(sessions.run_answer_job, clicked, "done"), "the longer answer is processed")
+    source = await pool.fetchval("SELECT score_source FROM answers WHERE id = $1", clicked)
+    check(source == ("model" if scoring._deepseek_is_enabled() else "fallback"), "the keyword score is stored with the source fallback")
+
+    async def no_score(_request):
+        raise RuntimeError
+
+    real_score, sessions.score_answer = sessions.score_answer, no_score
+    await submit("an answer whose scoring fails")
+    check(await work(sessions.run_answer_job, clicked, "done"), "the answer whose scoring fails is processed")
+    sessions.score_answer = real_score
+    answer = await pool.fetchrow("SELECT feedback, score_source FROM answers WHERE id = $1", clicked)
+    check(tuple(answer) == ("Lỗi chấm điểm.", "error"), "a scoring error is stored with the source error")
+
+    # A regenerated follow-up is a new question: nothing of the old answer stays.
+    async def new_question(**_kwargs):
+        return {"follow_up_style": "clarify", "follow_up_question_text": "the new question"}
+
+    await pool.execute(
+        "INSERT INTO interview_follow_ups "
+        "(session_id, parent_answer_id, question_text, answer_text, score, score_source, feedback, telemetry_data, answered_at) "
+        "VALUES ($1, $2, 'the old question', 'old', 7, 'model', 'old', '{}', NOW())", session, clicked,
+    )
+    real_generate, sessions.generate_follow_up_question = sessions.generate_follow_up_question, new_question
+    question_row = await pool.fetchrow("SELECT * FROM questions WHERE id = $1", questions[3])
+    async with pool.acquire() as db:
+        await sessions._upsert_follow_up_question(
+            db=db, session_id=session, answer_id=clicked, answer_text="x", score=1.0, question_row=question_row, language="en",
+        )
+    sessions.generate_follow_up_question = real_generate
+    row = await pool.fetchrow(
+        "SELECT question_text, answer_text, score::float, score_source, feedback, telemetry_data, answered_at "
+        "FROM interview_follow_ups WHERE parent_answer_id = $1", clicked,
+    )
+    check(tuple(row) == ("the new question", "", 0.0, None, "", None, None), "a regenerated follow-up starts unanswered")
+
+    # The next take cannot be transcribed: our error, no score, and the follow-up of the earlier take goes.
+    def no_transcript(**_kwargs):
+        raise RuntimeError
+
+    real_transcribe, sessions.transcribe_audio_bytes = sessions.transcribe_audio_bytes, no_transcript
+    async with pool.acquire() as db:
+        await sessions._queue_recording(
+            db, kind="voice", user_id=user, session_id=session, question_id=questions[3], raw_bytes=b"x", filename="a.webm",
+            telemetry_json=None, language="en", feedback_language="en",
+        )
+    check(await work(sessions.run_answer_job, clicked, "done"), "the recording that cannot be transcribed is processed")
+    sessions.transcribe_audio_bytes = real_transcribe
+    row = await pool.fetchrow("SELECT answer_text, score::float, score_source, feedback FROM answers WHERE id = $1", clicked)
+    check(tuple(row) == ("[Lỗi STT]", 0.0, "error", "Lỗi xử lý."), "a failed transcription is stored with the source error")
+    left = await pool.fetchval("SELECT COUNT(*) FROM interview_follow_ups WHERE parent_answer_id = $1", clicked)
+    check(left == 0, "a failed transcription leaves no follow-up")
 
     # A new answer arrives while the real run_answer_job waits for a model call. Only the model calls are stand-ins;
     # they wait for an event, so the replacement always lands at the same point.
@@ -161,7 +228,7 @@ async def run():
         async def score(_request):
             if held == "score":
                 await wait_here()
-            return 9.0, "score of the old recording"
+            return scoring.ScoredAnswer(9.0, "score of the old recording", [], "model")
 
         async def follow_up(**_kwargs):
             if held == "follow-up":
@@ -193,8 +260,8 @@ async def run():
             await job_queue._finish(pool, old, "done")
         finally:
             sessions.score_answer, sessions.generate_follow_up_question, sessions.transcribe_audio_bytes = real
-        row = await pool.fetchrow("SELECT answer_text, feedback FROM answers WHERE id = $1", answer_id)
-        check((row["answer_text"], row["feedback"]) == ("the new answer", "PENDING"), f"{label}: the replaced run does not touch the new answer")
+        row = await pool.fetchrow("SELECT answer_text, feedback, score_source FROM answers WHERE id = $1", answer_id)
+        check(tuple(row) == ("the new answer", "PENDING", None), f"{label}: the replaced run does not touch the new answer")
         check(
             await pool.fetchval("SELECT COUNT(*) FROM interview_follow_ups WHERE parent_answer_id = $1", answer_id) == 0,
             f"{label}: the replaced run writes no follow-up",
@@ -233,7 +300,8 @@ async def run():
 
     fourth = await add(4)
     check(await work(broken, fourth, "failed") and seen == [1, 2, 3], "three attempts, then failed")
-    check(await pool.fetchval("SELECT feedback FROM answers WHERE id = $1", fourth) == "Lỗi xử lý.", "the user sees the failure")
+    answer = await pool.fetchrow("SELECT feedback, score_source FROM answers WHERE id = $1", fourth)
+    check(tuple(answer) == ("Lỗi xử lý.", "error"), "the user sees the failure, and its source is error")
     fifth = await add(5)
     await pool.execute(
         "UPDATE jobs SET status = 'running', attempts = 3, run_id = $2, available_at = NOW() - INTERVAL '1 second' WHERE answer_id = $1",
@@ -260,6 +328,61 @@ async def run():
     sixth = await add(6, kind="voice", payload={"audio_file": wanted.relative_to(job_queue.audio_dir()).as_posix()})
     check(await work(slow, sixth, "done") and lease_left[0] > 400, "the lease is renewed while the job runs")
     check(not wanted.exists(), "a finished job deletes its recording")
+
+    # Averages: an error does not count, a score without a source does, and only errors give no average.
+    other = await pool.fetchval(
+        "INSERT INTO users (email, password_hash, email_verified) VALUES ('average@example.invalid', 'x', true) RETURNING id"
+    )
+    person, request = SimpleNamespace(id=other), SimpleNamespace(headers={"x-ui-language": "en"})
+    want = {}
+    for days, (average, scores) in enumerate([(None, [(0, "error")]), (4.0, [(8, "model"), (0, "error"), (4, "fallback"), (0, None)])]):
+        rated = await pool.fetchval(
+            "INSERT INTO sessions (user_id, role, level, language, status, created_at) "
+            "VALUES ($1, 'backend', 'junior', 'en', 'COMPLETED', NOW() - $2::float8 * INTERVAL '1 day') RETURNING id", other, float(9 - days),
+        )
+        want[rated] = average
+        for question, (score, source) in zip(questions, scores):
+            await pool.execute(
+                "INSERT INTO answers (session_id, question_id, score, score_source, feedback) VALUES ($1, $2, $3, $4, 'x')",
+                rated, question, score, source,
+            )
+    sessions._schedule_session_report_generation = lambda **_kwargs: None
+    listed = await sessions.list_sessions(db=pool, current_user=person)
+    check({row.id: row.avg_score for row in listed} == want, "average: session list")
+    overview = await sessions.get_telemetry_overview(db=pool, current_user=person)
+    check({row.session_id: row.avg_score for row in overview.sessions} == want, "average: telemetry overview")
+    everyone = await admin.admin_list_sessions(db=pool, _=None, search="average@example.invalid")
+    check({uuid.UUID(row["id"]): row["avg_score"] for row in everyone["items"]} == want, "average: admin sessions")
+    async with pool.acquire() as db:
+        positive = [float(row["score"]) for row in await db.fetch("SELECT score FROM answers WHERE score > 0")]
+        average = (await admin.admin_stats(db=db, _=None))["avg_score"]
+        check(abs(average - sum(positive) / len(positive)) <= 0.051, "average: admin statistics")
+        undo = db.transaction()
+        await undo.start()
+        await db.execute("UPDATE answers SET score = 0")
+        check((await admin.admin_stats(db=db, _=None))["avg_score"] is None, "average: admin statistics without a score")
+        await undo.rollback()
+    for rated, average in want.items():
+        bundle = await sessions._load_session_bundle(pool, session_id=rated, user_id=other)
+        check(bundle["avg_score"] == average, f"average: one session, {average}")
+        done = await sessions.complete_session(rated, request, True, pool, person)
+        check(done.avg_score == average, f"average: completed session, {average}")
+        await pool.execute("UPDATE sessions SET evaluation_report = 'x' WHERE id = $1", rated)
+        done = await sessions.complete_session(rated, request, True, pool, person)
+        check(done.avg_score == average, f"average: session completed earlier, {average}")
+
+    prompts = []
+
+    async def no_model(*, user_prompt, **_kwargs):
+        prompts.append(json.loads(user_prompt))
+        raise RuntimeError
+
+    evaluation.create_chat_completion = no_model
+    await evaluation.generate_session_evaluation_and_plan(pool, list(want)[1], "backend", "junior", "technology", "en")
+    check("Average Answer Score: N/A" in prompts[0]["previous_session_metrics"], "average: previous session in the report")
+    check([item["score"] for item in prompts[0]["interview_session"]].count(None) == 1, "the report gets no score for an error")
+    await pool.execute("DELETE FROM sessions WHERE user_id = $1", other)
+    await pool.execute("DELETE FROM users WHERE id = $1", other)
     await close_pool()
 
 
@@ -379,6 +502,16 @@ open_session() { curl --max-time 30 -s -o /dev/null -w '%{http_code}' -H "Author
 same "a session without a question set loads" "$(open_session)" 200
 sql "insert into session_question_sets (session_id, question_id, position) select '$SESSION', id, row_number() over (order by id) from questions"
 same "a session with its question set loads" "$(open_session)" 200
+
+echo "== score source of a follow-up =="
+api() { curl --max-time 30 -s -H "$ORIGIN" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' "$@"; }
+FOLLOWED=$(sql "select id from answers where question_id = ${QUESTIONS[0]}")
+follow_up_source() { python -c 'import json, sys; print(json.load(sys.stdin).get("follow_up_score_source"))'; }
+same "a follow-up answer returns its source" "$(api -d '{"answer_text": "Too short"}' "$BASE/api/sessions/$SESSION/answers/$FOLLOWED/submit-follow-up" | follow_up_source)" guard
+same "the follow-up source is stored" "$(sql "select score_source from interview_follow_ups where parent_answer_id = '$FOLLOWED'")" guard
+same "the session returns a source for every scored answer" \
+  "$(api "$BASE/api/sessions/$SESSION" | python -c 'import json, sys; print(sum(a["score_source"] is None and a["feedback"] not in ("", "PENDING") for a in json.load(sys.stdin)["answers"]))')" 0
+same "the telemetry overview loads" "$(api -o /dev/null -w '%{http_code}' "$BASE/api/sessions/telemetry/overview")" 200
 same "recordings were stored where the script looks" "$(test -d "$ROOT/private_uploads/interview-jobs" && echo yes || echo no)" yes
 same "no recording is left behind" "$(find "$ROOT/private_uploads/interview-jobs" -type f | wc -l | tr -d ' ')" 0
 

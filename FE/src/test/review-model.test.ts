@@ -49,6 +49,26 @@ describe('pollInterval', () => {
   });
 });
 
+describe('where a score came from', () => {
+  it('treats the source error as failed, whatever the feedback says', () => {
+    expect(stateOf({ answers: [answer('a1', 1), answer('a2', 2, { score: 0, score_source: 'error', feedback: 'Anything' })] })).toBe('partial');
+    const [turn, followUp] = buildTurns(session({
+      answers: [answer('a1', 1, {
+        score: 0, score_source: 'error', feedback: 'Anything',
+        follow_up_question_text: 'Vì sao?', follow_up_answer_text: 'Vì nhanh hơn.',
+        follow_up_score: 0, follow_up_score_source: 'error', follow_up_feedback: 'Anything',
+      })],
+    }), 'vi');
+    expect([turn.status, turn.score, followUp.status, followUp.score]).toEqual(['failed', null, 'failed', null]);
+  });
+
+  it('marks only a fallback score as estimated', () => {
+    const estimated = (['model', 'guard', 'fallback', 'error', null, undefined] as const)
+      .map((score_source) => buildTurns(session({ answers: [answer('a1', 1, { score_source })] }), 'vi')[0].estimated);
+    expect(estimated).toEqual([false, false, true, false, false, false]);
+  });
+});
+
 describe('overallScore', () => {
   it('uses the backend average when every answer is scored', () => {
     expect(overallScore(session({ avg_score: 6.4 }))).toEqual({ value: 6.4, scored: 2, total: 2 });

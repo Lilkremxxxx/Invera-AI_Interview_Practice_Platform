@@ -1,6 +1,7 @@
 """In-memory stand-in for the tables the answer queue uses. The real SQL is checked by tests/smoke/queue_postgres.sh."""
 import contextlib
 import json
+import re
 import time
 import uuid
 from datetime import datetime, timezone
@@ -12,14 +13,15 @@ class FakeQueueDb:
     def __init__(self):
         self.answers = {}
         self.jobs = {}
-        self.follow_ups = {}
+        self.follow_ups = {}  # when each was generated
+        self.follow_up_rows = {}
         self.fail_enqueue = False
 
     def add_answer(self, **values):
         answer_id = uuid.uuid4()
         self.answers[answer_id] = {
             "id": answer_id, "session_id": uuid.uuid4(), "question_id": 1, "answer_text": "Đang xử lý...",
-            "score": 0.0, "feedback": "PENDING", "telemetry_data": None, "submitted_at": time.time(), **values,
+            "score": 0.0, "score_source": None, "feedback": "PENDING", "telemetry_data": None, "submitted_at": time.time(), **values,
         }
         return answer_id
 
@@ -45,6 +47,12 @@ class FakeQueueDb:
             self.answers, self.jobs = answers, jobs
             raise
 
+    @staticmethod
+    def _fixed_source(query):
+        """What the statement itself sets: {} when it does not mention the column."""
+        found = re.search(r"score_source = (?:NULL|'(\w+)')", query)
+        return {"score_source": found[1]} if found else {}
+
     def _owned(self, answer_id, run_id):
         job = self.jobs.get(answer_id)
         return job if job and run_id is not None and job["run_id"] == run_id else None
@@ -66,6 +74,14 @@ class FakeQueueDb:
             return {**job, "audio_file": json.loads(job["payload"]).get("audio_file")} if job else None
         if "INSERT INTO interview_follow_ups" in query:
             self.follow_ups[args[1]] = time.time()
+            new = {
+                "answer_text": "", "score": 0.0, "score_source": None, "feedback": "", "telemetry_data": None, "answered_at": None
+            }
+            row = self.follow_up_rows.setdefault(args[1], dict(new))
+            # On a conflict only the columns the statement names change; what they become is checked on real PostgreSQL.
+            named = query.split("DO UPDATE")[1].split("RETURNING")[0]
+            row.update({column: value for column, value in new.items() if re.search(rf"\b{column} = ", named)})
+            row["question_text"] = args[3]
             return {"parent_answer_id": args[1]}
         if "FROM sessions" in query:
             return {"id": args[0], "status": "IN_PROGRESS", "language": "vi", "major": None, "role": "backend", "level": "junior"}
@@ -79,7 +95,7 @@ class FakeQueueDb:
         if "UPDATE answers" in query:
             answer_id, text, telemetry, kind = args
             answer = self.answers[answer_id]
-            answer.update(answer_text=text, score=0.0, feedback="PENDING", submitted_at=time.time())
+            answer.update(answer_text=text, score=0.0, feedback="PENDING", submitted_at=time.time(), **self._fixed_source(query))
             if kind != "voice":
                 answer["telemetry_data"] = telemetry
             return dict(answer)
@@ -145,12 +161,18 @@ class FakeQueueDb:
         if "feedback = 'PENDING'" in query:
             answer = self.answers[args[1]]
             if answer["feedback"] == "PENDING":
-                answer.update(feedback=args[0], score=0.0)
+                answer.update(feedback=args[0], score=0.0, **self._fixed_source(query))
+            return
+        if "DELETE FROM interview_follow_ups" in query:
+            self.follow_ups.pop(args[0], None)
+            self.follow_up_rows.pop(args[0], None)
             return
         if "COALESCE" in query:
-            text, score, feedback, telemetry, answer_id = args
+            text, score, feedback, telemetry, answer_id, *source = args
             answer = self.answers[answer_id]
             answer.update(answer_text=text, score=score, feedback=feedback, submitted_at=time.time())
+            if source:
+                [answer["score_source"]] = source
             answer["telemetry_data"] = telemetry or answer["telemetry_data"]
             return
         raise AssertionError(f"unexpected query: {query}")
