@@ -1,12 +1,10 @@
 import { useEffect } from 'react';
 
-import type { useToast } from '@/hooks/use-toast';
+import type { toast as toastFn } from '@/hooks/use-toast';
 import type { RoomLanguage } from './copy';
 
-export type ToastFn = ReturnType<typeof useToast>['toast'];
-
 /** Force user to end the session, block browser back button & page unload */
-export function useLeaveGuard(language: RoomLanguage, toast: ToastFn) {
+export function useLeaveGuard(language: RoomLanguage, toast: typeof toastFn) {
   useEffect(() => {
     window.history.pushState(null, '', window.location.href);
 

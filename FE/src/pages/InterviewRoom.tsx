@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 
-import { WebcamTelemetry, TelemetryData } from '@/components/interview/WebcamTelemetry';
+import { WebcamTelemetry } from '@/components/interview/WebcamTelemetry';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useToast } from '@/hooks/use-toast';
-import { sessionsApi, QuestionOut, AnswerOut } from '@/lib/api';
+import { sessionsApi, AnswerOut } from '@/lib/api';
 import { clearPendingSessionCompletion, markPendingSessionCompletion } from '@/lib/session-completion';
 import { CaptureControls } from './interview-room/CaptureControls';
 import { getRoomCopy, type RoomLanguage } from './interview-room/copy';
@@ -18,8 +18,7 @@ import { TimeLimitBar } from './interview-room/TimeLimitBar';
 import { useInterviewSession } from './interview-room/use-interview-session';
 import { useLeaveGuard } from './interview-room/use-leave-guard';
 import { useQuestionTimer } from './interview-room/use-question-timer';
-
-const RECORDING_LIMIT_SECONDS = 120;
+import { useSpeechCapture } from './interview-room/use-speech-capture';
 
 const InterviewRoom = () => {
   const navigate = useNavigate();
@@ -32,12 +31,9 @@ const InterviewRoom = () => {
   const { session, setSession, loadError } = useInterviewSession(id);
   const [currentQuestion, setCurrentQuestion] = useState(0);
   const [answer, setAnswer] = useState('');
-  const [isRecording, setIsRecording] = useState(false);
 
   const sessionLanguage: RoomLanguage = session?.language === 'en' ? 'en' : 'vi';
   const roomLanguage: RoomLanguage = session?.language === 'en' ? 'en' : language;
-  const [recordingSeconds, setRecordingSeconds] = useState(0);
-  const [isTranscribing, setIsTranscribing] = useState(false);
   const [showFeedback, setShowFeedback] = useState(false);
   const [currentAnswer, setCurrentAnswer] = useState<AnswerOut | null>(null);
   const [followUpAnswer, setFollowUpAnswer] = useState('');
@@ -45,31 +41,13 @@ const InterviewRoom = () => {
   const [isSubmittingFollowUp, setIsSubmittingFollowUp] = useState(false);
   const [isCompleting, setIsCompleting] = useState(false);
   const [endDialogOpen, setEndDialogOpen] = useState(false);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const mediaStreamRef = useRef<MediaStream | null>(null);
-  const audioChunksRef = useRef<Blob[]>([]);
-  const pendingAnswerUploadRef = useRef<Promise<unknown> | null>(null);
-
-  const trackPendingAnswerUpload = (uploadPromise: Promise<unknown>) => {
-    pendingAnswerUploadRef.current = uploadPromise;
-    uploadPromise.finally(() => {
-      if (pendingAnswerUploadRef.current === uploadPromise) {
-        pendingAnswerUploadRef.current = null;
-      }
-    });
-    return uploadPromise;
-  };
-
-  const waitForPendingAnswerUpload = async () => {
-    const pendingUpload = pendingAnswerUploadRef.current;
-    if (pendingUpload) {
-      await pendingUpload.catch(() => {});
-    }
-  };
+  const questions = session?.questions || [];
+  const totalQuestions = questions.length;
+  const question = questions[currentQuestion];
 
   function handleForceSubmitAnswer() {
-    if (isRecording) {
-      handleStopRecording();
+    if (capture.isRecording) {
+      capture.stop();
     }
     void submitAnswerInternal();
   }
@@ -89,35 +67,17 @@ const InterviewRoom = () => {
   });
   const { remainingSeconds, questionTurnStartedAt, hasTimedOut, isTimeUp } = timer;
 
-  useEffect(() => {
-    return () => {
-      mediaRecorderRef.current?.stream?.getTracks().forEach((track) => track.stop());
-      mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!isRecording) {
-      setRecordingSeconds(0);
-      return;
-    }
-
-    const intervalId = window.setInterval(() => {
-      setRecordingSeconds((current) => Math.min(RECORDING_LIMIT_SECONDS, current + 1));
-    }, 1000);
-
-    return () => window.clearInterval(intervalId);
-  }, [isRecording]);
-
-  useEffect(() => {
-    if (!isRecording || recordingSeconds < RECORDING_LIMIT_SECONDS) return;
-
-    handleStopRecording();
-    toast({
-      title: copy.recordingLimitReached,
-      description: copy.transcribing,
-    });
-  }, [copy.recordingLimitReached, copy.transcribing, isRecording, recordingSeconds, toast]);
+  const capture = useSpeechCapture({
+    sessionId: id,
+    mode: session?.mode,
+    question,
+    sessionLanguage,
+    roomLanguage,
+    copy,
+    toast,
+    isTimeUp,
+    onCaptured: () => void handleNextQuestion(),
+  });
 
   useEffect(() => {
     if (!id || !showFeedback || pendingQuestionId == null || !session || session.status !== 'IN_PROGRESS') {
@@ -164,11 +124,6 @@ const InterviewRoom = () => {
       </div>
     );
   }
-
-  const questions: QuestionOut[] = session.questions || [];
-  const totalQuestions = questions.length;
-  const question = questions[currentQuestion];
-  const recordingSecondsLeft = Math.max(0, RECORDING_LIMIT_SECONDS - recordingSeconds);
 
   const submitAnswerInternal = async () => {
     if (!question || !id) return;
@@ -220,142 +175,6 @@ const InterviewRoom = () => {
     }
   };
 
-  const stopRecordingTracks = () => {
-    mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
-    mediaStreamRef.current = null;
-  };
-
-  const handleWebcamRecordingStart = (stream: MediaStream) => {
-    mediaStreamRef.current = stream;
-  };
-
-  const handleWebcamRecordingStop = (videoBlob: Blob, telemetry: TelemetryData) => {
-    setIsRecording(false);
-    stopRecordingTracks();
-
-    const currentQuestionId = question.id;
-    let uploadPromise: Promise<unknown> = Promise.resolve();
-    if (videoBlob.size && id) {
-      const videoFile = new File([videoBlob], `session-${id}-${question.id}.webm`, { type: 'video/webm' });
-
-      // Background upload (we preserve the promise)
-      uploadPromise = trackPendingAnswerUpload(
-        sessionsApi.submitVideoAnswer(
-          id,
-          videoFile,
-          telemetry,
-          sessionLanguage,
-          currentQuestionId
-        ).catch((err) => {
-          console.error("Error uploading video answer in background:", err);
-        }),
-      );
-    }
-
-    void uploadPromise.catch((err) => {
-      console.error("Error uploading video answer in background:", err);
-    });
-
-    void handleNextQuestion();
-  };
-
-  const handleStartRecording = async () => {
-    if (isTimeUp || isTranscribing) return;
-    if (session?.mode === 'camera') {
-      const hasVideo = mediaStreamRef.current?.getVideoTracks().some((track) => track.readyState === 'live');
-      if (!hasVideo) {
-        toast({
-          title: roomLanguage === 'vi' ? 'Vui lòng bật camera trước khi ghi hình.' : 'Please turn on your camera before recording.',
-          variant: 'destructive',
-        });
-        return;
-      }
-      setIsRecording(true);
-      return;
-    }
-
-    if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-      toast({
-        title: copy.sttUnavailable,
-        variant: 'destructive',
-      });
-      return;
-    }
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      mediaStreamRef.current = stream;
-      audioChunksRef.current = [];
-
-      const preferredMimeType = typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported('audio/webm')
-        ? 'audio/webm'
-        : undefined;
-      const recorder = preferredMimeType
-        ? new MediaRecorder(stream, { mimeType: preferredMimeType })
-        : new MediaRecorder(stream);
-
-      recorder.ondataavailable = (event) => {
-        if (event.data.size > 0) {
-          audioChunksRef.current.push(event.data);
-        }
-      };
-
-      recorder.onstop = () => {
-        setIsRecording(false);
-        stopRecordingTracks();
-
-        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
-        audioChunksRef.current = [];
-
-        const currentQuestionId = question.id;
-        let uploadPromise: Promise<unknown> = Promise.resolve();
-        if (audioBlob.size && id) {
-          const audioFile = new File([audioBlob], `session-${id}-${question.id}.webm`, { type: 'audio/webm' });
-
-          // Background upload (we preserve the promise)
-          uploadPromise = sessionsApi.transcribeAnswer(
-            id,
-            audioFile,
-            sessionLanguage,
-            currentQuestionId
-          ).catch((err) => {
-            console.error("Error uploading audio answer in background:", err);
-          });
-        }
-
-        void uploadPromise.catch((err) => {
-          console.error("Error uploading audio answer in background:", err);
-        });
-
-        void handleNextQuestion();
-      };
-
-      mediaRecorderRef.current = recorder;
-      setRecordingSeconds(0);
-      recorder.start(1250);
-      setIsRecording(true);
-    } catch (err) {
-      stopRecordingTracks();
-      toast({
-        title: copy.sttPermissionDenied,
-        description: err instanceof Error ? err.message : copy.retry,
-        variant: 'destructive',
-      });
-    }
-  };
-
-  const handleStopRecording = () => {
-    if (session?.mode === 'camera') {
-      setIsRecording(false);
-      stopRecordingTracks();
-      return;
-    }
-    const recorder = mediaRecorderRef.current;
-    if (!recorder) return;
-    mediaRecorderRef.current = null;
-    recorder.stop();
-  };
-
   const handleNextQuestion = async () => {
     timer.setHasTimedOut(false);
     if (currentQuestion < totalQuestions - 1) {
@@ -371,7 +190,7 @@ const InterviewRoom = () => {
       // Last question — complete the session
       setIsCompleting(true);
       try {
-        await waitForPendingAnswerUpload();
+        await capture.waitForPendingUpload();
         await sessionsApi.complete(id!, { generateReport: true });
         sessionStorage.removeItem(`session_${id}`);
         navigate('/app/sessions');
@@ -398,14 +217,14 @@ const InterviewRoom = () => {
     markPendingSessionCompletion(id);
     void (async () => {
       try {
-        await waitForPendingAnswerUpload();
+        await capture.waitForPendingUpload();
         await sessionsApi.complete(id, { generateReport: false });
         sessionStorage.removeItem(`session_${id}`);
       } catch {
         // Still return to the session list if the best-effort completion call fails.
         clearPendingSessionCompletion();
       } finally {
-        if (pendingAnswerUploadRef.current == null) {
+        if (!capture.hasPendingUpload()) {
           sessionStorage.removeItem(`session_${id}`);
         }
       }
@@ -443,12 +262,12 @@ const InterviewRoom = () => {
               mode={session.mode}
               roomLanguage={roomLanguage}
               sessionLanguage={sessionLanguage}
-              isRecording={isRecording}
-              isTranscribing={isTranscribing}
+              isRecording={capture.isRecording}
+              isTranscribing={capture.isTranscribing}
               isTimeUp={isTimeUp}
-              recordingSecondsLeft={recordingSecondsLeft}
-              onStart={handleStartRecording}
-              onStop={handleStopRecording}
+              recordingSecondsLeft={capture.recordingSecondsLeft}
+              onStart={capture.start}
+              onStop={capture.stop}
             />
 
             <BackgroundNotice roomLanguage={roomLanguage} />
@@ -457,17 +276,10 @@ const InterviewRoom = () => {
           <div className="space-y-6 lg:col-span-8">
             {session?.mode === 'camera' ? (
               <WebcamTelemetry
-                isRecording={isRecording}
-                onRecordingStart={handleWebcamRecordingStart}
-                onRecordingStop={handleWebcamRecordingStop}
+                isRecording={capture.isRecording}
                 language={sessionLanguage}
                 answerText={answer}
-                onCameraReady={(stream) => {
-                  mediaStreamRef.current = stream;
-                }}
-                onCameraClose={() => {
-                  mediaStreamRef.current = null;
-                }}
+                {...capture.webcamHandlers}
               />
             ) : (
               <MicrophonePanel roomLanguage={roomLanguage} />
