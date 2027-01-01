@@ -22,6 +22,11 @@ export default defineConfig(({ mode }) => ({
     rollupOptions: {
       output: {
         manualChunks(id) {
+          // Every lazy route needs this helper; unpinned, Rollup put it in "motion" and so in every page.
+          if (id.includes("vite/preload-helper")) {
+            return "vendor";
+          }
+
           if (!id.includes("node_modules")) {
             return undefined;
           }

@@ -248,6 +248,15 @@ export const translations = {
     menu:       { vi: 'Menu',            en: 'Menu' },
   },
 
+  // ── Interviewer orb ─────────────────────────────────────────────────────
+  orb: {
+    label:      { vi: 'Người phỏng vấn', en: 'Interviewer' },
+    idle:       { vi: 'đang chờ',        en: 'waiting' },
+    listening:  { vi: 'đang nghe',       en: 'listening' },
+    thinking:   { vi: 'đang suy nghĩ',   en: 'thinking' },
+    speaking:   { vi: 'đang nói',        en: 'speaking' },
+  },
+
   // ── Dashboard page ──────────────────────────────────────────────────────
   dashboard: {
     title:        { vi: 'Bảng điều khiển',    en: 'Dashboard' },
