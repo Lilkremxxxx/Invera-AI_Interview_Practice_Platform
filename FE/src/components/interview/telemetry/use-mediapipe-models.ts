@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 
+import faceModel from '@/assets/mediapipe/face_landmarker.task?url';
+import poseModel from '@/assets/mediapipe/pose_landmarker_lite.task?url';
+// By path, because the package does not export its wasm files. Same package as the script, so always the same release.
+import simdLoader from '/node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_internal.js?url';
+import simdBinary from '/node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_internal.wasm?url';
+import noSimdLoader from '/node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_nosimd_internal.js?url';
+import noSimdBinary from '/node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_nosimd_internal.wasm?url';
+
 /** Downloads the MediaPipe runtime plus the face and pose models once, on mount. */
 export function useMediaPipeModels() {
   const faceLandmarkerRef = useRef<any>(null);
@@ -19,9 +27,9 @@ export function useMediaPipeModels() {
         if (!active) return;
         setLoadingProgress(30);
 
-        const vision = await FilesetResolver.forVisionTasks(
-          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.8/wasm'
-        );
+        const vision = (await FilesetResolver.isSimdSupported())
+          ? { wasmLoaderPath: simdLoader, wasmBinaryPath: simdBinary }
+          : { wasmLoaderPath: noSimdLoader, wasmBinaryPath: noSimdBinary };
 
         if (!active) return;
         setLoadingProgress(55);
@@ -29,7 +37,7 @@ export function useMediaPipeModels() {
         // Load Face Landmarker for eye contact & expression blendshapes
         const faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
           baseOptions: {
-            modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+            modelAssetPath: faceModel,
           },
           outputFaceBlendshapes: true,
           runningMode: 'VIDEO',
@@ -41,7 +49,7 @@ export function useMediaPipeModels() {
         // Load Pose Landmarker (Lite version) for posture & body language
         const poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
           baseOptions: {
-            modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
+            modelAssetPath: poseModel,
           },
           runningMode: 'VIDEO',
         });
