@@ -1,28 +1,12 @@
-/* The sample answer on the home page plays once: words light up, the quoted sentence is marked, the score appears.
-   Without motion everything shows its final state. */
+/* The sample answer on the home page plays when it comes into view and on request: the words light up in turn.
+   Without motion it shows its final state. */
 @media (prefers-reduced-motion: no-preference) {
-  .landing-bars,
-  .landing-word,
-  .landing-mark,
-  .landing-score {
-    --spoken: calc(var(--i, 0) * 120ms + 400ms);
-    --marked: calc(var(--words) * 120ms + 700ms);
+  .landing-playing .landing-bars {
+    animation: landing-speak 360ms cubic-bezier(0, 0, 0.2, 1) calc(var(--i) * 120ms + 200ms) both;
   }
 
-  .landing-bars {
-    animation: landing-speak 360ms cubic-bezier(0, 0, 0.2, 1) var(--spoken) both;
-  }
-
-  .landing-word {
-    animation: landing-light 200ms linear var(--spoken) both;
-  }
-
-  .landing-mark {
-    animation: landing-swipe 120ms linear calc(var(--marked) + (var(--i) - var(--quote-start)) * 90ms) both;
-  }
-
-  .landing-score {
-    animation: landing-rise 400ms cubic-bezier(0, 0, 0.2, 1) calc(var(--marked) + 900ms) both;
+  .landing-playing .landing-word {
+    animation: landing-light 200ms linear calc(var(--i) * 120ms + 200ms) both;
   }
 }
 
@@ -33,13 +17,4 @@
 
 @keyframes landing-light {
   from { opacity: 0.55; }
-}
-
-@keyframes landing-swipe {
-  from { clip-path: inset(0 100% 0 0); }
-  to { clip-path: inset(0); }
-}
-
-@keyframes landing-rise {
-  from { transform: translateY(12px); opacity: 0; }
 }

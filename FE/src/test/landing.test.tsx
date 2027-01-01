@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { getLandingCopy } from '../components/landing/copy';
 import { LanguageProvider } from '../contexts/LanguageContext';
 import Index from '../pages/Index';
 
@@ -23,7 +24,6 @@ describe('landing page', () => {
   beforeEach(() => {
     localStorage.clear();
     auth.isAuthenticated = false;
-    Element.prototype.scrollIntoView = vi.fn();
     vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} });
   });
 
@@ -47,7 +47,7 @@ describe('landing page', () => {
       /10[.,]000|500\+|4[.,]9|95%|Google|Amazon|Meta\b|mentor|hàng nghìn|thousands|mã hóa|encrypted|trên máy bạn|on your device/i,
     );
     expect(container.querySelector('video')).toBeNull();
-    expect(screen.getAllByText(language === 'vi' ? 'Buổi mẫu' : 'Sample session').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(language === 'vi' ? /^Buổi mẫu/ : /^Sample session/).length).toBeGreaterThan(0);
   });
 
   it('keeps the anchors other pages link to, and headings in order', () => {
@@ -59,10 +59,16 @@ describe('landing page', () => {
     levels.forEach((level, index) => index > 0 && expect(level - levels[index - 1]).toBeLessThanOrEqual(1));
   });
 
-  it('shows the quote inside the sample answer on request', () => {
-    renderLanding();
+  it.each(['vi', 'en'] as const)('marks the words each criterion rests on (%s)', (language) => {
+    renderLanding(language);
     const features = document.getElementById('features')!;
-    fireEvent.click(within(features).getByRole('button', { name: /Xem trong câu trả lời/ }));
-    expect(features.querySelector('mark')).toHaveFocus();
+    const { criteria } = getLandingCopy(language);
+    for (const { name, quote, comment } of criteria) {
+      const button = within(features).getByRole('button', { name: new RegExp(`^${name}`) });
+      fireEvent.click(button);
+      expect(button).toHaveAttribute('aria-pressed', 'true');
+      expect(features.querySelector('mark')?.textContent ?? null).toBe(quote);
+      expect(within(features).getByRole('status')).toHaveTextContent(comment);
+    }
   });
 });

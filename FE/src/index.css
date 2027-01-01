@@ -76,7 +76,7 @@
 
     /* Vibrant Teal Accent - Only for highlights */
     --accent: 172 66% 45%;
-    --accent-foreground: 0 0% 100%;
+    --accent-foreground: 222 47% 11%;
 
     --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 100%;
@@ -100,7 +100,6 @@
     --radius: 0.75rem;
 
     /* Minimal, clean gradients - no heavy overlays */
-    --gradient-hero: linear-gradient(180deg, hsl(0 0% 99%) 0%, hsl(220 13% 98%) 100%);
     --gradient-accent: linear-gradient(135deg, hsl(172 66% 45%) 0%, hsl(180 60% 50%) 100%);
     --gradient-card: linear-gradient(180deg, hsl(0 0% 100%) 0%, hsl(220 13% 99%) 100%);
 
@@ -114,7 +113,7 @@
     --sidebar-background: 222 47% 11%;
     --sidebar-foreground: 210 20% 90%;
     --sidebar-primary: 172 66% 45%;
-    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-primary-foreground: 222 47% 11%;
     --sidebar-accent: 222 47% 18%;
     --sidebar-accent-foreground: 210 20% 90%;
     --sidebar-border: 222 47% 18%;
@@ -166,7 +165,6 @@
     --ring: 172 66% 60%;
 
     /* Much lighter gradients for dark mode - reduced overlay intensity */
-    --gradient-hero: linear-gradient(135deg, hsl(220 25% 20%) 0%, hsl(220 25% 24%) 50%, hsl(200 30% 28%) 100%);
     --gradient-card: linear-gradient(180deg, hsl(220 20% 22%) 0%, hsl(220 20% 24%) 100%);
     --gradient-glass: linear-gradient(135deg, rgba(45,55,72,0.95) 0%, rgba(45,55,72,0.85) 100%);
     --gradient-accent: linear-gradient(135deg, hsl(172 66% 60%) 0%, hsl(180 60% 65%) 100%);
@@ -204,6 +202,10 @@
   h1, h2, h3, h4, h5, h6 {
     @apply font-semibold tracking-tight;
   }
+
+  h1 {
+    @apply font-display;
+  }
 }
 
 @layer components {
@@ -221,15 +223,6 @@
   }
 
   /* Clean, minimal gradient for light mode */
-  .gradient-hero {
-    background: linear-gradient(180deg, hsl(0 0% 99%) 0%, hsl(220 13% 98%) 100%);
-  }
-
-  /* Lighter, cleaner hero section for dark mode */
-  .dark .gradient-hero {
-    background: linear-gradient(135deg, hsl(220 25% 20%) 0%, hsl(220 25% 22%) 50%, hsl(200 30% 24%) 100%);
-  }
-
   .gradient-accent {
     background: var(--gradient-accent);
   }
@@ -270,18 +263,6 @@
   }
 
   /* Additional dark mode overrides */
-  .dark .text-primary-foreground {
-    color: hsl(210 20% 98%);
-  }
-
-  .dark .text-primary-foreground\/70 {
-    color: hsl(215 10% 88%);
-  }
-
-  .dark .text-primary-foreground\/90 {
-    color: hsl(210 20% 95%);
-  }
-
   .dark .bg-accent\/20 {
     background-color: hsl(172 66% 60% / 0.3);
   }

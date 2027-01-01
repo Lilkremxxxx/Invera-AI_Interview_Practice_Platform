@@ -1,4 +1,3 @@
-import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { Button } from '@/components/ui/button';
@@ -17,7 +16,6 @@ export function PrimaryCta() {
       <Button size="xl" className="w-full bg-sidebar text-white hover:bg-sidebar/90 focus-visible:ring-sidebar sm:w-auto" asChild>
         <Link to={to}>
           {label}
-          <ArrowRight aria-hidden />
         </Link>
       </Button>
       {!isAuthenticated && <p className="mt-3 text-sm">{getLandingCopy(language).trialNote}</p>}

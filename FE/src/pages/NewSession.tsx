@@ -416,7 +416,6 @@ const NewSession = () => {
                           )}
                       >
                         <div className="flex items-center gap-3">
-                          <span className="text-2xl">{role.icon}</span>
                           <div>
                             <p className="font-medium text-foreground">{role.name['en']}</p>
                             {catalogByRole.has(`${role.major}:${role.id}`) && (
