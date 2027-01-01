@@ -297,21 +297,18 @@ def _detect_task_type(category: str, question_text: str, role: str, major: str) 
     if _mentions(
         (
             "system design", "thiết kế hệ thống", "architecture", "kiến trúc", "microservice", "scale", "scaling",
-            # Not "distributed" or "phân tán" alone: "normally distributed", "biểu đồ phân tán" (scatter plot).
-            "distributed system", "distributed cache", "distributed database", "distributed transaction",
-            "distributed lock", "distributed tracing", "hệ phân tán", "hệ thống phân tán", "giao dịch phân tán",
-            "cơ sở dữ liệu phân tán", "cache phân tán",
+            "distribute", "distributed", "phân tán",
         ),
         category, question_text,
     ):
         return "system_design"
 
     # Category only: a question can mention "status code", "lập trình viên" or "coding conventions".
-    if _mentions(("coding", "programming", "code", "lập trình", "complexity"), category) or _mentions(
+    if _mentions(("coding", "programming", "code", "lập trình"), category) or _mentions(
         (
             "algorithm", "dsa", "thuật toán", "debug", "debugging", "write code", "viết code",
             "viết hàm", "viết một hàm", "write a function", "write a program", "viết chương trình",
-            "viết một chương trình", "dynamic programming", "time complexity", "space complexity", "big o",
+            "viết một chương trình", "dynamic programming", "complexity", "big o",
             "data structure", "cấu trúc dữ liệu", "sql query", "truy vấn",
         ),
         category, question_text,

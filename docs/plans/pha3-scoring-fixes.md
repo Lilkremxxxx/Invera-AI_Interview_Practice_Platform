@@ -15,10 +15,14 @@ Today `"star" in "start"` makes a question behavioral. The type picks the criter
 - Words that are clear as a category label but ambiguous inside a question ("product", "code", "strategy", "hành vi")
   match the category only. Inside a question a longer phrase is needed ("product launch", "write code").
 - Words that are ambiguous everywhere are replaced ("star" by "star method", "case" by "case study").
-- Forms that only worked because of substrings are listed ("debugging", "distributed system").
+- Forms that only worked because of substrings are listed ("debugging", "distributed").
+- "scale", "distributed" and "phân tán" stay as they are. In these interviews they nearly always mean system design, and
+  listing every phrase ("distributed queue", "distributed lock"...) misses the next one. The price: "normally distributed"
+  and "economies of scale" stay wrong.
 - `_detect_question_type` uses the same behavioral rule as `_detect_task_type`. Its other types all act alike.
-- Test: a table of questions with the type a careful human would give, written before running any code on it. Questions
-  the new code still gets wrong stay in the table as expected failures.
+- Test: a table of questions with the type a careful human would give. Questions the new code still gets wrong stay in
+  the table as expected failures. The same author wrote the lists and the table, so the questions seeded by migrations
+  001 and 008 are the better check of what changes.
 
 ## 2. Criterion scores outside 1 to 5
 
