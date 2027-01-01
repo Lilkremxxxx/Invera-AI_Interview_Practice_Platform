@@ -139,7 +139,7 @@ const Sessions = () => {
             className="w-full max-w-md rounded-2xl border bg-card p-6 text-center shadow-2xl cursor-default"
             onClick={(e) => e.stopPropagation()}
           >
-            <Loader2 className="mx-auto mb-4 h-8 w-8 animate-spin text-accent" />
+            <Loader2 className="mx-auto mb-4 h-8 w-8 motion-safe:animate-spin text-accent" />
             <h3 className="text-lg font-semibold text-foreground">
               {language === 'vi' ? 'Hãy chờ chút Invera chấm điểm cho bạn' : 'Please wait while Invera grades your session'}
             </h3>
@@ -201,7 +201,7 @@ const Sessions = () => {
         <CardContent>
           {isLoading ? (
             <div className="flex justify-center py-12">
-              <Loader2 className="w-8 h-8 animate-spin text-accent" />
+              <Loader2 className="w-8 h-8 motion-safe:animate-spin text-accent" />
             </div>
           ) : error ? (
             <div className="text-center py-12 text-destructive">{copy.loadError}</div>
@@ -248,9 +248,9 @@ const Sessions = () => {
                           'font-medium text-xs px-1.5 py-0.5 rounded',
                           session.status === 'COMPLETED'
                             ? session.evaluation_report || session.avg_score == null
-                              ? 'bg-success/20 text-success'
-                              : 'bg-blue-500/10 text-blue-500'
-                            : 'bg-warning/20 text-warning'
+                              ? 'bg-success/20 text-emerald-800 dark:text-success'
+                              : 'bg-blue-500/10 text-blue-700 dark:text-blue-400'
+                            : 'bg-warning/20 text-amber-800 dark:text-warning'
                         )}>
                           {session.status === 'COMPLETED'
                             ? session.evaluation_report || session.avg_score == null

@@ -21,12 +21,12 @@ export function getScoreTextClass(score: number | null | undefined): string {
     return 'text-muted-foreground';
   }
   if (score >= SCORE_SUCCESS_THRESHOLD) {
-    return 'text-success';
+    return 'text-emerald-700 dark:text-success';
   }
   if (score >= SCORE_WARNING_THRESHOLD) {
-    return 'text-warning';
+    return 'text-amber-700 dark:text-warning';
   }
-  return 'text-destructive';
+  return 'text-red-700 dark:text-destructive';
 }
 
 export function getScoreBgClass(score: number | null | undefined): string {

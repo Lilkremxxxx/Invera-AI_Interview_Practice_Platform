@@ -160,7 +160,7 @@ const Signup = () => {
 
               {/* Error message */}
               {errorMsg && (
-                <div className="flex items-start gap-2.5 rounded-lg border border-destructive/30 bg-destructive/10 p-3.5 text-sm text-destructive">
+                <div className="flex items-start gap-2.5 rounded-lg border border-destructive/30 bg-destructive/10 p-3.5 text-sm text-red-700 dark:text-destructive">
                   <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
                   <span>{errorMsg}</span>
                 </div>
@@ -215,13 +215,13 @@ const Signup = () => {
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+                    className="absolute right-0 top-0 flex h-12 w-12 items-center justify-center text-muted-foreground hover:text-foreground transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
                     aria-label={showPassword ? t('login', 'hidePassword') : t('login', 'showPassword')}
                   >
                     {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                   </button>
                 </div>
-                <p className="text-xs text-muted-foreground/80 mt-2">
+                <p className="text-xs text-muted-foreground mt-2">
                   {copy.passwordHint}
                 </p>
               </div>
@@ -236,7 +236,7 @@ const Signup = () => {
               >
                 {isSubmitting ? (
                   <>
-                    <Loader2 className="w-5 h-5 mr-2 animate-spin" />
+                    <Loader2 className="w-5 h-5 mr-2 motion-safe:animate-spin" />
                     {t('signup', 'submitting')}
                   </>
                 ) : (
@@ -255,7 +255,7 @@ const Signup = () => {
                   <span className="w-full border-t border-border/60" />
                 </div>
                 <div className="relative flex justify-center text-xs uppercase">
-                  <span className="bg-card px-3 py-1 text-muted-foreground/70 font-medium">
+                  <span className="bg-card px-3 py-1 text-muted-foreground font-medium">
                     {copy.continueWith}
                   </span>
                 </div>
@@ -289,13 +289,13 @@ const Signup = () => {
               {t('signup', 'hasAccount')}{' '}
               <Link 
                 to="/login" 
-                className="text-accent hover:text-accent/80 font-semibold hover:underline transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+                className="text-teal-800 hover:text-teal-900 dark:text-accent font-semibold hover:underline transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
               >
                 {t('signup', 'loginLink')}
               </Link>
             </p>
 
-            <p className="text-xs text-muted-foreground/70 leading-relaxed px-4">
+            <p className="text-xs text-muted-foreground leading-relaxed px-4">
               {copy.agreementPrefix}{' '}
               <Link 
                 to="/terms" 

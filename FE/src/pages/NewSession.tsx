@@ -325,7 +325,7 @@ const NewSession = () => {
                     disabled={!canStartInterview}
                     className="h-9 px-3"
                   >
-                    {isCreating ? <Loader2 className="w-4 h-4 animate-spin mr-1.5" /> : <Sparkles className="w-4 h-4 mr-1.5" />}
+                    {isCreating ? <Loader2 className="w-4 h-4 motion-safe:animate-spin mr-1.5" /> : <Sparkles className="w-4 h-4 mr-1.5" />}
                     {isCreating ? copy.creating : t('newSession', 'startInterview')}
                   </Button>
                 )}
@@ -357,7 +357,7 @@ const NewSession = () => {
                             <span className="font-medium text-foreground">
                               {item === 'vi' ? copy.vietnamese : copy.english}
                             </span>
-                            <span className="text-xs font-semibold text-accent bg-accent/10 px-2 py-0.5 rounded-full">
+                            <span className="text-xs font-semibold text-teal-800 dark:text-accent bg-accent/10 px-2 py-0.5 rounded-full">
                               {item.toUpperCase()}
                             </span>
                           </div>
@@ -387,7 +387,7 @@ const NewSession = () => {
                         >
                           <p className="font-medium text-foreground flex justify-between items-center gap-2">
                             <span>{major.name['en']}</span>
-                            <span className="text-xs font-semibold text-accent bg-accent/10 px-2 py-0.5 rounded-full shrink-0">
+                            <span className="text-xs font-semibold text-teal-800 dark:text-accent bg-accent/10 px-2 py-0.5 rounded-full shrink-0">
                               {getMajorTotalQuestions(major.id)}
                             </span>
                           </p>
@@ -507,7 +507,7 @@ const NewSession = () => {
                     <p className="text-sm text-muted-foreground">{copy.fixedTimeLimitBody}</p>
                     <div className="mt-3 flex items-center justify-between rounded-lg border bg-background px-4 py-3">
                       <span className="text-sm font-medium text-foreground">{copy.minutesPerQuestion}</span>
-                      <span className="text-sm font-semibold text-accent">5 min</span>
+                      <span className="text-sm font-semibold text-teal-800 dark:text-accent">5 min</span>
                     </div>
                   </div>
 
@@ -652,7 +652,7 @@ const NewSession = () => {
                   onClick={handleStartInterview}
                   disabled={!canStartInterview}
                 >
-                  {isCreating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                  {isCreating ? <Loader2 className="w-4 h-4 motion-safe:animate-spin" /> : <Sparkles className="w-4 h-4" />}
                   {isCreating ? copy.creating : t('newSession', 'startInterview')}
                 </Button>
               </div>
