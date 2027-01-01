@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test as base, type ConsoleMessage, type Page, type Route } from "@playwright/test";
 
 import type { SessionCreate, SessionDetail } from "../src/lib/api";
-import { catalog, reviews, summary, telemetryOverview, user } from "./fixtures";
+import { catalog, reviews, storedText, summary, telemetryOverview, user } from "./fixtures";
 
 class MockApi {
   signedIn = true;
@@ -127,6 +127,25 @@ export async function axeProblems(page: Page, scope = "html") {
 /** Waits for fonts and for every animation that has an end. */
 export const settle = (page: Page) => page.waitForFunction(() => document.fonts.status === "loaded" && document.getAnimations()
   .every((animation) => animation.playState !== "running" || animation.effect?.getComputedTiming().iterations === Infinity));
+
+export const inEnglish = (page: Page) => page.addInitScript(() => localStorage.setItem("invera-language", "en"));
+
+/** Interface text with Vietnamese letters, hidden or not. Vietnamese words without accents pass. */
+export async function vietnameseText(page: Page) {
+  const found = await page.evaluate(() => {
+    const texts = [document.title];
+    const nodes = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (nodes.nextNode()) if (!nodes.currentNode.parentElement!.closest("script, style")) texts.push(nodes.currentNode.textContent!);
+    for (const name of ["aria-label", "placeholder", "title", "alt"]) {
+      for (const element of document.body.querySelectorAll(`[${name}]`)) texts.push(element.getAttribute(name)!);
+    }
+    return texts;
+  });
+  const own = storedText();
+  // Whole stored values are cut out, so a label of ours that only occurs inside one is still found.
+  const rest = found.map((text) => own.reduce((left, value) => left.replaceAll(value, ""), text).trim());
+  return [...new Set(rest)].filter((text) => /[đ\u0300-\u036f]/i.test(text.normalize("NFD")));
+}
 
 export const signOutButton = (page: Page) => page.getByRole("button", { name: "Đăng xuất" });
 

@@ -1,5 +1,6 @@
 import type { SessionCatalogRole, SessionDetail, SessionOut, TelemetryOverviewOut, UserOut } from "../src/lib/api";
-import { answer, failedAnswer, pendingAnswer, session } from "../src/test/review-fixtures";
+import { parseStructuredFeedback } from "../src/lib/feedback";
+import { answer, failedAnswer, pendingAnswer, proFeedback, session } from "../src/test/review-fixtures";
 
 // Recent, because the dashboard leaves out anything older than 30 days.
 const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
@@ -40,6 +41,23 @@ export const reviews = () => ({
   empty: unfinished("empty", "camera"),
 });
 
+/**
+ * The Vietnamese a user of the English pages still sees, because it is stored that way: their name and its initials, the
+ * questions and answers of a session held in Vietnamese, and what the AI wrote about them. The headings around it are ours.
+ */
+export const storedText = () => {
+  const { questions, answers, evaluation_report } = session();
+  const { criteria, summary: verdict, strengths, gaps, followUp } = parseStructuredFeedback(proFeedback);
+  return [
+    user.full_name!, "ỨV",
+    ...questions.flatMap(({ text, category }) => [text, category]),
+    ...answers.map(({ answer_text }) => answer_text),
+    ...criteria.flatMap(({ quote, evidence, missing }) => [quote, evidence, missing]),
+    verdict, ...strengths, ...gaps, ...followUp,
+    evaluation_report!.split("\n- ")[1],
+  ].filter((value): value is string => Boolean(value));
+};
+
 /** What the list endpoint returns for a session: no questions and no answers. */
 export const summary = ({ questions: _questions, answers: _answers, ...rest }: SessionDetail): SessionOut => rest;
 
@@ -54,7 +72,7 @@ export const telemetryOverview = (sessions: SessionDetail[]): TelemetryOverviewO
     avg_score: item.avg_score,
     summary: { gaze: 80, posture: 90, wpm: 128, fillers: 3, confidence: 75, blink: 20, tension: 15, answer_count: item.answers.length },
     answers: item.answers.map(({ question_id, score, submitted_at, telemetry_data }, index) => ({
-      label: `Câu ${index + 1}`, question_id, is_follow_up: false, score, submitted_at, telemetry_data,
+      label: `Q${index + 1}`, question_id, is_follow_up: false, score, submitted_at, telemetry_data,
     })),
   })),
 });

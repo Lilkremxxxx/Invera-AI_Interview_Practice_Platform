@@ -461,7 +461,7 @@ const NewSession = () => {
                       <div>
                         <p className="font-medium text-foreground">{level.name['en']}</p>
                         <p className="text-sm text-muted-foreground">
-                          {level.description['en']}
+                          {level.description[language]}
                           {config.role
                             ? levelCount > 0
                               ? ` · ${levelCount} ${copy.questionWord}`
@@ -507,7 +507,7 @@ const NewSession = () => {
                     <p className="text-sm text-muted-foreground">{copy.fixedTimeLimitBody}</p>
                     <div className="mt-3 flex items-center justify-between rounded-lg border bg-background px-4 py-3">
                       <span className="text-sm font-medium text-foreground">{copy.minutesPerQuestion}</span>
-                      <span className="text-sm font-semibold text-teal-800 dark:text-accent">5 min</span>
+                      <span className="text-sm font-semibold text-teal-800 dark:text-accent">{language === 'vi' ? '5 phút' : '5 min'}</span>
                     </div>
                   </div>
 

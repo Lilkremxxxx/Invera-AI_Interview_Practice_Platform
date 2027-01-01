@@ -1,5 +1,5 @@
 import { unfinished } from "./fixtures";
-import { expect, test } from "./test";
+import { expect, inEnglish, test, vietnameseText } from "./test";
 
 const uploads = { camera: "POST /sessions/room/answer-video", microphone: "POST /sessions/room/stt" };
 
@@ -47,6 +47,23 @@ for (const [mode, upload] of Object.entries(uploads)) {
     await expect.poll(() => api.calls).toEqual([upload, "PUT /sessions/room/complete"]);
   });
 }
+
+test("interview room, camera: no Vietnamese in English", async ({ page, api }) => {
+  test.slow();
+  api.sessions = [unfinished("room", "camera")];
+  await inEnglish(page);
+  await page.goto("/app/interview/room");
+
+  const record = page.getByRole("button", { name: "Record" });
+  await expect(record).toBeEnabled({ timeout: 45_000 });
+  expect(await vietnameseText(page)).toEqual([]);
+  await record.click();
+  await expect(page.getByText("Recording your answer")).toBeVisible();
+  expect(await vietnameseText(page)).toEqual([]);
+  await page.getByRole("button", { name: "End", exact: true }).click();
+  await expect(page.getByRole("alertdialog")).toBeVisible();
+  expect(await vietnameseText(page)).toEqual([]);
+});
 
 test("interview room, camera: models that never arrive do not keep the answer from being recorded", async ({ page, api }) => {
   test.slow();

@@ -6,7 +6,7 @@ import { Label } from '@/components/ui/label';
 import { ArrowRight, Eye, EyeOff, AlertCircle, Loader2 } from 'lucide-react';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useAuth } from '@/hooks/use-auth';
-import { authApi } from '@/lib/api';
+import { ApiError, authApi } from '@/lib/api';
 import { BrandIcon } from '@/components/layout/BrandIcon';
 
 
@@ -39,7 +39,9 @@ const Login = () => {
       const me = await login(email, password);
       navigate(me.is_admin ? '/admin' : '/app', { replace: true });
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : t('login', 'error'));
+      // The backend words this one in Vietnamese only.
+      const isWrongPassword = err instanceof ApiError && err.status === 401;
+      setErrorMsg(err instanceof Error && !isWrongPassword ? err.message : t('login', 'error'));
     } finally {
       setIsSubmitting(false);
     }
@@ -85,7 +87,7 @@ const Login = () => {
                 <Input
                   id="email"
                   type="email"
-                  placeholder="ban@example.com"
+                  placeholder={language === 'vi' ? 'ban@example.com' : 'you@example.com'}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
@@ -156,7 +158,7 @@ const Login = () => {
                 </div>
                 <div className="relative flex justify-center text-xs uppercase">
                   <span className="bg-card px-3 py-1 text-muted-foreground font-medium">
-                    Hoặc tiếp tục với
+                    {language === 'vi' ? 'Hoặc tiếp tục với' : 'Or continue with'}
                   </span>
                 </div>
               </div>
@@ -217,11 +219,10 @@ const Login = () => {
             </Link>
 
             <h2 className="text-4xl font-bold text-white mb-6 leading-tight">
-              Luyện tập tạo nên sự hoàn hảo
+              {t('login', 'panelTitle')}
             </h2>
             <p className="text-white/90 text-lg leading-relaxed">
-              Tham gia cùng hàng nghìn người tìm việc đã cải thiện kỹ năng phỏng vấn 
-              với luyện tập và phản hồi được hỗ trợ bởi AI.
+              {t('login', 'panelSub')}
             </p>
           </div>
         </div>

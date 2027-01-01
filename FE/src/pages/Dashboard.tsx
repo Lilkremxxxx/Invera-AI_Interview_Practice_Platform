@@ -254,7 +254,7 @@ const Dashboard = () => {
     chartTitle: language === 'vi' ? 'Tiến độ theo thời gian' : 'Progress over time',
     chartBody: language === 'vi' ? 'Điểm trả lời và mức độ sẵn sàng tăng dần qua các phiên luyện.' : 'Answer quality and readiness trend upward as practice sessions accumulate.',
     strengthsTitle: language === 'vi' ? 'Phân tích kỹ năng' : 'Skill breakdown',
-    strengthsBody: language === 'vi' ? 'Eye contact và confidence hiện được đồng bộ trực tiếp từ telemetry camera của các phiên đã hoàn thành.' : 'Eye contact and confidence now reflect your actual camera telemetry across completed sessions.',
+    strengthsBody: language === 'vi' ? 'Giao tiếp mắt và độ tự tin lấy từ số đo camera trong các phiên đã hoàn thành.' : 'Eye contact and confidence now reflect your actual camera telemetry across completed sessions.',
     sessionsTitle: language === 'vi' ? 'Các phiên phỏng vấn gần đây' : 'Recent mock sessions',
     sessionsBody: language === 'vi' ? 'Danh sách các buổi phỏng vấn giả lập gần đây của bạn.' : 'Your most recent mock interview sessions.',
     strong: language === 'vi' ? 'Tốt' : 'Strong',
@@ -266,17 +266,19 @@ const Dashboard = () => {
     notScored: language === 'vi' ? 'Không có điểm' : 'Not scored',
     demoNotice: language === 'vi' ? 'Đang hiển thị dữ liệu mẫu. Hãy thực hiện phỏng vấn để cập nhật tiến độ thực tế.' : 'Showing demo data. Complete actual interviews to view your live stats.',
     telemetryTitle: language === 'vi' ? 'Tiến bộ camera theo thời gian' : 'Camera progress over time',
-    telemetryBody: language === 'vi' ? 'Theo dõi eye contact, posture, confidence và các dấu hiệu căng thẳng qua nhiều buổi luyện tập.' : 'Track eye contact, posture, confidence, and stress signals across practice sessions.',
-    telemetryEmpty: language === 'vi' ? 'Chưa có đủ dữ liệu camera để dựng dashboard này.' : 'Not enough camera telemetry yet to build this dashboard.',
-    telemetryDrilldown: language === 'vi' ? 'Drill-down theo câu trả lời' : 'Answer-level drill-down',
-    telemetryTrendLabel: language === 'vi' ? 'Eye contact' : 'Eye contact',
-    telemetryConfidenceLabel: language === 'vi' ? 'Confidence' : 'Confidence',
-    postureLabel: language === 'vi' ? 'Posture' : 'Posture',
-    wpmLabel: 'WPM',
-    fillersLabel: language === 'vi' ? 'Fillers' : 'Fillers',
-    blinkLabel: language === 'vi' ? 'Blink' : 'Blink',
-    tensionLabel: language === 'vi' ? 'Tension' : 'Tension',
-    answerCountLabel: language === 'vi' ? 'mốc telemetry' : 'telemetry points',
+    telemetryBody: language === 'vi' ? 'Theo dõi giao tiếp mắt, tư thế, độ tự tin và các dấu hiệu căng thẳng qua nhiều buổi luyện tập.' : 'Track eye contact, posture, confidence, and stress signals across practice sessions.',
+    telemetryEmpty: language === 'vi' ? 'Chưa có đủ dữ liệu camera để hiển thị phần này.' : 'Not enough camera telemetry yet to build this dashboard.',
+    telemetryDrilldown: language === 'vi' ? 'Chi tiết từng câu trả lời' : 'Answer-level drill-down',
+    telemetryTrendLabel: language === 'vi' ? 'Giao tiếp mắt' : 'Eye contact',
+    telemetryConfidenceLabel: language === 'vi' ? 'Độ tự tin' : 'Confidence',
+    postureLabel: language === 'vi' ? 'Tư thế' : 'Posture',
+    wpmLabel: language === 'vi' ? 'Từ/phút' : 'WPM',
+    fillersLabel: language === 'vi' ? 'Từ đệm' : 'Fillers',
+    blinkLabel: language === 'vi' ? 'Chớp mắt' : 'Blink',
+    tensionLabel: language === 'vi' ? 'Căng thẳng' : 'Tension',
+    answerCountLabel: language === 'vi' ? 'câu trả lời có số đo' : 'telemetry points',
+    mainAnswer: language === 'vi' ? 'Câu chính' : 'Main answer',
+    followUp: language === 'vi' ? 'Câu hỏi thêm' : 'Follow-up',
     progressYAxis: language === 'vi' ? 'Điểm' : 'Score',
     progressXAxis: language === 'vi' ? 'Ngày' : 'Date',
   };
@@ -676,7 +678,7 @@ const Dashboard = () => {
                             <div>
                               <div className="text-sm font-semibold text-slate-900">{point.label}</div>
                               <div className="text-xs text-slate-500">
-                                {point.isFollowUp ? 'Follow-up' : 'Main answer'} · {point.score === null ? copy.notScored : `${point.score.toFixed(1)}/10`}
+                                {point.isFollowUp ? copy.followUp : copy.mainAnswer} · {point.score === null ? copy.notScored : `${point.score.toFixed(1)}/10`}
                               </div>
                             </div>
                             {point.isMeasured && (
@@ -841,7 +843,7 @@ const Dashboard = () => {
                             </div>
                             <div className="mt-1.5 text-sm text-teal-300 font-medium">
                               {session.avg_score != null 
-                                ? `${session.avg_score.toFixed(1)}/10 score` 
+                                ? `${session.avg_score.toFixed(1)}/10 ${language === 'vi' ? 'điểm' : 'score'}`
                                 : (session.status === 'COMPLETED' ? copy.notScored : copy.inProgress)}
                             </div>
                           </div>
