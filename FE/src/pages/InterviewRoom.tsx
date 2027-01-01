@@ -63,6 +63,7 @@ const InterviewRoom = () => {
     sessionId: id,
     mode: session?.mode,
     question,
+    questionNumber: currentQuestion + 1,
     sessionLanguage,
     roomLanguage,
     copy,

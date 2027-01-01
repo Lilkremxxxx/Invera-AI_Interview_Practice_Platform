@@ -4,7 +4,7 @@ import { createAudioRecorder, toAudioBlob } from '@/components/interview/telemet
 import type { TelemetryData } from '@/components/interview/telemetry/types';
 import type { toast as toastFn } from '@/hooks/use-toast';
 import type { QuestionOut } from '@/lib/api';
-import { uploadAudioAnswer, uploadCameraAnswer } from './answer-upload';
+import { uploadAudioAnswer, uploadCameraAnswer, type UploadFeedback } from './answer-upload';
 import type { RoomCopy, RoomLanguage } from './copy';
 
 const RECORDING_LIMIT_SECONDS = 120;
@@ -13,6 +13,7 @@ export interface SpeechCaptureOptions {
   sessionId: string | undefined;
   mode: string | undefined;
   question: QuestionOut | undefined;
+  questionNumber: number;
   sessionLanguage: RoomLanguage;
   roomLanguage: RoomLanguage;
   copy: RoomCopy;
@@ -44,7 +45,7 @@ export interface SpeechCapture {
 }
 
 export function useSpeechCapture({
-  sessionId, mode, question, sessionLanguage, roomLanguage, copy, toast, isTimeUp, onCaptured,
+  sessionId, mode, question, questionNumber, sessionLanguage, roomLanguage, copy, toast, isTimeUp, onCaptured,
 }: SpeechCaptureOptions): SpeechCapture {
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
@@ -97,13 +98,25 @@ export function useSpeechCapture({
     mediaStreamRef.current = null;
   };
 
+  const uploadFeedback: UploadFeedback = {
+    onRetry: () => toast({
+      title: `${copy.questionLabel} ${questionNumber}: ${copy.uploadRetrying}`,
+      description: copy.uploadRetryingBody,
+    }),
+    onFailed: (err) => toast({
+      title: `${copy.questionLabel} ${questionNumber}: ${copy.uploadFailed}`,
+      description: err instanceof Error ? err.message : copy.retry,
+      variant: 'destructive',
+    }),
+  };
+
   const handleCameraRecorded = (audioBlob: Blob, telemetry: TelemetryData) => {
     setIsRecording(false);
 
     const questionId = question.id;
     if (audioBlob.size && sessionId) {
       trackPendingUpload(
-        uploadCameraAnswer({ sessionId, questionId, language: sessionLanguage, blob: audioBlob }, telemetry),
+        uploadCameraAnswer({ sessionId, questionId, language: sessionLanguage, blob: audioBlob }, telemetry, uploadFeedback),
       );
     }
 
@@ -119,7 +132,9 @@ export function useSpeechCapture({
 
     const questionId = question.id;
     if (audioBlob.size && sessionId) {
-      trackPendingUpload(uploadAudioAnswer({ sessionId, questionId, language: sessionLanguage, blob: audioBlob }));
+      trackPendingUpload(
+        uploadAudioAnswer({ sessionId, questionId, language: sessionLanguage, blob: audioBlob }, uploadFeedback),
+      );
     }
 
     onCaptured();

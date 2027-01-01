@@ -368,13 +368,34 @@ describe("InterviewRoom behaviour", () => {
       expect(calls().at(-1)).toBe("complete");
     });
 
-    it("still completes the session when the last upload fails", async () => {
+    it("names the question whose upload is refused, sends it again and only then completes", async () => {
+      mocks.api.submitVideoAnswer.mockRejectedValueOnce(Object.assign(new Error("Queue full"), { status: 503 }));
+      await openRoom(buildSession({ mode: "camera" }));
+      await act(async () => mocks.webcam.props!.onRecordingStop(new Blob(["one"]), TELEMETRY));
+      expect(screen.getByText("Question 2 / 2")).toBeInTheDocument();
+      expect(mocks.toast).toHaveBeenCalledWith({
+        title: "Question 1: answer not sent yet",
+        description: "Sending it again automatically. Please keep this page open.",
+      });
+      await act(async () => mocks.webcam.props!.onRecordingStop(new Blob(["two"]), TELEMETRY));
+      await flush(4_000);
+      expect(mocks.api.complete).not.toHaveBeenCalled();
+      await flush(1_000);
+      expect(calls()).toEqual(["get", "submitVideoAnswer", "submitVideoAnswer", "submitVideoAnswer", "complete"]);
+      expect(mocks.api.submitVideoAnswer.mock.calls[2][4]).toBe(1);
+      expect(mocks.toast).toHaveBeenCalledTimes(1);
+    });
+
+    it("says so and still completes the session when the last upload is refused for good", async () => {
       const log = vi.spyOn(console, "error").mockImplementation(() => {});
-      mocks.api.submitVideoAnswer.mockRejectedValue(new Error("500"));
+      mocks.api.submitVideoAnswer.mockRejectedValue(Object.assign(new Error("Too many"), { status: 429 }));
       await openRoom(buildSession({ mode: "camera", questions: [buildSession().questions[0]] }));
       await act(async () => mocks.webcam.props!.onRecordingStop(new Blob(["video"]), TELEMETRY));
       await flush();
-      expect(log).toHaveBeenCalledWith("Error uploading camera answer in background:", expect.any(Error));
+      expect(log).toHaveBeenCalledWith("Error uploading answer in background:", expect.any(Error));
+      expect(mocks.toast).toHaveBeenCalledWith({
+        title: "Question 1: answer not saved", description: "Too many", variant: "destructive",
+      });
       expect(calls()).toEqual(["get", "submitVideoAnswer", "complete"]);
     });
   });

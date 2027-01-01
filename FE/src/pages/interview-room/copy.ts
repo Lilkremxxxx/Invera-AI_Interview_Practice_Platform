@@ -11,6 +11,11 @@ export const getRoomCopy = (language: RoomLanguage) => ({
   sessionList: language === 'vi' ? 'Danh sách sessions' : 'Sessions list',
   newSession: language === 'vi' ? 'Tạo session mới' : 'Create a new session',
   submitError: language === 'vi' ? 'Lỗi nộp bài' : 'Unable to submit answer',
+  uploadRetrying: language === 'vi' ? 'chưa gửi được câu trả lời' : 'answer not sent yet',
+  uploadRetryingBody: language === 'vi'
+    ? 'Đang tự động gửi lại. Vui lòng giữ trang này mở.'
+    : 'Sending it again automatically. Please keep this page open.',
+  uploadFailed: language === 'vi' ? 'câu trả lời chưa được lưu' : 'answer not saved',
   retry: language === 'vi' ? 'Vui lòng thử lại.' : 'Please try again.',
   completeError: language === 'vi' ? 'Không thể hoàn thành session.' : 'Unable to complete the session.',
   questionLabel: language === 'vi' ? 'Câu' : 'Question',
