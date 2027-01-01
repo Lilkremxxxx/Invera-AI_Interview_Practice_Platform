@@ -49,7 +49,7 @@ def test_csp_allows_only_the_sources_the_frontend_loads():
 
 
 def test_csp_covers_every_mediapipe_url_in_the_frontend():
-    source = Path(__file__).parents[2] / "FE/src/components/interview/WebcamTelemetry.tsx"
+    source = Path(__file__).parents[2] / "FE/src/components/interview/telemetry/use-mediapipe-models.ts"
     urls = re.findall(r"'(https://[^']+)'", source.read_text(encoding="utf-8"))
     csp = _csp()
     assert len(urls) == 3
