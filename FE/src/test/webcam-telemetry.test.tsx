@@ -441,11 +441,11 @@ describe("WebcamTelemetry", () => {
       expect(hud()[1]).toBe("45%");
     });
 
-    it("counts both the word and the phrase for 'kiểu như'", async () => {
+    it("takes points off once for 'kiểu như'", async () => {
       const { rerender } = await openCamera({ language: "vi" });
       rerender(ui({ language: "vi", isRecording: true }));
       rerender(ui({ language: "vi", isRecording: true, answerText: "ừm kiểu như vậy" }));
-      expect(hud()[1]).toBe("48%");
+      expect(hud()[1]).toBe("51%");
     });
   });
 
