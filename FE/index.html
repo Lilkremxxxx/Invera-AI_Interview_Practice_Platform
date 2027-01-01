@@ -8,9 +8,8 @@
     <meta name="author" content="invera" />
     <meta name="theme-color" content="#0b1220" />
 
-    <!-- Linked here, not imported from the stylesheet, so both download at the same time. -->
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&amp;display=swap" />
+    <!-- Tells the backend that this build needs no CDN, so it can send the strict CSP (BE/app/main.py). -->
+    <meta name="invera-assets" content="self-hosted" />
 
     <!-- Favicons -->
     <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20260323b" />

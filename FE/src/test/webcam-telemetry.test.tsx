@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,7 +6,7 @@ import { WebcamTelemetry } from "../components/interview/WebcamTelemetry";
 // Characterisation tests: MediaPipe, the camera, the recorder and the canvas are faked; the maths is real.
 
 const mediapipe = vi.hoisted(() => ({
-  forVisionTasks: vi.fn(),
+  isSimdSupported: vi.fn(),
   createFace: vi.fn(),
   createPose: vi.fn(),
   detectFace: vi.fn(),
@@ -16,7 +14,7 @@ const mediapipe = vi.hoisted(() => ({
 }));
 
 vi.mock("@mediapipe/tasks-vision", () => ({
-  FilesetResolver: { forVisionTasks: mediapipe.forVisionTasks },
+  FilesetResolver: { isSimdSupported: mediapipe.isSimdSupported },
   FaceLandmarker: { createFromOptions: mediapipe.createFace },
   PoseLandmarker: { createFromOptions: mediapipe.createPose },
 }));
@@ -127,7 +125,7 @@ describe("WebcamTelemetry", () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: NOW, toFake: ["Date", "setInterval", "clearInterval", "performance"] });
     vi.clearAllMocks();
-    mediapipe.forVisionTasks.mockResolvedValue("vision");
+    mediapipe.isSimdSupported.mockResolvedValue(true);
     mediapipe.createFace.mockResolvedValue({ detectForVideo: mediapipe.detectFace });
     mediapipe.createPose.mockResolvedValue({ detectForVideo: mediapipe.detectPose });
     FakeMediaRecorder.instances = [];
@@ -185,17 +183,18 @@ describe("WebcamTelemetry", () => {
         await settle();
         expect(container.querySelector("video")).not.toBeNull();
       });
-      expect(mediapipe.forVisionTasks).toHaveBeenCalledWith("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.8/wasm");
-      // The script from npm and the wasm from the CDN are one release; the site's CSP allows only this wasm path.
-      const { dependencies } = JSON.parse(readFileSync("package.json", "utf8"));
-      expect(dependencies["@mediapipe/tasks-vision"]).toBe("0.10.8");
-      expect(mediapipe.createFace).toHaveBeenCalledWith("vision", {
-        baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task" },
+      // From the installed npm package, like the script, so the two are always one release.
+      const vision = {
+        wasmLoaderPath: "/node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_internal.js",
+        wasmBinaryPath: "/node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_internal.wasm",
+      };
+      expect(mediapipe.createFace).toHaveBeenCalledWith(vision, {
+        baseOptions: { modelAssetPath: "/src/assets/mediapipe/face_landmarker.task" },
         outputFaceBlendshapes: true,
         runningMode: "VIDEO",
       });
-      expect(mediapipe.createPose).toHaveBeenCalledWith("vision", {
-        baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task" },
+      expect(mediapipe.createPose).toHaveBeenCalledWith(vision, {
+        baseOptions: { modelAssetPath: "/src/assets/mediapipe/pose_landmarker_lite.task" },
         runningMode: "VIDEO",
       });
       expect(getUserMedia).toHaveBeenCalledTimes(1);
@@ -205,6 +204,15 @@ describe("WebcamTelemetry", () => {
       });
       expect(onCameraReady).toHaveBeenCalledTimes(1);
       expect(rafQueue.size).toBe(0);
+    });
+
+    it("loads the other wasm pair in a browser without SIMD", async () => {
+      mediapipe.isSimdSupported.mockResolvedValue(false);
+      await openCamera();
+      expect(mediapipe.createFace.mock.calls[0][0]).toEqual({
+        wasmLoaderPath: "/node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_nosimd_internal.js",
+        wasmBinaryPath: "/node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_nosimd_internal.wasm",
+      });
     });
 
     it("opens the camera without analysis, and says so, when a model fails to load", async () => {

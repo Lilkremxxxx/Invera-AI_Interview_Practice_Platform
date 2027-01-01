@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import mimetypes
 from pathlib import Path
 from urllib.parse import urlsplit
 from fastapi import FastAPI, HTTPException, Request
@@ -104,9 +105,6 @@ async def reject_cross_origin_cookie_writes(request: Request, call_next):
     return await call_next(request)
 
 
-# Must match the URLs in FE/src/components/interview/telemetry/use-mediapipe-models.ts; pinned so other npm packages stay blocked.
-MEDIAPIPE_WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.8/wasm/"
-MEDIAPIPE_MODELS = "https://storage.googleapis.com/mediapipe-models/"
 # Cloudflare adds its Web Analytics beacon to every HTML page at the edge; it is not in our build.
 CLOUDFLARE_BEACON = "https://static.cloudflareinsights.com"
 CLOUDFLARE_BEACON_REPORTS = "https://cloudflareinsights.com"
@@ -115,14 +113,26 @@ BASE_CSP = "frame-ancestors 'none'; object-src 'none'; base-uri 'self'"
 CONTENT_SECURITY_POLICY = "; ".join([
     BASE_CSP,
     "default-src 'self'",
-    f"script-src 'self' 'wasm-unsafe-eval' {MEDIAPIPE_WASM} {CLOUDFLARE_BEACON}",
+    f"script-src 'self' 'wasm-unsafe-eval' {CLOUDFLARE_BEACON}",
     # Radix, Sonner and the chart component inject <style> tags at runtime.
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    "font-src 'self' https://fonts.gstatic.com",
+    "style-src 'self' 'unsafe-inline'",
+    "font-src 'self'",
     # Older Safari does not match wss: with 'self', so the live interview host is spelled out.
-    f"connect-src 'self' wss://{CANONICAL_HOST} {MEDIAPIPE_WASM} {MEDIAPIPE_MODELS} {CLOUDFLARE_BEACON_REPORTS}",
+    f"connect-src 'self' wss://{CANONICAL_HOST} {CLOUDFLARE_BEACON_REPORTS}",
     "form-action 'self'",
 ])
+
+# shortcut: builds without the marker in FE/index.html load models and fonts from CDNs, so their page keeps the old
+# policy and either side can be deployed first. Delete this and its use below once no such build can come back.
+SELF_HOSTED_MARKER = 'name="invera-assets"'
+MEDIAPIPE_WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.8/wasm/"
+CDN_BUILD_CSP = (
+    CONTENT_SECURITY_POLICY
+    .replace("script-src", f"script-src {MEDIAPIPE_WASM}")
+    .replace("style-src", "style-src https://fonts.googleapis.com")
+    .replace("font-src", "font-src https://fonts.gstatic.com")
+    .replace("connect-src", f"connect-src {MEDIAPIPE_WASM} https://storage.googleapis.com/mediapipe-models/")
+)
 
 SECURITY_HEADERS = {
     "X-Frame-Options": "DENY",
@@ -169,6 +179,11 @@ app.mount("/media", StaticFiles(directory=str(settings.uploads_dir)), name="medi
 
 _payment_order_cleanup_task: asyncio.Task[None] | None = None
 _job_worker: tuple[asyncio.Task[None], asyncio.Event] | None = None
+
+
+# Unknown to Python 3.11, which would send both as text/plain.
+mimetypes.add_type("font/woff2", ".woff2")
+mimetypes.add_type("application/octet-stream", ".task")
 
 
 def _frontend_index() -> Path:
@@ -319,9 +334,15 @@ async def serve_frontend(full_path: str):
         raise HTTPException(status_code=404, detail="Not found") from exc
 
     if full_path and requested_path.is_file():
-        return FileResponse(requested_path)
+        # Vite puts a content hash in these names; FileResponse cannot answer 304, so without this 18 MB reload.
+        hashed = full_path.startswith("assets/")
+        return FileResponse(
+            requested_path,
+            headers={"Cache-Control": "public, max-age=31536000, immutable"} if hashed else None,
+        )
 
     if full_path and "." in Path(full_path).name:
         raise HTTPException(status_code=404, detail="Asset not found")
 
-    return FileResponse(index_file)
+    self_hosted = SELF_HOSTED_MARKER in index_file.read_text(encoding="utf-8")
+    return FileResponse(index_file, headers=None if self_hosted else {"Content-Security-Policy": CDN_BUILD_CSP})
