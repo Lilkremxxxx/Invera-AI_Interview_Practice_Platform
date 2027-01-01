@@ -25,12 +25,10 @@ export const CaptureControls = ({
       <h4 className="font-semibold text-foreground">
         {mode === 'camera'
           ? (roomLanguage === 'vi' ? 'Điều khiển camera' : 'Camera controls')
-          : (roomLanguage === 'vi' ? 'Điều khiển ghi hình' : 'Camera controls')}
+          : (roomLanguage === 'vi' ? 'Điều khiển ghi âm' : 'Microphone controls')}
       </h4>
       <Badge variant="secondary" className="rounded-full px-3 py-1">
-        {mode === 'camera'
-          ? (roomLanguage === 'vi' ? 'Camera' : 'Camera')
-          : (roomLanguage === 'vi' ? 'Camera' : 'Camera')}
+        {mode === 'camera' ? 'Camera' : (roomLanguage === 'vi' ? 'Micro' : 'Microphone')}
       </Badge>
     </div>
 

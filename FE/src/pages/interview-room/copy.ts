@@ -22,7 +22,7 @@ export const getRoomCopy = (language: RoomLanguage) => ({
   cancel: language === 'vi' ? 'Hủy' : 'Cancel',
   confirm: language === 'vi' ? 'Xác nhận kết thúc' : 'End session',
   stop: language === 'vi' ? 'Dừng' : 'Stop',
-  record: language === 'vi' ? 'Ghi hình' : 'Record',
+  record: language === 'vi' ? 'Ghi âm' : 'Record',
   recording: language === 'vi' ? 'Đang ghi âm...' : 'Recording...',
   notRecording: language === 'vi' ? 'Chưa ghi' : 'Not recording',
   recordingMax: language === 'vi' ? 'Tối đa' : 'Up to',

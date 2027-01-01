@@ -215,6 +215,20 @@ describe("InterviewRoom behaviour", () => {
       expect(calls()).toEqual(["get", "transcribeAnswer"]);
     });
 
+    it("calls the microphone a microphone", async () => {
+      const { unmount } = await openRoom();
+      expect(screen.getByText("Microphone mode")).toBeInTheDocument();
+      expect(screen.getByText("Microphone controls")).toBeInTheDocument();
+      expect(screen.queryByText(/camera/i)).not.toBeInTheDocument();
+      unmount();
+
+      mocks.language.current = "vi";
+      await openRoom(buildSession({ language: "vi" }));
+      expect(screen.getByText("Chế độ micro")).toBeInTheDocument();
+      expect(button(/^ghi âm$/i)).toBeInTheDocument();
+      expect(screen.queryByText(/camera|ghi hình/i)).not.toBeInTheDocument();
+    });
+
     it("says nothing is being recorded while idle, and only mentions transcribing while finishing", async () => {
       mocks.api.transcribeAnswer.mockReturnValue(new Promise(() => {}));
       const { container } = await openRoom(buildSession({ questions: [buildSession().questions[0]] }));
