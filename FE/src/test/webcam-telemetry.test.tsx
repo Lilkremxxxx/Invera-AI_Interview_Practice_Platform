@@ -149,12 +149,15 @@ describe("WebcamTelemetry", () => {
 
     draw = [];
     pixel = 200;
+    let painted = false; // a cleared canvas reads back as black, whatever the camera sees
     const context = new Proxy({} as Record<string, unknown>, {
       get: (_target, name: string) => (...args: number[]) => {
         if (name === "getImageData") {
           draw.push(`getImageData(${args.join()})`);
-          return { data: new Uint8ClampedArray(64).fill(pixel) };
+          return { data: new Uint8ClampedArray(64).fill(painted ? pixel : 0) };
         }
+        if (name === "drawImage") painted = true;
+        if (name === "clearRect") painted = false;
         draw.push(`${name}(${args.map((arg) => (typeof arg === "number" ? Math.round(arg * 100) / 100 : `[${arg}]`)).join()})`);
       },
       set: (_target, name: string, value) => { draw.push(`${name}=${value}`); return true; },
@@ -453,7 +456,9 @@ describe("WebcamTelemetry", () => {
     expect(draw).toMatchInlineSnapshot(`
       [
         "clearRect(0,0,640,480)",
+        "drawImage([[object HTMLVideoElement]],0,0,640,480)",
         "getImageData(224,96,192,288)",
+        "clearRect(0,0,640,480)",
         "save()",
         "strokeStyle=rgba(16, 185, 129, 0.7)",
         "lineWidth=2.5",

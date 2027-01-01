@@ -112,7 +112,10 @@ export function useTrackingLoop({
               detectedEmotion = expression.emotion;
               setCurrentEmotion(detectedEmotion);
 
+              // readFraming measures brightness, so it needs the camera picture; nothing is shown until this task ends.
+              ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
               const faceFraming = readFraming(ctx, landmarks, canvas.width, canvas.height);
+              ctx.clearRect(0, 0, canvas.width, canvas.height);
               setFramingState(faceFraming);
 
               // Draw clean subtle face bounding frame
