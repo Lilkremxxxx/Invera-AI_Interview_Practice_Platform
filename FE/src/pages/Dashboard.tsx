@@ -23,6 +23,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { formatPlanLabel, formatPlanStatus } from '@/lib/plans';
 import { roleLabelMap } from '@/lib/mock-data';
+import { prefersReducedMotion } from '@/lib/motion';
 import { buildTelemetryAnswerReplay, buildTelemetrySessionSeries } from '@/lib/interview-progress';
 
 type TelemetryMetricAxis = 'percent' | 'detail';
@@ -202,6 +203,7 @@ const getCategoryForRole = (roleId: string): DemoRole => {
 const Dashboard = () => {
   const { t, language } = useLanguage();
   const { user } = useAuthContext();
+  const animate = !prefersReducedMotion();
   
   const { data: sessions = [], isLoading } = useQuery<SessionOut[]>({
     queryKey: ['sessions'],
@@ -556,7 +558,7 @@ const Dashboard = () => {
 
       {isLoading ? (
         <div className="flex justify-center items-center py-20">
-          <Loader2 className="w-10 h-10 animate-spin text-teal-500" />
+          <Loader2 className="w-10 h-10 motion-safe:animate-spin text-teal-500" />
         </div>
       ) : (
         <div className="grid gap-6">
@@ -619,6 +621,7 @@ const Dashboard = () => {
                             strokeWidth={metric.key === 'gaze' ? 3 : 2}
                             dot={false}
                             activeDot={{ r: metric.key === 'gaze' ? 5 : 4 }}
+                            isAnimationActive={animate}
                           />
                         ))}
                       </LineChart>
@@ -735,6 +738,7 @@ const Dashboard = () => {
                         strokeWidth={3}
                         fill="url(#demoScoreGradient)"
                         activeDot={{ r: 6, fill: '#14b8a6' }}
+                        isAnimationActive={animate}
                       />
                       <Area 
                         type="monotone" 
@@ -743,6 +747,7 @@ const Dashboard = () => {
                         stroke="#14b8a6" 
                         strokeWidth={2} 
                         fill="transparent" 
+                        isAnimationActive={animate}
                       />
                     </AreaChart>
                   </ResponsiveContainer>
@@ -786,7 +791,7 @@ const Dashboard = () => {
                         itemStyle={{ color: '#ffffff', padding: 0 }}
                         labelStyle={{ display: 'none' }}
                       />
-                      <Bar dataKey="score" fill="#14b8a6" radius={[0, 8, 8, 0]} barSize={12}>
+                      <Bar dataKey="score" fill="#14b8a6" radius={[0, 8, 8, 0]} barSize={12} isAnimationActive={animate}>
                         <LabelList 
                           dataKey="score" 
                           position="right" 

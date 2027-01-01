@@ -320,7 +320,7 @@ const SectionCard: React.FC<{ section: ParsedSection }> = ({ section }) => {
                   )}
                 >
                   {normalizeLine(line).startsWith('- ') || normalizeLine(line).startsWith('* ') ? (
-                    <li className={cn('ml-4 list-disc', !isPositive && !isWarning && 'text-muted-foreground')}>{parseBold(stripBulletMarker(line))}</li>
+                    <div className={cn('ml-4 list-item list-disc', !isPositive && !isWarning && 'text-muted-foreground')}>{parseBold(stripBulletMarker(line))}</div>
                   ) : (
                     <p className={cn(!isPositive && !isWarning && 'text-muted-foreground')}>
                       {parseBold(line)}

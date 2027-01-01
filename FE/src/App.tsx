@@ -56,7 +56,7 @@ const queryClient = new QueryClient();
 function LoadingSpinner() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-background">
-      <Loader2 className="w-8 h-8 animate-spin text-accent" />
+      <Loader2 className="w-8 h-8 motion-safe:animate-spin text-accent" />
     </div>
   );
 }

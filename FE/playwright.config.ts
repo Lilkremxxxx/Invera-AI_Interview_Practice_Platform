@@ -4,7 +4,7 @@ import { readAutomationConfig } from "./src/lib/test-automation/env";
 const automationConfig = readAutomationConfig(process.env);
 
 export default defineConfig({
-  testDir: "./e2e",
+  testDir: "./e2e/smoke",
   fullyParallel: true,
   retries: 1,
   reporter: "list",

@@ -72,7 +72,7 @@ const Login = () => {
             <form onSubmit={handleSubmit} className="space-y-6">
               {/* Error message */}
               {errorMsg && (
-                <div className="flex items-start gap-2.5 rounded-lg border border-destructive/30 bg-destructive/10 p-3.5 text-sm text-destructive">
+                <div className="flex items-start gap-2.5 rounded-lg border border-destructive/30 bg-destructive/10 p-3.5 text-sm text-red-700 dark:text-destructive">
                   <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
                   <span>{errorMsg}</span>
                 </div>
@@ -100,7 +100,7 @@ const Login = () => {
                   </Label>
                   <Link 
                     to="/forgot-password" 
-                    className="text-sm text-accent hover:text-accent/80 font-medium hover:underline transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+                    className="text-sm text-teal-800 hover:text-teal-900 dark:text-accent font-medium hover:underline transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
                   >
                     {t('login', 'forgot')}
                   </Link>
@@ -118,7 +118,7 @@ const Login = () => {
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+                    className="absolute right-0 top-0 flex h-12 w-12 items-center justify-center text-muted-foreground hover:text-foreground transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
                     aria-label={showPassword ? t('login', 'hidePassword') : t('login', 'showPassword')}
                   >
                     {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
@@ -136,7 +136,7 @@ const Login = () => {
               >
                 {isSubmitting ? (
                   <>
-                    <Loader2 className="w-5 h-5 mr-2 animate-spin" />
+                    <Loader2 className="w-5 h-5 mr-2 motion-safe:animate-spin" />
                     {t('login', 'submitting')}
                   </>
                 ) : (
@@ -155,7 +155,7 @@ const Login = () => {
                   <span className="w-full border-t border-border/60" />
                 </div>
                 <div className="relative flex justify-center text-xs uppercase">
-                  <span className="bg-card px-3 py-1 text-muted-foreground/70 font-medium">
+                  <span className="bg-card px-3 py-1 text-muted-foreground font-medium">
                     Hoặc tiếp tục với
                   </span>
                 </div>
@@ -188,7 +188,7 @@ const Login = () => {
             {copy.signupRequired}{' '}
             <Link 
               to="/signup" 
-              className="text-accent hover:text-accent/80 font-semibold hover:underline transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+              className="text-teal-800 hover:text-teal-900 dark:text-accent font-semibold hover:underline transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
             >
               {t('login', 'signupLink')}
             </Link>
