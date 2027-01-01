@@ -92,7 +92,7 @@ test.describe("review page", () => {
     await page.goto("/app/sessions/scoring");
     await expect(page.getByText("Đang chấm 1 câu")).toBeVisible();
     Object.assign(api.session("scoring")!, { ...reviews().scored, id: "scoring", avg_score: 8 });
-    await expect(page.getByTestId("overall-score")).toContainText("8.0", { timeout: 15_000 });
+    await expect(page.getByTestId("overall-score")).toContainText("8.0");
     await expect(page.getByText("Đang chấm 1 câu")).toBeHidden();
   });
 

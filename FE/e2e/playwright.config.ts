@@ -10,6 +10,9 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   workers: 3,
+  // Room for a busy machine: with the CPU slowed down 8 times a page needs 7 seconds to show its data.
+  timeout: 60_000,
+  expect: { timeout: 20_000 },
   reporter: [["list"], ["html", { outputFolder: "../test-results/report", open: "never" }]],
   use: {
     baseURL,

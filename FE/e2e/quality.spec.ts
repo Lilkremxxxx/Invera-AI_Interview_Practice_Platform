@@ -245,6 +245,8 @@ for (const theme of ["light", "dark"]) {
 
     const toast = page.locator("li", { hasText: "Lỗi tạo session" });
     await expect(toast).toContainText("Lỗi thử nghiệm.");
+    // Under the mouse it stays open. Otherwise it closes by itself after 5 seconds.
+    await toast.hover();
     // Set here because the app forgets the chosen theme on every page load.
     await page.evaluate((value) => { document.documentElement.className = value; }, theme);
     await settle(page);

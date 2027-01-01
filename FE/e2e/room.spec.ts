@@ -19,8 +19,7 @@ for (const [mode, upload] of Object.entries(uploads)) {
       await record.click();
       await expect(page.getByText("Đang ghi câu trả lời")).toBeVisible();
       await page.getByRole("button", { name: "Dừng" }).click();
-      await expect.poll(() => api.calls).toEqual(expect.arrayContaining(Array(index + 1).fill(upload)));
-      expect(api.calls.filter((call) => call === upload)).toHaveLength(index + 1);
+      await expect.poll(() => api.calls.filter((call) => call === upload)).toHaveLength(index + 1);
     }
 
     await expect(page).toHaveURL("/app/sessions");
