@@ -219,13 +219,19 @@ describe("WebcamTelemetry", () => {
       expect(container.querySelector("video")).not.toBeNull();
     });
 
-    it("reopens the camera right after Stop Camera", async () => {
-      await openCamera();
+    it("stays off after Stop Camera until the user starts it again", async () => {
+      const { container } = await openCamera();
       fireEvent.click(screen.getByRole("button", { name: "Stop Camera" }));
       await settle();
       tracks.forEach((track) => expect(track.stop).toHaveBeenCalledTimes(1));
       expect(onCameraClose).toHaveBeenCalledTimes(1);
+      expect(getUserMedia).toHaveBeenCalledTimes(1);
+      expect(screen.getByText("Camera is off")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Start Camera" }));
+      await settle();
       expect(getUserMedia).toHaveBeenCalledTimes(2);
+      expect(container.querySelector("video")).not.toBeNull();
     });
 
     it("stops the tracks and the loop on unmount", async () => {

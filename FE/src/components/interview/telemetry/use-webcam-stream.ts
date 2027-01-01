@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 export type CameraState = 'idle' | 'initializing' | 'ready' | 'error';
 
 interface UseWebcamStreamOptions {
-  /** Opens the camera by itself whenever it is idle, once the models are loaded. */
+  /** Opens the camera by itself, once, when this turns true. */
   autoStart: boolean;
   /** Detach whatever reads from the stream; runs every time the camera stops. */
   onRelease: () => void;
@@ -58,12 +58,12 @@ export function useWebcamStream({ autoStart, onRelease, onCameraReady, onCameraC
     onCameraClose?.();
   };
 
-  // Auto-start camera when models are loaded
+  // Not on cameraState: that would reopen the camera as soon as the user turns it off.
   useEffect(() => {
-    if (autoStart && cameraState === 'idle') {
+    if (autoStart) {
       void startCamera();
     }
-  }, [autoStart, cameraState]);
+  }, [autoStart]);
 
   // Stop camera when unmounting
   useEffect(() => {

@@ -3,6 +3,7 @@ import type { TelemetryLanguage } from './types';
 export const getTelemetryCopy = (language: TelemetryLanguage) => ({
   startCamera: language === 'vi' ? 'Bật Camera' : 'Start Camera',
   stopCamera: language === 'vi' ? 'Tắt Camera' : 'Stop Camera',
+  cameraOff: language === 'vi' ? 'Camera chưa bật' : 'Camera is off',
   initializing: language === 'vi' ? 'Đang khởi tạo Camera & AI...' : 'Initializing Camera & AI...',
   error: language === 'vi' ? 'Không thể mở camera. Quay lại chế độ ghi âm.' : 'Camera error. Falling back to audio.',
   loadingModels: language === 'vi' ? 'Đang tải mô hình học máy (MediaPipe)...' : 'Loading machine learning models...',
