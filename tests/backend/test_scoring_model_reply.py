@@ -69,3 +69,23 @@ def test_scores_on_the_scale_are_kept(scores, overall):
 def test_a_reply_that_scores_no_rubric_criterion_is_invalid_instead_of_zero(reply):
     with pytest.raises(ValueError, match="no rubric criterion"):
         scoring._normalize_model_response(reply, _request())
+
+
+# --- the product's own question type decides the weights ---
+
+
+@pytest.mark.parametrize("echo", [*scoring._TASK_TYPE_WEIGHTS, "ANSWER TEXT", "", None, ["coding"], {"type": "coding"}], ids=str)
+def test_the_type_the_model_echoes_does_not_change_the_score(echo, caplog):
+    reply = _reply([5, 3, 4, 2, 1, 4], question_type=echo)
+
+    result = scoring._normalize_model_response(reply, _request())
+
+    # theory weights at mid level: (5*15 + 3*35 + 4*25 + 2*10 + 1*5 + 4*10) / 100 = 3.45, doubled = 6.9.
+    assert result["score"] == 6.9
+    warnings = [record.getMessage() for record in caplog.records]
+    if not echo or echo == "theory":
+        assert warnings == []
+    else:
+        assert len(warnings) == 1 and "theory" in warnings[0]
+        assert (echo if echo in list(scoring._TASK_TYPE_WEIGHTS) else "unrecognised") in warnings[0]
+        assert "ANSWER TEXT" not in warnings[0]

@@ -260,7 +260,7 @@ def test_live_replies_are_cached_so_a_rerun_makes_no_call(run, tmp_path, live_mo
     assert first["rows"] == again["rows"]
     assert first["rows"][0]["ai_criteria"] == dict.fromkeys(KEYS, 4.0)
     assert first["rows"][0]["ai_overall"] == 8.0
-    # The product weighs by the type the model echoes back, so a mismatch has to be visible.
+    # The product weighs by its own type; the model's echo is recorded so that a mismatch is visible.
     assert (first["rows"][0]["task_type"], first["rows"][0]["model_task_type"]) == ("theory", "coding")
     assert scoring.create_chat_completion.__name__ == "fake_chat"  # the product module is restored
 

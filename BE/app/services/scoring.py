@@ -720,13 +720,16 @@ def _normalize_model_response(content: str, request: ScoringRequest) -> dict[str
     if not isinstance(result, dict):
         raise ValueError("DeepSeek scoring output must be a JSON object.")
 
-    question_type = result.get("question_type") or _detect_task_type(
-        request.category,
-        request.question_text,
-        request.role,
-        request.major,
-    )
-    result["question_type"] = question_type
+    task_type = _detect_task_type(request.category, request.question_text, request.role, request.major)
+    # Kept as the model wrote it, for the evaluation harness. It must not pick the weights.
+    result["question_type"] = result.get("question_type") or task_type
+    if result["question_type"] != task_type:
+        echoed = str(result["question_type"])
+        logger.warning(
+            "Scoring model named question type %s; weights use %s.",
+            echoed if echoed in _TASK_TYPE_WEIGHTS else "unrecognised",  # never log the model's free text
+            task_type,
+        )
     result["language"] = (
         normalize_supported_language(request.preferred_language, "en")
         if request.force_language
@@ -740,8 +743,7 @@ def _normalize_model_response(content: str, request: ScoringRequest) -> dict[str
         elif not isinstance(value, list):
             result[key] = [str(value)]
 
-    base_weights = _TASK_TYPE_WEIGHTS.get(question_type, _TASK_TYPE_WEIGHTS["theory"])
-    adjusted_weights = _adjust_weights_by_level(base_weights, request.level)
+    adjusted_weights = _adjust_weights_by_level(_TASK_TYPE_WEIGHTS[task_type], request.level)
 
     criteria_list = result.get("criteria")
     if criteria_list is None:

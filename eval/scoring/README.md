@@ -94,7 +94,7 @@ Weighted kappa is computed without rounding. On whole scores it equals the usual
 
 - **One or two graders are not the truth.** The table measures closeness to these graders.
 - **Overall scores share a formula.** Both sides use the product's weights, so the table does not test whether the weights themselves are right.
-- **The model chooses its weights.** The product applies the question type that the model echoes back. The result file records both types (`task_type`, `model_task_type`), so a mismatch is visible.
+- **The model may see another question type.** The product weighs by the type it detects itself. The result file also records the type the model echoes back (`model_task_type`), so a mismatch is visible.
 - **One reply per answer.** The model is not fully repeatable. This run does not measure how much a score changes on a second try.
 - **No résumé and no webcam data.** In the product, an uploaded résumé and webcam measurements can also influence the model. They are left out for privacy and because a grader cannot see them.
 - **Guard rows can miss by design.** A human's lowest possible overall is 2.0 and the guard goes down to 0.0, so those answers sit on their own line.
