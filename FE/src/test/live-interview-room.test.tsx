@@ -7,6 +7,8 @@ import LiveInterviewRoom from "../pages/LiveInterviewRoom";
 
 const getSession = vi.fn();
 const submitVideoAnswer = vi.fn();
+const transcribeAnswer = vi.fn();
+let isUnmeasured = false;
 const completeSession = vi.fn();
 const createLiveAgentSocket = vi.fn();
 const sendSpy = vi.fn();
@@ -41,7 +43,7 @@ vi.mock("../components/interview/WebcamTelemetry", () => ({
   }: {
     isRecording: boolean;
     onRecordingStart: (stream: MediaStream) => void;
-    onRecordingStop: (audioBlob: Blob, telemetry: Record<string, unknown>) => void;
+    onRecordingStop: (audioBlob: Blob, telemetry: Record<string, unknown>, isUnmeasured?: boolean) => void;
   }) => {
     const startedRef = React.useRef(false);
 
@@ -68,6 +70,7 @@ vi.mock("../components/interview/WebcamTelemetry", () => ({
             handGestures: 2,
             fidgetRatio: 0.04,
           },
+          isUnmeasured,
         );
       }
     }, [isRecording, onRecordingStart, onRecordingStop]);
@@ -81,6 +84,7 @@ vi.mock("../lib/api", () => ({
   sessionsApi: {
     get: (...args: unknown[]) => getSession(...args),
     submitVideoAnswer: (...args: unknown[]) => submitVideoAnswer(...args),
+    transcribeAnswer: (...args: unknown[]) => transcribeAnswer(...args),
     complete: (...args: unknown[]) => completeSession(...args),
     createLiveAgentSocket: (...args: unknown[]) => createLiveAgentSocket(...args),
   },
@@ -89,6 +93,7 @@ vi.mock("../lib/api", () => ({
 describe("LiveInterviewRoom", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    isUnmeasured = false;
     liveSocket.onmessage = null;
     liveSocket.onerror = null;
     createLiveAgentSocket.mockReturnValue(liveSocket);
@@ -300,5 +305,30 @@ describe("LiveInterviewRoom", () => {
     await waitFor(() => {
       expect(createLiveAgentSocket).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it("sends an answer that was not analysed without camera numbers", async () => {
+    isUnmeasured = true;
+    transcribeAnswer.mockResolvedValue({ text: "processing" });
+    render(
+      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }} initialEntries={["/app/live/session-live-1"]}>
+        <Routes>
+          <Route path="/app/live/:id" element={<LiveInterviewRoom />} />
+          <Route path="/app/sessions/:id" element={<div>Session detail</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await screen.findByText(/tell me about a project you shipped/i);
+    await act(async () => {
+      liveSocket.onmessage?.({ data: JSON.stringify({ type: "ready" }) });
+      liveSocket.onmessage?.({ data: JSON.stringify({ type: "agent_status", status: "idle" }) });
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /start answer/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /stop answer/i }));
+
+    expect(await screen.findByText("Session detail")).toBeInTheDocument();
+    expect(transcribeAnswer).toHaveBeenCalledWith("session-live-1", expect.any(File), "vi", 101);
+    expect(submitVideoAnswer).not.toHaveBeenCalled();
   });
 });
