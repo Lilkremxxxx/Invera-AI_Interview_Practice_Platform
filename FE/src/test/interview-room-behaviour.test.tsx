@@ -385,15 +385,34 @@ describe("InterviewRoom behaviour", () => {
       expect(screen.queryByText(/Time left/)).not.toBeInTheDocument();
     });
 
-    it("stops a running recording on timeout, so both the audio and the empty answer are sent", async () => {
+    it("sends only the recording when time runs out while recording, and times the next question", async () => {
       await openRoom();
       await flush(250_000);
       await click(/^record$/i);
       await flush(50_000);
-      expect(calls().slice(0, 3)).toEqual(["get", "transcribeAnswer", "submitAnswer"]);
+      expect(calls()).toEqual(["get", "transcribeAnswer"]);
       expect(screen.getByText("Question 2 / 2")).toBeInTheDocument();
-      // The late submitAnswer result switches the timer off for the question that just opened.
-      expect(screen.queryByText(/Time left/)).not.toBeInTheDocument();
+      expect(screen.getByText("Time left 05:00")).toBeInTheDocument();
+    });
+
+    it("does not post an empty answer over the last recording while the session is completing", async () => {
+      mocks.api.submitVideoAnswer.mockReturnValue(new Promise(() => {}));
+      await openRoom(buildSession({ mode: "camera", questions: [buildSession().questions[0]] }));
+      await act(async () => mocks.webcam.props!.onRecordingStop(new Blob(["video"]), TELEMETRY));
+      await flush(305_000);
+      expect(calls()).toEqual(["get", "submitVideoAnswer"]);
+    });
+
+    it("ignores the reply to a timed-out answer once the next question is open", async () => {
+      let reply!: (answer: unknown) => void;
+      mocks.api.submitAnswer.mockReturnValue(new Promise((resolve) => { reply = resolve; }));
+      await openRoom();
+      await flush(300_000);
+      await click(/next question/i);
+      await act(async () => reply({ id: "a1", question_id: 1, feedback: "PENDING" }));
+      await flush(1_000);
+      expect(screen.getByText("Time left 04:59")).toBeInTheDocument();
+      expect(calls()).toEqual(["get", "submitAnswer"]);
     });
 
     it("reports a failed force-submit once and disables recording", async () => {

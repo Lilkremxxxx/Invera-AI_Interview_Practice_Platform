@@ -36,7 +36,8 @@ export function useSessionNavigation({
       review.reset();
       timer.startTurn('answer');
     } else {
-      // Last question — complete the session
+      // Last question — complete the session. Time must not run out on it while its upload is awaited.
+      timer.clearTurn();
       setIsCompleting(true);
       try {
         await capture.waitForPendingUpload();

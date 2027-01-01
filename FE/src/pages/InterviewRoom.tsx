@@ -53,7 +53,8 @@ const InterviewRoom = () => {
         return;
       }
       if (capture.isRecording) {
-        capture.stop();
+        capture.stop(); // the recording is the answer: a written one would overwrite it
+        return;
       }
       void submission.submitAnswer();
     },

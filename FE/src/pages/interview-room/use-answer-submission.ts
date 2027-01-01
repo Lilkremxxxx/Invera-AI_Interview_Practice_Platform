@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 import type { toast as toastFn } from '@/hooks/use-toast';
 import { sessionsApi, type QuestionOut, type SessionDetail } from '@/lib/api';
@@ -26,6 +26,12 @@ export function useAnswerSubmission({
   const questionStartedAt = timer.questionTurnStartedAt
     ? new Date(timer.questionTurnStartedAt).toISOString()
     : undefined;
+
+  // A reply that lands after the room moved on must not touch the next question's timer or review state.
+  const openQuestionIdRef = useRef(question?.id);
+  useEffect(() => {
+    openQuestionIdRef.current = question?.id;
+  }, [question?.id]);
 
   const isInProgress = session?.status === 'IN_PROGRESS';
 
@@ -78,6 +84,7 @@ export function useAnswerSubmission({
         output_language: sessionLanguage,
         question_started_at: questionStartedAt,
       });
+      if (openQuestionIdRef.current !== question.id) return;
       review.setCurrentAnswer(result);
       review.setPendingQuestionId(result.question_id);
       review.setFollowUpAnswer('');
@@ -98,6 +105,7 @@ export function useAnswerSubmission({
         output_language: sessionLanguage,
         question_started_at: questionStartedAt,
       });
+      if (openQuestionIdRef.current !== question?.id) return;
       review.setCurrentAnswer(result);
       review.setFollowUpAnswer('');
       review.setPendingQuestionId(null);
