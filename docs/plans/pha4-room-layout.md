@@ -63,7 +63,18 @@ this room has a voice.
 ## Motion and 3D
 
 A new question fades in through the Web Animations API with values from `lib/motion.ts`, behind `shouldAnimate()`.
-Camera sessions use the CSS orb; whether WebGL next to MediaPipe is affordable gets measured before that is final.
+Camera sessions use the CSS orb. Measured while recording with MediaPipe (i7-12700KF, RTX 5060 Ti, 120 Hz, headless Chrome,
+dev build, fake camera without a face, three runs of 10 s, medians):
+
+| CPU throttle | No moving orb | CSS orb | WebGL orb |
+|---|---|---|---|
+| none | 72.5 fps, main thread 72% busy | 64.7 fps, 72% | 68 fps, 74% |
+| 4x | 27.8 fps, 90% | 36.7 fps, 87% | 20.4 fps, 95% |
+| 6x | 19 fps, 94% | 34.3 fps, 88% | 24.7 fps, 93% |
+
+MediaPipe alone takes most of the main thread, and runs of one variant differ more than the variants do, so these numbers
+do not prove a cost for WebGL on this graphics card. CSS stays because a weak or integrated GPU could not be measured, and
+because it saves the 3D download while the MediaPipe models are loading.
 
 ## Tests
 
