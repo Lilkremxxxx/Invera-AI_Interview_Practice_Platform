@@ -480,7 +480,7 @@ describe("WebcamTelemetry", () => {
         await settle();
         expect(view.container.querySelector("video")).not.toBeNull();
       });
-      expect(statuses().slice(-2)).toEqual(["opening", "ready"]);
+      expect(statuses()).toEqual(["loading", "opening", "ready"]);
       fireEvent.click(screen.getByRole("button", { name: "Stop Camera" }));
       await settle();
       expect(statuses().at(-1)).toBe("off");

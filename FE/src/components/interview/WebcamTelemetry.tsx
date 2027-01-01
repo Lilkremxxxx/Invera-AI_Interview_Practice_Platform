@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useLayoutEffect } from 'react';
 import { Camera, VideoOff } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -117,7 +117,8 @@ export const WebcamTelemetry: React.FC<WebcamTelemetryProps> = ({
 
   const isLoadingModels = !models.isModelsLoaded && !models.loadFailed;
   const status = isLoadingModels ? 'loading' : cameraStatusOf(camera.cameraState, camera.isBlocked);
-  useEffect(() => {
+  // Before paint, so that the room never shows "ready" for a camera that is still loading.
+  useLayoutEffect(() => {
     onStatusChange?.(status, camera.startCamera);
   }, [status]);
 
