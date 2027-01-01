@@ -96,6 +96,8 @@ MODE_LABELS = {
     "live": {"vi": "Live session", "en": "Live session"},
 }
 ALLOWED_SESSION_MODES = {"camera", "live"}
+# Held around the recogniser only, so slow scoring never delays the next transcription.
+STT_SEMAPHORE = asyncio.Semaphore(max(1, settings.interview_stt_concurrency))
 TTS_SEMAPHORE = asyncio.Semaphore(max(1, settings.interview_tts_concurrency))
 SCORING_SEMAPHORE = asyncio.Semaphore(max(1, settings.deepseek_scoring_concurrency))
 
@@ -103,14 +105,21 @@ SCORING_SEMAPHORE = asyncio.Semaphore(max(1, settings.deepseek_scoring_concurren
 STT_UPLOADS_PER_USER = 12
 STT_UPLOAD_WINDOW_SECONDS = 300
 STT_MAX_PENDING = 8
+PROCESS_STARTED_AT = datetime.now(timezone.utc)
 # shortcut: in-process counter, correct only while uvicorn runs one worker; move it to Postgres before adding workers.
 _stt_upload_times: dict[uuid.UUID, deque[float]] = {}
 
 
 async def _check_stt_capacity(db: asyncpg.Connection, user_id: uuid.UUID) -> None:
+    # Only uploads on their first run. The live frontend drops a recording that gets a 503,
+    # so retries and work recovered after a restart must not use up the room for new ones.
     pending = await db.fetchval(
-        "SELECT COUNT(*)::int FROM jobs WHERE kind = ANY($1::text[]) AND status IN ('queued', 'running')",
-        list(job_queue.STT_KINDS),
+        """
+        SELECT COUNT(*)::int FROM jobs
+        WHERE kind = ANY($1::text[]) AND created_at >= $2
+          AND ((status = 'queued' AND attempts = 0) OR (status = 'running' AND attempts = 1))
+        """,
+        list(job_queue.STT_KINDS), PROCESS_STARTED_AT,
     )
     if pending >= STT_MAX_PENDING:
         raise HTTPException(
@@ -336,7 +345,7 @@ def _serialize_answer_row(answer_row, *, tts_script: str | None = None, tts_audi
             else None
         ),
         follow_up_feedback=answer_row.get("follow_up_feedback"),
-        follow_up_telemetry_data=answer_row.get("follow_up_telemetry_data"),
+        follow_up_telemetry_data=_coerce_telemetry_data(answer_row.get("follow_up_telemetry_data")),
         follow_up_generated_at=answer_row.get("follow_up_generated_at"),
         follow_up_answered_at=answer_row.get("follow_up_answered_at"),
         tts_script=tts_script,
@@ -631,7 +640,9 @@ async def _upsert_follow_up_question(
     question_row,
     language: str,
     telemetry_data: dict | None = None,
+    job=None,
 ) -> dict | None:
+    """With a queue job, writes only while that run still owns it."""
     generated = await generate_follow_up_question(
         question_text=localized_question_field(question_row, "text", language),
         answer_text=answer_text,
@@ -646,25 +657,28 @@ async def _upsert_follow_up_question(
     if not follow_up_question_text:
         return None
 
-    row = await db.fetchrow(
-        """
-        INSERT INTO interview_follow_ups (
-            session_id, parent_answer_id, follow_up_style, question_text
+    async with db.transaction():
+        if job is not None and not await job_queue.lock_answer(db, job):
+            return None
+        row = await db.fetchrow(
+            """
+            INSERT INTO interview_follow_ups (
+                session_id, parent_answer_id, follow_up_style, question_text
+            )
+            VALUES ($1, $2, $3, $4)
+            ON CONFLICT (parent_answer_id) DO UPDATE
+            SET follow_up_style = EXCLUDED.follow_up_style,
+                question_text = EXCLUDED.question_text,
+                generated_at = NOW()
+            RETURNING id, session_id, parent_answer_id, follow_up_style, question_text,
+                      answer_text, score::float AS score, feedback, telemetry_data,
+                      generated_at, answered_at
+            """,
+            session_id,
+            answer_id,
+            generated["follow_up_style"],
+            follow_up_question_text,
         )
-        VALUES ($1, $2, $3, $4)
-        ON CONFLICT (parent_answer_id) DO UPDATE
-        SET follow_up_style = EXCLUDED.follow_up_style,
-            question_text = EXCLUDED.question_text,
-            generated_at = NOW()
-        RETURNING id, session_id, parent_answer_id, follow_up_style, question_text,
-                  answer_text, score::float AS score, feedback, telemetry_data,
-                  generated_at, answered_at
-        """,
-        session_id,
-        answer_id,
-        generated["follow_up_style"],
-        follow_up_question_text,
-    )
     return dict(row) if row else None
 
 
@@ -1268,23 +1282,24 @@ async def get_session(
 
 async def _transcribe_recording(answer_id: uuid.UUID, payload: dict) -> str:
     audio_path = job_queue.audio_path(payload["audio_file"])
-    audio_bytes = await asyncio.to_thread(audio_path.read_bytes)
-    try:
-        return await asyncio.wait_for(
-            asyncio.to_thread(
-                transcribe_audio_bytes,
-                audio_bytes=audio_bytes,
-                original_filename=audio_path.name,
-                language=payload["language"],
-            ),
-            timeout=settings.interview_stt_timeout_seconds,
-        )
-    except Exception as exc:
-        # Killed by a signal, e.g. systemd stopping the service (ffmpeg then exits with 255): not the recording's fault.
-        if isinstance(exc, subprocess.CalledProcessError) and (exc.returncode < 0 or exc.returncode == 255):
-            raise
-        logger.exception("STT transcription failed for answer_id=%s", answer_id)
-        return "[Lỗi STT]"
+    async with STT_SEMAPHORE:
+        audio_bytes = await asyncio.to_thread(audio_path.read_bytes)
+        try:
+            return await asyncio.wait_for(
+                asyncio.to_thread(
+                    transcribe_audio_bytes,
+                    audio_bytes=audio_bytes,
+                    original_filename=audio_path.name,
+                    language=payload["language"],
+                ),
+                timeout=settings.interview_stt_timeout_seconds,
+            )
+        except Exception as exc:
+            # Killed by a signal, e.g. systemd stopping the service (ffmpeg then exits with 255): not the recording's fault.
+            if isinstance(exc, subprocess.CalledProcessError) and (exc.returncode < 0 or exc.returncode == 255):
+                raise
+            logger.exception("STT transcription failed for answer_id=%s", answer_id)
+            return "[Lỗi STT]"
 
 
 async def run_answer_job(pool: asyncpg.Pool, job) -> None:
@@ -1417,6 +1432,7 @@ async def run_answer_job(pool: asyncpg.Pool, job) -> None:
                 question_row=question_row,
                 language=feedback_language,
                 telemetry_data=telemetry_dict,
+                job=job,
             )
 
 
@@ -1443,8 +1459,18 @@ async def _queue_answer_job(
             "INSERT INTO answers (session_id, question_id) VALUES ($1, $2) RETURNING id",
             session_id, question_id,
         )
-        unused_audio = await db.fetchval("SELECT payload->>'audio_file' FROM jobs WHERE answer_id = $1", answer_id)
-        if await job_queue.enqueue(db, answer_id=answer_id, kind=kind, payload=payload, dedupe_key=dedupe_key):
+        previous = await db.fetchrow(
+            "SELECT kind, status, payload->>'audio_file' AS audio_file FROM jobs WHERE answer_id = $1", answer_id
+        )
+        # At time-up the frontend sends the empty text box as well as the recording, in either order.
+        keep_recording = (
+            not answer_text.strip()
+            and previous is not None
+            and previous["kind"] in job_queue.STT_KINDS
+            and previous["status"] in ("queued", "running")
+        )
+        unused_audio = previous["audio_file"] if previous else None
+        if not keep_recording and await job_queue.enqueue(db, answer_id=answer_id, kind=kind, payload=payload, dedupe_key=dedupe_key):
             answer_row = await db.fetchrow(
                 """
                 UPDATE answers

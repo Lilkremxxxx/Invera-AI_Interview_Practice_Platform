@@ -147,24 +147,24 @@ def test_failing_keeps_a_score_that_was_already_stored():
     assert (db.answers[answer_id]["feedback"], db.answers[answer_id]["score"]) == ("Good", 7.5)
 
 
-def test_shutdown_releases_a_long_job_without_using_up_an_attempt(monkeypatch):
+def test_shutdown_releases_long_jobs_without_using_up_an_attempt(monkeypatch):
     monkeypatch.setattr(job_queue, "SHUTDOWN_GRACE_SECONDS", 0.05)
     db, runs = FakeQueueDb(), []
+    slots = job_queue.settings.interview_stt_concurrency + job_queue.settings.deepseek_scoring_concurrency
     name = job_queue.save_audio("user-1", b"audio", "answer.webm")
-    first = db.add_job(payload=json.dumps({"audio_file": name}))
-    second = db.add_job()
+    answers = [db.add_job(payload=json.dumps({"audio_file": name})) for _ in range(slots + 1)]
 
     async def handler(pool, job):
         runs.append(job["answer_id"])
         await asyncio.sleep(60)
 
-    _work(db, handler, lambda: runs)
+    _work(db, handler, lambda: len(runs) == slots)
 
-    assert runs == [first]
-    for answer_id in (first, second):
+    assert runs == answers[:slots]
+    for answer_id in answers:
         assert (db.jobs[answer_id]["status"], db.jobs[answer_id]["attempts"]) == ("queued", 0)
         assert db.jobs[answer_id]["available_at"] <= time.time()
-    assert db.answers[first]["feedback"] == "PENDING"
+        assert db.answers[answer_id]["feedback"] == "PENDING"
     assert job_queue.audio_path(name).exists()
 
 
@@ -181,26 +181,73 @@ def test_shutdown_lets_a_short_job_finish():
     assert db.jobs[answer_id]["status"] == "done"
 
 
-def test_one_recording_at_a_time_and_text_does_not_wait_for_it():
+def test_text_does_not_wait_for_recordings():
     db = FakeQueueDb()
-    for kind in ("voice", "video", "voice"):
-        db.add_job(kind)
+    for _ in range(10):
+        db.add_job("voice")
     text = db.add_job("text")
-    running, peak, finished = set(), 0, []
 
     async def handler(pool, job):
-        nonlocal peak
-        if job["kind"] != "text":
-            running.add(job["answer_id"])
-            peak = max(peak, len(running))
-            await asyncio.sleep(0.05)
-            running.discard(job["answer_id"])
-        finished.append(job["answer_id"])
+        while job["kind"] != "text" and db.jobs[text]["status"] != "done":
+            await asyncio.sleep(0.005)
 
     _work(db, handler, _all(db, "done"))
 
-    assert peak == 1
-    assert finished[0] == text
+
+def test_a_job_that_cancels_itself_counts_as_an_error_and_keeps_the_slots_alive(caplog):
+    db, runs = FakeQueueDb(), []
+    broken = [db.add_job() for _ in range(10)]
+
+    async def handler(pool, job):
+        if job["answer_id"] in broken:
+            runs.append(job["attempts"])
+            raise asyncio.CancelledError
+
+    _work(db, handler, _all(db, "failed"))
+    assert sorted(runs) == [1] * 10 + [2] * 10 + [3] * 10
+
+    later = db.add_job()
+    _work(db, handler, lambda: db.jobs[later]["status"] == "done")
+    assert "CancelledError" in caplog.text
+
+
+def test_a_cancelled_claim_does_not_end_the_slot(monkeypatch):
+    db, calls, claim = FakeQueueDb(), [], job_queue.claim
+    answer_id = db.add_job("text")
+
+    async def flaky(pool, kinds):
+        calls.append(kinds)
+        if len(calls) <= 20:
+            raise asyncio.CancelledError
+        return await claim(pool, kinds)
+
+    async def handler(pool, job):
+        return None
+
+    monkeypatch.setattr(job_queue, "claim", flaky)
+    _work(db, handler, lambda: db.jobs[answer_id]["status"] == "done")
+
+
+def test_a_worker_that_ends_by_itself_is_logged_as_an_error(caplog, monkeypatch):
+    async def run(ends):
+        async def worker(pool, handler, stop):
+            await ends(stop)
+
+        monkeypatch.setattr(job_queue, "run_worker", worker)
+        task, stop = job_queue.start_worker(None, None)
+        await asyncio.sleep(0.01)
+        await job_queue.stop_worker(task, stop)
+        await asyncio.sleep(0)
+
+    async def crash(stop):
+        raise AttributeError("TaskGroup")
+
+    asyncio.run(run(crash))
+    assert [(r.levelno, "AttributeError" in r.getMessage()) for r in caplog.records] == [(logging.ERROR, True)]
+
+    caplog.clear()
+    asyncio.run(run(lambda stop: stop.wait()))
+    assert caplog.records == []
 
 
 def test_a_superseded_run_does_not_close_the_new_job():

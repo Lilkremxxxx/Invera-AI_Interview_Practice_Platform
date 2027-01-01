@@ -273,8 +273,7 @@ async def startup_event():
         _payment_order_cleanup_task = asyncio.create_task(payment_order_cleanup_loop(pool))
     global _job_worker
     if _job_worker is None:
-        stop = asyncio.Event()
-        _job_worker = (asyncio.create_task(job_queue.run_worker(pool, run_answer_job, stop)), stop)
+        _job_worker = job_queue.start_worker(pool, run_answer_job)
     print("✅ Server ready!")
 
 

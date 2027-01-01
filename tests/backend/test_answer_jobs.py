@@ -6,6 +6,7 @@ import subprocess
 import sys
 import time
 import uuid
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi import FastAPI
@@ -24,10 +25,15 @@ USER = UserOut(
     id=uuid.uuid4(), email="candidate@example.com", created_at="2026-05-05T00:00:00Z", full_name="Candidate", is_admin=False
 )
 SESSION_ID = uuid.uuid4()
+UPSERT_FOLLOW_UP = sessions._upsert_follow_up_question  # the services fixture replaces it
 
 
 @pytest.fixture(autouse=True)
 def storage(monkeypatch, tmp_path):
+    # A semaphore belongs to the event loop it was first awaited in, and every test has its own loop.
+    monkeypatch.setattr(sessions, "STT_SEMAPHORE", asyncio.Semaphore(1), raising=False)
+    monkeypatch.setattr(sessions, "SCORING_SEMAPHORE", asyncio.Semaphore(3))
+    monkeypatch.setattr(sessions, "_stt_upload_times", {})
     monkeypatch.setattr(job_queue, "settings", dataclasses.replace(job_queue.settings, project_root=tmp_path))
 
 
@@ -239,6 +245,25 @@ def test_a_run_that_lost_its_job_writes_nothing(db, services, monkeypatch):
     assert services["follow_up"] == 0
 
 
+def test_a_replaced_run_does_not_write_its_follow_up_on_the_new_answer(client, db, services, monkeypatch):
+    monkeypatch.setattr(sessions, "_upsert_follow_up_question", UPSERT_FOLLOW_UP)
+    _post_voice(client)
+    [answer_id] = db.jobs
+
+    async def generate(**kwargs):
+        # The score is stored, the follow-up is being written by the model, and the user sends a new answer.
+        assert db.answers[answer_id]["feedback"] == "Good"
+        await asyncio.to_thread(_post_text, client, "a new answer")
+        return {"follow_up_question_text": "About the old recording?", "follow_up_style": "clarify"}
+
+    monkeypatch.setattr(sessions, "generate_follow_up_question", generate)
+    _run(db, answer_id)
+
+    assert db.follow_ups == {}
+    assert (db.answers[answer_id]["answer_text"], db.answers[answer_id]["feedback"]) == ("a new answer", "PENDING")
+    assert (db.jobs[answer_id]["kind"], db.jobs[answer_id]["status"]) == ("text", "queued")
+
+
 def test_a_speech_error_keeps_todays_visible_result(db, services, monkeypatch):
     def broken(**kwargs):
         raise subprocess.CalledProcessError(1, "whisper-cli")
@@ -302,3 +327,89 @@ def test_a_session_without_a_question_set_uses_sql_that_postgres_accepts():
     assert "FROM questions q" in fallback and "a.submitted_at" in fallback
     # Postgres rejects SELECT DISTINCT when ORDER BY uses a column that is not selected.
     assert "DISTINCT" not in fallback
+
+
+def _run_worker(db, until, *, timeout=5):
+    async def main():
+        task, stop = job_queue.start_worker(db, sessions.run_answer_job)
+        deadline = time.monotonic() + timeout
+        while not until():
+            assert time.monotonic() < deadline, "the worker did not get there in time"
+            await asyncio.sleep(0.01)
+        await job_queue.stop_worker(task, stop)
+
+    asyncio.run(main())
+
+
+def test_one_recogniser_at_a_time_and_slow_scoring_does_not_hold_up_the_next_recording(db, services, monkeypatch):
+    for _ in range(3):
+        _add_recording(db)
+    running, peak, transcribed = 0, 0, 0
+
+    def transcribe(**kwargs):
+        nonlocal running, peak, transcribed
+        running += 1
+        peak = max(peak, running)
+        time.sleep(0.05)
+        running -= 1
+        transcribed += 1
+        return "transcript"
+
+    async def score(request):
+        while transcribed < 3:
+            await asyncio.sleep(0.01)
+        return 8.0, "Good"
+
+    monkeypatch.setattr(sessions, "transcribe_audio_bytes", transcribe)
+    monkeypatch.setattr(sessions, "score_answer", score)
+
+    _run_worker(db, lambda: all(job["status"] == "done" for job in db.jobs.values()))
+
+    assert peak == 1
+
+
+@pytest.mark.parametrize(
+    "job, accepted",
+    [
+        ({"status": "queued", "attempts": 0}, False),
+        ({"status": "running", "attempts": 1}, False),
+        ({"status": "queued", "attempts": 1}, True),
+        ({"status": "running", "attempts": 2}, True),
+        ({"status": "queued", "attempts": 0, "created_at": datetime.now(timezone.utc) - timedelta(days=1)}, True),
+        ({"status": "done", "attempts": 1}, True),
+    ],
+)
+def test_only_first_runs_of_new_uploads_count_towards_the_limit(client, db, job, accepted):
+    for _ in range(sessions.STT_MAX_PENDING):
+        db.add_job("video", **job)
+
+    assert _post_voice(client).status_code == (200 if accepted else 503)
+
+
+def test_an_empty_text_does_not_replace_a_waiting_recording(client, db):
+    _post_voice(client)
+    [job] = db.jobs.values()
+    before, files = dict(job), _stored_files()
+
+    response = _post_text(client, "  ")
+
+    assert (response.status_code, response.json()["feedback"]) == (200, "PENDING")
+    assert list(db.jobs.values()) == [before] and _stored_files() == files
+
+    _post_text(client, "a real answer")
+    assert [job["kind"] for job in db.jobs.values()] == ["text"] and _stored_files() == []
+
+
+def test_an_empty_text_is_still_an_answer_when_no_recording_is_waiting(client, db):
+    assert _post_text(client, "").json()["feedback"] == "PENDING"
+    assert [job["kind"] for job in db.jobs.values()] == ["text"]
+
+
+def test_follow_up_telemetry_from_the_database_is_decoded():
+    # asyncpg returns JSONB as text.
+    row = {
+        "id": uuid.uuid4(), "session_id": SESSION_ID, "question_id": 1, "answer_text": "x", "score": 1.0, "feedback": "ok",
+        "submitted_at": datetime.now(timezone.utc), "telemetry_data": None, "follow_up_telemetry_data": '{"gazeRatio": 0.8}',
+    }
+
+    assert sessions._serialize_answer_row(row).follow_up_telemetry_data == {"gazeRatio": 0.8}

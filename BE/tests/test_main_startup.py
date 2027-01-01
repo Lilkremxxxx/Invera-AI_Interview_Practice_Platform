@@ -17,6 +17,9 @@ class DummyTask:
     def cancel(self) -> None:
         return None
 
+    def add_done_callback(self, _callback) -> None:
+        return None
+
 
 class FakePool:
     pass

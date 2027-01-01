@@ -3,6 +3,7 @@ import contextlib
 import json
 import time
 import uuid
+from datetime import datetime, timezone
 
 
 class FakeQueueDb:
@@ -26,7 +27,8 @@ class FakeQueueDb:
         answer_id = self.add_answer(**(answer or {}))
         self.jobs[answer_id] = {
             "answer_id": answer_id, "kind": kind, "payload": json.dumps({"feedback_language": "vi", "force_feedback_language": True}), "dedupe_key": "k",
-            "status": "queued", "attempts": 0, "available_at": time.time(), "run_id": None, **values,
+            "status": "queued", "attempts": 0, "available_at": time.time(), "run_id": None,
+            "created_at": datetime.now(timezone.utc), **values,
         }
         return answer_id
 
@@ -59,6 +61,12 @@ class FakeQueueDb:
             job = min(due, key=lambda item: item["available_at"])
             job.update(status="running", attempts=job["attempts"] + 1, run_id=uuid.uuid4(), available_at=time.time() + lease)
             return dict(job)
+        if "FROM jobs" in query:
+            job = self.jobs.get(args[0])
+            return {**job, "audio_file": json.loads(job["payload"]).get("audio_file")} if job else None
+        if "INSERT INTO interview_follow_ups" in query:
+            self.follow_ups[args[1]] = time.time()
+            return {"parent_answer_id": args[1]}
         if "FROM sessions" in query:
             return {"id": args[0], "status": "IN_PROGRESS", "language": "vi", "major": None, "role": "backend", "level": "junior"}
         if "FROM questions q" in query:
@@ -94,13 +102,15 @@ class FakeQueueDb:
             self.jobs[answer_id] = {
                 "answer_id": answer_id, "kind": kind, "payload": payload, "dedupe_key": dedupe_key,
                 "status": "queued", "attempts": 0, "available_at": time.time(), "run_id": None,
+                "created_at": datetime.now(timezone.utc),
             }
             return True
-        if "audio_file" in query:
-            job = self.jobs.get(args[0])
-            return json.loads(job["payload"]).get("audio_file") if job else None
         if "COUNT(*)" in query and "FROM jobs" in query:
-            return sum(j["kind"] in args[0] and j["status"] in ("queued", "running") for j in self.jobs.values())
+            kinds, since = args
+            return sum(
+                j["kind"] in kinds and j["created_at"] >= since and (j["status"], j["attempts"]) in (("queued", 0), ("running", 1))
+                for j in self.jobs.values()
+            )
         if "UPDATE jobs" in query:
             job = self._owned(*args[:2])
             if job is None:

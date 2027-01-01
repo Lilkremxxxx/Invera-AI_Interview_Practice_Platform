@@ -163,6 +163,11 @@ async def _keep_lease(pool: asyncpg.Pool, job) -> None:
             logger.warning("Answer job lease not renewed: answer_id=%s error=%s", job["answer_id"], type(exc).__name__)
 
 
+def _stopping() -> bool:
+    """True if this task was asked to stop, False if something it awaited was cancelled on its own."""
+    return asyncio.current_task().cancelling() > 0
+
+
 async def _run(pool: asyncpg.Pool, job, handler) -> None:
     if job["attempts"] > MAX_ATTEMPTS:
         logger.error("Answer job failed: kind=%s answer_id=%s, the process died on every attempt", job["kind"], job["answer_id"])
@@ -173,12 +178,12 @@ async def _run(pool: asyncpg.Pool, job, handler) -> None:
     try:
         await handler(pool, job)
         await _finish(pool, job, "done")
-    except asyncio.CancelledError:
-        # If this fails too, the lease runs out and the next process picks the job up.
-        with contextlib.suppress(Exception):
-            await _requeue(pool, job, delay=0, refund=1)
-        raise
-    except Exception as exc:
+    except (Exception, asyncio.CancelledError) as exc:
+        if _stopping():
+            # If this fails too, the lease runs out and the next process picks the job up.
+            with contextlib.suppress(Exception):
+                await _requeue(pool, job, delay=0, refund=1)
+            raise
         # Frames and type only: database errors quote the row, which holds the candidate's words.
         logger.error(
             "Answer job error: kind=%s answer_id=%s attempt=%s/%s error=%s\n%s",
@@ -200,7 +205,9 @@ async def _work_slot(pool: asyncpg.Pool, handler, kinds, stop: asyncio.Event) ->
             if job is not None:
                 await _run(pool, job, handler)
                 continue
-        except Exception as exc:
+        except (Exception, asyncio.CancelledError) as exc:
+            if isinstance(exc, asyncio.CancelledError) and _stopping():
+                raise
             logger.warning("Answer queue unavailable: %s", type(exc).__name__)
         with contextlib.suppress(asyncio.TimeoutError):
             await asyncio.wait_for(stop.wait(), POLL_SECONDS)
@@ -225,12 +232,27 @@ async def run_worker(pool: asyncpg.Pool, handler, stop: asyncio.Event) -> None:
     except Exception as exc:
         logger.warning("Orphan recording cleanup failed: %s", type(exc).__name__)
 
-    # Separate lanes: a typed answer must not wait minutes behind speech recognition.
-    lanes = ((STT_KINDS, settings.interview_stt_concurrency), (("text",), settings.deepseek_scoring_concurrency))
+    # Separate lanes: a typed answer must not wait minutes behind speech recognition. The recording lane has room for
+    # answers that are being scored; the handler itself limits how many recognisers run.
+    recognising, scoring = max(1, settings.interview_stt_concurrency), max(1, settings.deepseek_scoring_concurrency)
     async with asyncio.TaskGroup() as group:
-        for kinds, slots in lanes:
-            for _ in range(max(1, slots)):
+        for kinds, slots in ((STT_KINDS, recognising + scoring), (("text",), scoring)):
+            for _ in range(slots):
                 group.create_task(_work_slot(pool, handler, kinds, stop))
+
+
+def _log_unexpected_end(task: asyncio.Task, stop: asyncio.Event) -> None:
+    error = None if task.cancelled() else task.exception()
+    if error is not None or not stop.is_set():
+        errors = getattr(error, "exceptions", [error])  # a TaskGroup wraps them
+        logger.error("Answer queue stopped, no answers are processed until a restart: %s", ", ".join(type(e).__name__ for e in errors))
+
+
+def start_worker(pool: asyncpg.Pool, handler) -> tuple[asyncio.Task, asyncio.Event]:
+    stop = asyncio.Event()
+    task = asyncio.create_task(run_worker(pool, handler, stop))
+    task.add_done_callback(lambda ended: _log_unexpected_end(ended, stop))
+    return task, stop
 
 
 async def stop_worker(task: asyncio.Task, stop: asyncio.Event) -> None:
