@@ -234,6 +234,20 @@ describe("WebcamTelemetry", () => {
       expect(container.querySelector("video")).not.toBeNull();
     });
 
+    it("releases a camera that is granted after the room was left", async () => {
+      let grant!: (stream: unknown) => void;
+      getUserMedia.mockReturnValue(new Promise((resolve) => { grant = resolve; }));
+      const { unmount } = render(ui());
+      await vi.waitFor(async () => {
+        await settle();
+        expect(getUserMedia).toHaveBeenCalledTimes(1);
+      });
+      unmount();
+      await act(async () => grant({ getTracks: () => tracks }));
+      tracks.forEach((track) => expect(track.stop).toHaveBeenCalledTimes(1));
+      expect(onCameraReady).not.toHaveBeenCalled();
+    });
+
     it("stops the tracks and the loop on unmount", async () => {
       const { rerender, unmount } = await openCamera();
       rerender(ui({ isRecording: true }));
