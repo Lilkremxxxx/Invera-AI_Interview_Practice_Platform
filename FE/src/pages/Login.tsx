@@ -103,7 +103,7 @@ const Login = () => {
                   </Label>
                   <Link 
                     to="/forgot-password" 
-                    className="text-sm text-teal-800 hover:text-teal-900 dark:text-accent font-medium hover:underline transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+                    className="text-sm text-foreground font-medium hover:underline transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
                   >
                     {t('login', 'forgot')}
                   </Link>
@@ -191,7 +191,7 @@ const Login = () => {
             {copy.signupRequired}{' '}
             <Link 
               to="/signup" 
-              className="text-teal-800 hover:text-teal-900 dark:text-accent font-semibold hover:underline transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+              className="text-foreground font-semibold hover:underline transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
             >
               {t('login', 'signupLink')}
             </Link>

@@ -271,7 +271,7 @@ const Profile = () => {
           <div className="flex flex-col sm:flex-row sm:items-center gap-6">
             <Avatar className="h-24 w-24 rounded-3xl border border-border shadow-sm">
               <AvatarImage src={user?.avatar_url ?? undefined} alt={user?.email ?? 'Profile avatar'} />
-              <AvatarFallback className="rounded-3xl gradient-accent text-2xl font-bold text-accent-foreground">
+              <AvatarFallback className="rounded-3xl bg-accent text-2xl font-bold text-accent-foreground">
                 {userInitials(user)}
               </AvatarFallback>
             </Avatar>

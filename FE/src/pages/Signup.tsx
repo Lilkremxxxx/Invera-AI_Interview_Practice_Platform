@@ -255,7 +255,7 @@ const Signup = () => {
               {t('signup', 'hasAccount')}{' '}
               <Link 
                 to="/login" 
-                className="text-teal-800 hover:text-teal-900 dark:text-accent font-semibold hover:underline transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+                className="text-foreground font-semibold hover:underline transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
               >
                 {t('signup', 'loginLink')}
               </Link>

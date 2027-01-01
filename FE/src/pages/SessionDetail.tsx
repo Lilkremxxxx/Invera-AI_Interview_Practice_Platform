@@ -63,7 +63,7 @@ const SessionDetail = () => {
       <NonVerbalPanels questions={session.questions} answers={session.answers} mode={session.mode} copy={copy} />
       <ReportSection session={session} copy={copy} />
       <div className="flex justify-center">
-        <Button variant="accent" className="h-11 text-sidebar" asChild>
+        <Button variant="accent" className="h-11" asChild>
           <Link to="/app/new">{copy.newSession}</Link>
         </Button>
       </div>

@@ -17,7 +17,7 @@ export const CompanyPageShell = ({ eyebrow, title, description, children }: Comp
         <section className="border-b border-slate-200 bg-white">
           <div className="container mx-auto px-4 py-16 md:py-20">
             <div className="max-w-3xl">
-              <div className="text-xs font-semibold uppercase tracking-[0.26em] text-teal-800">{eyebrow}</div>
+              <div className="text-xs font-semibold uppercase tracking-[0.26em] text-foreground">{eyebrow}</div>
               <h1 className="mt-5 text-4xl font-bold tracking-tight text-slate-950 md:text-6xl">{title}</h1>
               <p className="mt-5 max-w-2xl text-lg leading-8 text-slate-600">{description}</p>
             </div>

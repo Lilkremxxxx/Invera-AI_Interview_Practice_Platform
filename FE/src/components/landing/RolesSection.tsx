@@ -9,7 +9,7 @@ export const RolesSection = () => {
   const copy = getLandingCopy(language);
 
   return (
-    <section className="bg-accent/10 py-20 lg:py-28">
+    <section className="bg-secondary py-20 lg:py-28">
       <div className="container mx-auto px-4 sm:px-6 lg:px-8">
         <SectionTitle title={copy.prepare(roles.length)} body={copy.prepareBody(questionCounts.join(', '))} />
         <div className="mt-14 grid gap-x-12 gap-y-12 sm:grid-cols-2 xl:grid-cols-3">
@@ -27,7 +27,7 @@ export const RolesSection = () => {
               {levels.map((level, index) => (
                 <li
                   key={level.id}
-                  className="flex min-w-0 flex-1 items-end rounded-t-md bg-accent p-2 text-xs font-semibold text-sidebar sm:p-3 sm:text-base"
+                  className="flex min-w-0 flex-1 items-end rounded-t-xl bg-background p-2 text-xs font-semibold text-foreground sm:p-3 sm:text-base"
                   style={{ height: `${3.5 + index * 1.5}rem` }}
                 >
                   {level.name[language]}

@@ -116,7 +116,7 @@ function Choices<T extends string | number>({ label, options, value, onChange }:
   );
 }
 
-/** Oldest session on the left. The label reads out the same figures. */
+/** Oldest session on the left, the newest one dark. The label reads out the same figures. */
 function ScoreColumns({ sessions, label }: { sessions: SessionOut[]; label: string }) {
   const labelled = sessions.length <= MAX_LABELLED_COLUMNS;
   return (
@@ -125,11 +125,11 @@ function ScoreColumns({ sessions, label }: { sessions: SessionOut[]; label: stri
       aria-label={`${label}: ${sessions.map((session) => `${shortDate(session.created_at)} ${session.avg_score!.toFixed(1)}`).join(', ')}`}
       className="flex h-44 min-w-0 items-end gap-1.5 sm:gap-3 lg:h-52 lg:flex-1"
     >
-      {sessions.map((session) => (
+      {sessions.map((session, index) => (
         <div key={session.id} data-testid="score-column" className="flex h-full min-w-0 max-w-28 flex-1 flex-col justify-end text-center">
           {labelled && <span className="mb-1.5 text-sm font-semibold tabular-nums text-foreground">{session.avg_score!.toFixed(1)}</span>}
           {/* 2% keeps a real zero visible. */}
-          <span className="rounded-t-md bg-accent" style={{ height: `${Math.max(2, session.avg_score! * 7.5)}%` }} />
+          <span className={cn('rounded-t-lg', index === sessions.length - 1 ? 'bg-foreground' : 'bg-foreground/20')} style={{ height: `${Math.max(2, session.avg_score! * 7.5)}%` }} />
           {labelled && <span className="mt-2 truncate text-xs tabular-nums text-muted-foreground">{shortDate(session.created_at)}</span>}
         </div>
       ))}
@@ -255,9 +255,9 @@ const Dashboard = () => {
 
   return (
     <div className="mx-auto max-w-[1400px] space-y-12">
-      <section className="rounded-3xl bg-accent p-6 text-accent-foreground sm:p-8 lg:p-10">
+      <section className="rounded-3xl bg-secondary p-6 text-foreground sm:p-8 lg:p-10">
         {name && <p className="font-medium">{copy.greeting(name)}</p>}
-        <h1 className="mt-1 text-balance font-display text-3xl font-extrabold tracking-tight [font-stretch:112%] sm:text-4xl lg:text-5xl">
+        <h1 className="mt-1 text-balance font-display text-3xl font-bold tracking-[-0.025em] sm:text-4xl lg:text-5xl">
           {isLoading ? t('dashboard', 'title') : unfinished ? copy.resumeTitle : sessions.length ? copy.nextTitle : copy.firstTitle}
         </h1>
         {!canStart && !user?.is_admin && (
@@ -275,13 +275,13 @@ const Dashboard = () => {
         )}
         <div className="mt-6 flex flex-wrap gap-3">
           {unfinished && (
-            <Button size="lg" className="bg-sidebar text-white hover:bg-sidebar/90" asChild>
+            <Button size="lg" asChild>
               <Link to={`/app/sessions/${unfinished.id}`}>{copy.resume}</Link>
             </Button>
           )}
           <Button
             size="lg"
-            className={unfinished ? 'border border-accent-foreground/40 bg-transparent text-accent-foreground shadow-none hover:bg-accent-foreground/10' : 'bg-sidebar text-white hover:bg-sidebar/90'}
+            className={unfinished ? 'border border-foreground/30 bg-transparent text-foreground hover:bg-foreground/5' : undefined}
             asChild
           >
             <Link to={canStart ? '/app/new' : '/app/upgrade'}>{canStart ? t('dashboard', 'newSession') : copy.upgrade}</Link>
@@ -313,7 +313,7 @@ const Dashboard = () => {
                 <div className="mt-8 flex flex-col gap-10 lg:flex-row lg:items-end lg:gap-16">
                   <div className="lg:w-72">
                     {average !== null && (
-                      <p className="font-display text-7xl font-extrabold leading-none tracking-tight tabular-nums text-foreground [font-stretch:112%]">
+                      <p className="font-display text-7xl font-semibold leading-none tracking-tight tabular-nums text-foreground">
                         {average.toFixed(1)}<span className="text-3xl">/10</span>
                       </p>
                     )}

@@ -41,7 +41,7 @@ export function ReviewHeader({ session, copy, canExport, onContinue }: {
         </div>
         <div className="flex flex-wrap gap-3">
           {session.status === 'IN_PROGRESS' && (
-            <Button variant="accent" className="h-11 text-sidebar" onClick={onContinue}>
+            <Button variant="accent" className="h-11" onClick={onContinue}>
               <Play aria-hidden />
               {copy.continue}
             </Button>

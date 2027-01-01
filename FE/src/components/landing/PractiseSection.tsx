@@ -24,16 +24,16 @@ export const PractiseSection = () => {
   }, []);
 
   return (
-    <section className="bg-sidebar py-20 text-sidebar-foreground lg:py-28">
+    <section className="bg-ink py-20 text-white/75 lg:py-28">
       <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-        <SectionTitle title={copy.practise} body={copy.practiseBody} className="[&_h2]:text-white" />
+        <SectionTitle title={copy.practise} body={copy.practiseBody} className="[&_h2]:text-white [&_p]:text-white/75" />
         <figure ref={figure} className="mt-14">
           <figcaption className="flex flex-wrap items-center gap-x-6 gap-y-1">
             {copy.sample}. {copy.roomCaption}
             <button
               type="button"
               onClick={() => setPlays(plays + 1)}
-              className="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 font-semibold text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marker motion-reduce:hidden"
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 font-semibold text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white motion-reduce:hidden"
             >
               <RotateCcw className="h-4 w-4" aria-hidden />
               {copy.replay}
@@ -49,12 +49,12 @@ export const PractiseSection = () => {
             <dl key={label}>
               <dt>{label}</dt>
               <dd className="mt-2">
-                <span className="font-display text-7xl font-extrabold leading-none tabular-nums tracking-tight text-white">{value}</span> {unit}
+                <span className="font-display text-7xl font-semibold leading-none tabular-nums tracking-tight text-white">{value}</span> {unit}
               </dd>
             </dl>
           ))}
           <p className="self-end text-pretty font-display text-2xl font-semibold leading-snug text-white sm:col-span-2 lg:col-span-1">
-            <span className="mb-2 block font-sans text-base font-normal text-sidebar-foreground">{copy.followUp}</span>
+            <span className="mb-2 block font-sans text-base font-normal text-white/75">{copy.followUp}</span>
             {copy.followUpSample}
           </p>
         </div>

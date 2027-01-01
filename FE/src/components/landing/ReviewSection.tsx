@@ -26,7 +26,7 @@ export const ReviewSection = () => {
             <p className="text-muted-foreground">{copy.sample}. {copy.roomCaption}</p>
             <p className="mt-4 text-pretty font-display text-[1.7rem] font-medium leading-[1.55] text-foreground sm:text-4xl sm:leading-[1.5]">
               {copy.answer.slice(0, start)}
-              {quote && <mark className="box-decoration-clone bg-marker px-1 text-sidebar">{quote}</mark>}
+              {quote && <mark className="box-decoration-clone bg-marker px-1 text-ink">{quote}</mark>}
               {copy.answer.slice(end)}
             </p>
             <p role="status" className="mt-8 max-w-xl text-pretty text-lg leading-8 text-foreground">{comment}</p>
@@ -43,7 +43,7 @@ export const ReviewSection = () => {
                   onClick={() => setSelected(index)}
                   className={cn(
                     'flex min-h-12 items-center justify-between gap-3 rounded-lg px-4 py-2 text-left font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground',
-                    index === selected ? 'bg-marker text-sidebar' : 'text-foreground hover:bg-muted',
+                    index === selected ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground',
                   )}
                 >
                   {name}

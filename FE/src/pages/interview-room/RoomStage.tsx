@@ -30,7 +30,7 @@ interface RoomStageProps {
 }
 
 const RECORDING_ENDS_SOON_SECONDS = 10;
-const primaryButton = 'w-full text-sidebar sm:w-auto sm:min-w-64';
+const primaryButton = 'w-full sm:w-auto sm:min-w-64';
 
 export function RoomStage({
   copy, sessionId, phase, mode, question, questionNumber, isLast, sessionLanguage, isLastMinute, capture,
@@ -74,7 +74,7 @@ export function RoomStage({
   return (
     <section
       className={cn(
-        'grid min-h-[calc(100svh-6rem-1px)] grid-rows-[auto_auto_1fr_auto] items-center gap-x-4 gap-y-6 rounded-2xl border border-sidebar-border bg-sidebar px-4 pt-6 text-center text-sidebar-foreground',
+        'dark grid min-h-[calc(100svh-6rem-1px)] grid-rows-[auto_auto_1fr_auto] items-center gap-x-4 gap-y-6 rounded-2xl border border-sidebar-border bg-sidebar px-4 pt-6 text-center text-sidebar-foreground',
         'sm:px-8 lg:min-h-[min(44rem,calc(100svh-7rem))] lg:pt-10',
         hasCamera ? 'grid-cols-[auto_minmax(0,1fr)] lg:grid-cols-[3fr_2fr] lg:gap-x-12' : 'grid-cols-1',
       )}

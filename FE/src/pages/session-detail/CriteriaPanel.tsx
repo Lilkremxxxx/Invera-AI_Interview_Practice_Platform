@@ -18,7 +18,7 @@ function Mention({ mention, copy, onShow }: { mention: CriterionMention; copy: R
           className="block min-h-11 w-full rounded-lg bg-muted px-4 py-3 text-left text-foreground hover:bg-accent/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <q className="[quotes:none]">{quote}</q>
-          <span className="mt-1 flex items-center gap-1 font-medium text-teal-800 underline underline-offset-4 dark:text-accent">
+          <span className="mt-1 flex items-center gap-1 font-medium text-foreground underline underline-offset-4">
             <CornerDownRight className="h-4 w-4 shrink-0" aria-hidden />
             {copy.seeInAnswer(copy.turn(turn))}
           </span>

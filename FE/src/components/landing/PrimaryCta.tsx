@@ -13,12 +13,12 @@ export function PrimaryCta() {
 
   return (
     <div>
-      <Button size="xl" className="w-full bg-sidebar text-white hover:bg-sidebar/90 focus-visible:ring-sidebar sm:w-auto" asChild>
+      <Button size="xl" className="w-full rounded-full sm:w-auto" asChild>
         <Link to={to}>
           {label}
         </Link>
       </Button>
-      {!isAuthenticated && <p className="mt-3 text-sm">{getLandingCopy(language).trialNote}</p>}
+      {!isAuthenticated && <p className="mt-3 text-sm text-muted-foreground">{getLandingCopy(language).trialNote}</p>}
     </div>
   );
 }

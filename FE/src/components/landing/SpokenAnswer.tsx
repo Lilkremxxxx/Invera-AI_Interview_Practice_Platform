@@ -27,7 +27,7 @@ export function SpokenAnswer({ text, fillers }: { text: string; fillers: string[
                 {barsFor(word).map((height, bar) => (
                   <span
                     key={bar}
-                    className={cn('w-[3px] shrink-0 rounded-full', filler ? 'bg-marker' : 'bg-accent')}
+                    className={cn('w-[3px] shrink-0 rounded-full', filler ? 'bg-marker' : 'bg-white/40')}
                     style={{ height: `${Math.round(height * 100)}%` }}
                   />
                 ))}

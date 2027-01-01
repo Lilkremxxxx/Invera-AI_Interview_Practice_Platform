@@ -113,8 +113,8 @@ export const AppSidebar = () => {
                     className={cn(
                       'flex min-h-11 items-center gap-3 rounded-lg px-3 font-medium transition-colors',
                       isCurrent(path)
-                        ? 'bg-sidebar-accent text-white [&>svg]:text-sidebar-primary'
-                        : 'text-sidebar-foreground/75 hover:bg-sidebar-accent/60 hover:text-white',
+                        ? 'bg-sidebar-accent text-sidebar-foreground [&>svg]:text-sidebar-primary'
+                        : 'text-sidebar-foreground/75 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground',
                       focusRing,
                     )}
                   >
@@ -139,7 +139,7 @@ export const AppSidebar = () => {
               </Avatar>
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium truncate">{user?.full_name || user?.email?.split('@')[0] || t('sidebar', 'user')}</p>
-                <p className="text-xs text-sidebar-foreground/60 truncate">{formatPlanLabel(user, language)}</p>
+                <p className="text-xs text-sidebar-foreground/75 truncate">{formatPlanLabel(user, language)}</p>
               </div>
             </div>
           )}
