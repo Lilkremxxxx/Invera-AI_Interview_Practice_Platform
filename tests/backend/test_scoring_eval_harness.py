@@ -279,8 +279,9 @@ def test_failed_call_is_excluded_not_reported_as_an_ai_score(run, tmp_path, live
     assert not list((tmp_path / "cache").glob("*.json"))
 
 
-def test_unusable_model_reply_is_excluded_too(run, tmp_path, live_model):
-    live_model("not json")
+@pytest.mark.parametrize("reply", ["not json", model_reply(7), model_reply("n/a")], ids=["not-json", "off-scale", "no-score"])
+def test_unusable_model_reply_is_excluded_too(run, tmp_path, live_model, reply):
+    live_model(reply)
     result, _ = run(write_jsonl(tmp_path / "data.jsonl", [make_row()]), "--call-llm")
     assert result["rows"][0]["path"] == "failed"
 
@@ -337,8 +338,8 @@ def test_product_fallback_after_a_readable_reply_is_excluded(run, tmp_path, live
     assert result["rows"][0]["ai_overall"] is None
 
 
-@pytest.mark.parametrize("score, odd", [(4, 0), (3.5, 1), (7, 1), ("n/a", 1)])
-def test_model_scores_outside_the_rubric_are_kept_and_counted(run, tmp_path, live_model, score, odd):
+@pytest.mark.parametrize("score, odd", [(4, 0), (3.5, 1)])
+def test_model_scores_between_whole_numbers_are_kept_and_counted(run, tmp_path, live_model, score, odd):
     live_model(model_reply(score))
     result, table = run(write_jsonl(tmp_path / "data.jsonl", [make_row()]), "--call-llm")
     assert result["rows"][0]["path"] == "model"

@@ -700,6 +700,16 @@ def _quick_summary(result: dict[str, Any], language: str) -> str:
 
 
 
+def _rubric_score(value: Any) -> float:
+    try:
+        score = float(value)
+    except (TypeError, ValueError, OverflowError):
+        score = 0.0
+    if isinstance(value, bool) or not 1 <= score <= 5:  # written this way round so that NaN fails too
+        raise ValueError("A criterion score is not a number from 1 to 5.")
+    return score
+
+
 def _normalize_model_response(content: str, request: ScoringRequest) -> dict[str, Any]:
     cleaned = content.strip()
     if cleaned.startswith("```"):
@@ -749,17 +759,12 @@ def _normalize_model_response(content: str, request: ScoringRequest) -> dict[str
         item["name"] = normalized_name
 
         score_val = item.get("score")
-        if score_val is not None:
-            if isinstance(score_val, str) and score_val.strip().lower() == "n/a":
-                item["score"] = "N/A"
-            else:
-                try:
-                    item["score"] = float(score_val)
-                    criteria_scores[normalized_name] = item["score"]
-                except (ValueError, TypeError):
-                    item["score"] = "N/A"
-        else:
+        if score_val is None or (isinstance(score_val, str) and score_val.strip().lower() == "n/a"):
             item["score"] = "N/A"
+        else:
+            # Not clamped: a model that answers 8 or 50 uses another scale, and clamping would make that a perfect 5.
+            item["score"] = _rubric_score(score_val)
+            criteria_scores[normalized_name] = item["score"]
 
         item["assessment"] = str(item.get("assessment") or "").strip()
         item["quote"] = str(item.get("quote") or "").strip()
@@ -768,6 +773,9 @@ def _normalize_model_response(content: str, request: ScoringRequest) -> dict[str
         item["missing"] = str(item.get("missing") or "").strip()
         normalized_criteria.append(item)
     result["criteria"] = normalized_criteria
+
+    if not criteria_scores.keys() & adjusted_weights.keys():
+        raise ValueError("The reply scores no rubric criterion.")
 
     # Recalculate score programmatically
     calculated_score = _calculate_overall_score(criteria_scores, adjusted_weights)

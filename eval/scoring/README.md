@@ -18,7 +18,7 @@ The product scores six criteria from 1 to 5. Python, not the model, turns them i
 2. cap it if the model raised a critical flag: `safety_violation` 4.0, `off_target` 5.0, `fabrication` 5.5, `core_error` 6.0;
 3. round to one decimal.
 
-The overall score is shown on a 0 to 10 scale, but a model-scored answer bottoms out at 2.0 when every criterion is at least 1, as the rubric says. The product does not enforce the 1 to 5 range on the model's reply, so the harness counts replies that break it and keeps them in the table, because users get those scores too. Answers under 15 words or made of random characters never reach the model. A guard gives them 0.0 to 2.5 and no criterion scores.
+The overall score is shown on a 0 to 10 scale, but a model-scored answer bottoms out at 2.0 when every criterion is at least 1, as the rubric says. A reply with a criterion score that is not a number from 1 to 5, or with no criterion score at all, is unusable: the product falls back to its keyword score and the harness excludes the answer. A fraction such as 3.5, or a left-out criterion, is accepted by the product, so the harness keeps those and counts them. Answers under 15 words or made of random characters never reach the model. A guard gives them 0.0 to 2.5 and no criterion scores.
 
 The harness calls the product's `score_answer` and reads the criterion scores as they pass through. It contains no copy of the rubric. The human overall score goes through the same product code from the human's own six scores and flags.
 
