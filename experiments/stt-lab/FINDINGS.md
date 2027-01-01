@@ -83,8 +83,12 @@ What this run does suggest, to be confirmed on real clips:
 
 ## 4. Traps when measuring
 
-- **Keep the browser window in front.** Windows moves a background browser to the efficiency cores and slows them: one unpinned run, not
-  kept, gave sherpa-onnx an RTF of 0.39 instead of 0.04. The result file records `tabWasHidden`, but not a covered window.
+- **Timings are unstable, so run everything twice.** Each smoke figure is a single run. Headless Chrome was several times slower in
+  some unpinned runs than in others; those files were overwritten, so no figure is given. During one slow run the load sat on the
+  efficiency cores, and pinning made the speed steady again, but the cause was not proven. Whisper `medium` on the server side also varied:
+  an earlier run, not kept, was clearly faster than the one in `server.json`.
+- Keep the browser window in front. The result file records `tabWasHidden`, but not a covered window.
+- The browser JSON files came from this page, driven by a small Playwright script and a core-pinning script kept outside the repository.
 - `peakMemory.wasmBytes` is the size of the WebAssembly memory. sherpa-onnx reserves 512 MB at start whether it needs it or not.
   `browserBytesAtEnd` is the browser's own figure. Chrome often does not answer within 15 s, so it is mostly `null`, and the one value for
   sherpa-onnx (39 MB) is clearly not the whole picture. For real memory, look at the browser's task manager.

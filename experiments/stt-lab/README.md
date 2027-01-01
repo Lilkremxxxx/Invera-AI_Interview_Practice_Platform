@@ -55,7 +55,8 @@ python server/measure_server_stt.py clips --candidates whisper-medium zipformer-
 ```
 
 `whisper-medium` downloads about 1.5 GB on first use and takes about 2 GB of RAM while it runs, so on the
-production machine pick a quiet hour. Without Node on that machine the scores stay empty; copy the JSON to one that
+production machine pick a quiet hour. It goes to the Hugging Face cache, wherever `HF_HUB_CACHE` or `HF_HOME` points.
+`zipformer-vi` reads `models/`, so copy that folder over if the server cannot run `fetch.mjs`. Without Node on that machine the scores stay empty; copy the JSON to one that
 has it and run `node lib/score.mjs results/server-minipc.json`.
 
 `phowhisper-small` needs a one-time conversion, because VinAI only publishes the PyTorch weights and asks for a
