@@ -80,7 +80,8 @@ export function summarizeTelemetry(
     smileRatio: finalSmileRatio,
     slouchRatio: totalFrames ? Math.round((slouchCount / totalFrames) * 100) / 100 : 0.0,
     handGestures,
-    fidgetRatio: totalFrames ? Math.round(Math.min(totalPositionDiff * 15, 100)) / 100 : 0.0,
+    // shortcut: 30 was 15 at 20 analyses a second; at 8 a second the same movement adds up to about half. Not calibrated on real people.
+    fidgetRatio: totalFrames ? Math.round(Math.min(totalPositionDiff * 30, 100)) / 100 : 0.0,
     happyRatio: totalFrames ? Math.round((happyCount / totalFrames) * 100) / 100 : 0.0,
     stressedRatio: totalFrames ? Math.round((stressedCount / totalFrames) * 100) / 100 : 0.0,
     neutralRatio: totalFrames ? Math.round((neutralCount / totalFrames) * 100) / 100 : 1.0,

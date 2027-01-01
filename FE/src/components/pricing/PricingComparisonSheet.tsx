@@ -28,6 +28,7 @@ type ComparisonRow = {
   emphasized?: boolean;
 };
 
+// Each row matches a rule the backend enforces (plans.py, scoring.py, sessions.py), or a feature every plan has.
 const comparisonRows: ComparisonRow[] = [
   {
     key: 'price',
@@ -42,22 +43,12 @@ const comparisonRows: ComparisonRow[] = [
   },
   {
     key: 'sessions',
-    label: { vi: 'Số phiên phỏng vấn / tháng', en: 'Sessions / month' },
+    label: { vi: 'Số phiên mỗi 30 ngày', en: 'Sessions every 30 days' },
     values: {
-      free: { vi: '1 phiên', en: '1 session' },
+      free: { vi: '1 phiên, một lần', en: '1 session, once' },
       basic: { vi: '5 phiên', en: '5 sessions' },
       pro: { vi: '8 phiên', en: '8 sessions' },
       premium: { vi: '12 phiên', en: '12 sessions' },
-    },
-  },
-  {
-    key: 'tokens',
-    label: { vi: 'Tokens / phiên', en: 'Tokens / session' },
-    values: {
-      free: { vi: '7.8k', en: '7.8k' },
-      basic: { vi: '7.8k', en: '7.8k' },
-      pro: { vi: '10.8k', en: '10.8k' },
-      premium: { vi: '10.8k', en: '10.8k' },
     },
   },
   {
@@ -72,7 +63,7 @@ const comparisonRows: ComparisonRow[] = [
   },
   {
     key: 'camera',
-    label: { vi: 'AI camera interview', en: 'AI camera interview' },
+    label: { vi: 'Luyện phỏng vấn có camera và micro', en: 'Interview practice with camera and microphone' },
     values: {
       free: { vi: '✓', en: '✓' },
       basic: { vi: '✓', en: '✓' },
@@ -81,50 +72,30 @@ const comparisonRows: ComparisonRow[] = [
     },
   },
   {
-    key: 'role-level',
-    label: { vi: 'Chọn vai trò & cấp độ', en: 'Role & level selection' },
+    key: 'questions',
+    label: { vi: 'Chọn vị trí, cấp độ; câu hỏi hành vi và kỹ thuật', en: 'Choice of role and level, behavioral and technical questions' },
     values: {
-      free: { vi: 'Cơ bản', en: 'Basic' },
+      free: { vi: '✓', en: '✓' },
       basic: { vi: '✓', en: '✓' },
       pro: { vi: '✓', en: '✓' },
       premium: { vi: '✓', en: '✓' },
     },
   },
   {
-    key: 'behavioral',
-    label: { vi: 'Câu hỏi hành vi', en: 'Behavioral questions' },
+    key: 'resume',
+    label: { vi: 'Một vài câu hỏi theo CV đã tải lên', en: 'A few questions based on your resume' },
     values: {
-      free: { vi: '—', en: '—' },
+      free: { vi: '✓', en: '✓' },
       basic: { vi: '✓', en: '✓' },
       pro: { vi: '✓', en: '✓' },
       premium: { vi: '✓', en: '✓' },
     },
   },
   {
-    key: 'technical',
-    label: { vi: 'Câu hỏi kỹ thuật', en: 'Technical questions' },
+    key: 'score',
+    label: { vi: 'Điểm, tóm tắt và mức theo từng tiêu chí', en: 'Score, summary and a level for each criterion' },
     values: {
-      free: { vi: '—', en: '—' },
-      basic: { vi: '✓', en: '✓' },
-      pro: { vi: '✓', en: '✓' },
-      premium: { vi: '✓', en: '✓' },
-    },
-  },
-  {
-    key: 'rubric',
-    label: { vi: 'Chấm điểm theo rubric', en: 'Rubric scoring' },
-    values: {
-      free: { vi: 'Cơ bản', en: 'Basic' },
-      basic: { vi: '✓', en: '✓' },
-      pro: { vi: '✓', en: '✓' },
-      premium: { vi: '✓', en: '✓' },
-    },
-  },
-  {
-    key: 'summary',
-    label: { vi: 'Báo cáo tóm tắt phiên', en: 'Session summary report' },
-    values: {
-      free: { vi: 'Ngắn', en: 'Short' },
+      free: { vi: '✓', en: '✓' },
       basic: { vi: '✓', en: '✓' },
       pro: { vi: '✓', en: '✓' },
       premium: { vi: '✓', en: '✓' },
@@ -132,17 +103,17 @@ const comparisonRows: ComparisonRow[] = [
   },
   {
     key: 'history',
-    label: { vi: 'Lịch sử phiên', en: 'Session history' },
+    label: { vi: 'Lịch sử và tiến độ qua các buổi', en: 'History and progress across sessions' },
     values: {
-      free: { vi: '—', en: '—' },
-      basic: { vi: '30 ngày', en: '30 days' },
-      pro: { vi: 'Không giới hạn', en: 'Unlimited' },
-      premium: { vi: 'Không giới hạn', en: 'Unlimited' },
+      free: { vi: '✓', en: '✓' },
+      basic: { vi: '✓', en: '✓' },
+      pro: { vi: '✓', en: '✓' },
+      premium: { vi: '✓', en: '✓' },
     },
   },
   {
-    key: 'compare',
-    label: { vi: 'So sánh điểm giữa các phiên', en: 'Compare scores between sessions' },
+    key: 'evidence',
+    label: { vi: 'Câu trích, nhận xét và phần còn thiếu theo tiêu chí', en: 'Quote, comment and what is missing for each criterion' },
     values: {
       free: { vi: '—', en: '—' },
       basic: { vi: '✓', en: '✓' },
@@ -151,8 +122,18 @@ const comparisonRows: ComparisonRow[] = [
     },
   },
   {
-    key: 'analytics',
-    label: { vi: 'Phân tích hiệu suất chi tiết', en: 'Detailed performance analysis' },
+    key: 'qna',
+    label: { vi: 'Hỏi đáp với AI (QnA)', en: 'Questions and answers with AI (QnA)' },
+    values: {
+      free: { vi: '—', en: '—' },
+      basic: { vi: '✓', en: '✓' },
+      pro: { vi: '✓', en: '✓' },
+      premium: { vi: '✓', en: '✓' },
+    },
+  },
+  {
+    key: 'advice',
+    label: { vi: 'Điểm mạnh, việc nên sửa trước, khung trả lời tốt hơn', en: 'Strengths, what to fix first, a stronger outline' },
     values: {
       free: { vi: '—', en: '—' },
       basic: { vi: '—', en: '—' },
@@ -161,8 +142,8 @@ const comparisonRows: ComparisonRow[] = [
     },
   },
   {
-    key: 'progress',
-    label: { vi: 'Bảng theo dõi tiến độ', en: 'Progress dashboard' },
+    key: 'live',
+    label: { vi: 'Phỏng vấn trực tiếp với giọng nói AI', en: 'Live interview with an AI voice' },
     values: {
       free: { vi: '—', en: '—' },
       basic: { vi: '—', en: '—' },
@@ -171,112 +152,12 @@ const comparisonRows: ComparisonRow[] = [
     },
   },
   {
-    key: 'advanced-feedback',
-    label: { vi: 'Phản hồi có cấu trúc nâng cao', en: 'Advanced structured feedback' },
+    key: 'export',
+    label: { vi: 'Xuất báo cáo PDF và DOCX', en: 'PDF and DOCX export' },
     values: {
       free: { vi: '—', en: '—' },
       basic: { vi: '—', en: '—' },
       pro: { vi: '✓', en: '✓' },
-      premium: { vi: '✓', en: '✓' },
-    },
-  },
-  {
-    key: 'pdf',
-    label: { vi: 'Xuất báo cáo PDF', en: 'PDF export' },
-    values: {
-      free: { vi: '—', en: '—' },
-      basic: { vi: '—', en: '—' },
-      pro: { vi: '✓', en: '✓' },
-      premium: { vi: '✓', en: '✓' },
-    },
-  },
-  {
-    key: 'adaptive',
-    label: { vi: 'AI điều chỉnh độ khó', en: 'Adaptive AI difficulty' },
-    values: {
-      free: { vi: '—', en: '—' },
-      basic: { vi: '—', en: '—' },
-      pro: { vi: '✓', en: '✓' },
-      premium: { vi: '✓', en: '✓' },
-    },
-  },
-  {
-    key: 'company-packs',
-    label: { vi: 'Bộ câu hỏi theo công ty', en: 'Company question packs' },
-    values: {
-      free: { vi: '—', en: '—' },
-      basic: { vi: '—', en: '—' },
-      pro: { vi: '✓', en: '✓' },
-      premium: { vi: '✓', en: '✓' },
-    },
-  },
-  {
-    key: 'mentor-hybrid',
-    label: { vi: 'Phỏng vấn kết hợp AI + mentor', en: 'Hybrid AI + mentor interview' },
-    values: {
-      free: { vi: '—', en: '—' },
-      basic: { vi: '—', en: '—' },
-      pro: { vi: '—', en: '—' },
-      premium: { vi: '✓', en: '✓' },
-    },
-  },
-  {
-    key: 'mentor-observe',
-    label: { vi: 'Mentor quan sát và can thiệp khi cần', en: 'Mentor observation and intervention' },
-    values: {
-      free: { vi: '—', en: '—' },
-      basic: { vi: '—', en: '—' },
-      pro: { vi: '—', en: '—' },
-      premium: { vi: '✓', en: '✓' },
-    },
-  },
-  {
-    key: 'qualitative-feedback',
-    label: { vi: 'Phản hồi định tính thời gian thực', en: 'Real-time qualitative feedback' },
-    values: {
-      free: { vi: '—', en: '—' },
-      basic: { vi: '—', en: '—' },
-      pro: { vi: '—', en: '—' },
-      premium: { vi: '✓', en: '✓' },
-    },
-  },
-  {
-    key: 'personalized-strategy',
-    label: { vi: 'Chiến lược cải thiện cá nhân hóa', en: 'Personalized improvement strategy' },
-    values: {
-      free: { vi: '—', en: '—' },
-      basic: { vi: '—', en: '—' },
-      pro: { vi: '—', en: '—' },
-      premium: { vi: '✓', en: '✓' },
-    },
-  },
-  {
-    key: 'resume-tailored',
-    label: { vi: 'Tùy chỉnh câu hỏi theo CV', en: 'Resume-tailored questions' },
-    values: {
-      free: { vi: '—', en: '—' },
-      basic: { vi: '—', en: '—' },
-      pro: { vi: '—', en: '—' },
-      premium: { vi: '✓', en: '✓' },
-    },
-  },
-  {
-    key: 'readiness',
-    label: { vi: 'Đánh giá sẵn sàng phỏng vấn', en: 'Interview readiness assessment' },
-    values: {
-      free: { vi: '—', en: '—' },
-      basic: { vi: '—', en: '—' },
-      pro: { vi: '—', en: '—' },
-      premium: { vi: '✓', en: '✓' },
-    },
-  },
-  {
-    key: 'priority',
-    label: { vi: 'Lên lịch ưu tiên', en: 'Priority scheduling' },
-    values: {
-      free: { vi: '—', en: '—' },
-      basic: { vi: '—', en: '—' },
-      pro: { vi: '—', en: '—' },
       premium: { vi: '✓', en: '✓' },
     },
   },
@@ -288,10 +169,6 @@ const columnGlow: Record<PricingPlanId, string> = {
   pro: 'bg-sky-50/80 dark:bg-sky-950/25',
   premium: 'bg-amber-50/80 dark:bg-amber-950/25',
 };
-
-function formatTokens(value: number | string): string {
-  return typeof value === 'number' ? value.toFixed(1) : value;
-}
 
 export function PricingComparisonSheet({
   language,
@@ -332,47 +209,11 @@ export function PricingComparisonSheet({
       } as ComparisonRow;
     }
 
-    if (row.key === 'extra-session') {
-      return {
-        ...row,
-        values: {
-          free: {
-            vi: billingPeriod === 'year' ? 'Không hỗ trợ' : '35.000đ/phiên',
-            en: billingPeriod === 'year' ? 'Not available' : '35,000 VND/session',
-          },
-          basic: {
-            vi: billingPeriod === 'year' ? '28.000đ/phiên' : '35.000đ/phiên',
-            en: billingPeriod === 'year' ? '28,000 VND/session' : '35,000 VND/session',
-          },
-          pro: {
-            vi: billingPeriod === 'year' ? '28.000đ/phiên' : '30.000đ/phiên',
-            en: billingPeriod === 'year' ? '28,000 VND/session' : '30,000 VND/session',
-          },
-          premium: {
-            vi: billingPeriod === 'year' ? '—' : '28.000đ/phiên',
-            en: billingPeriod === 'year' ? '—' : '28,000 VND/session',
-          },
-        },
-      } as ComparisonRow;
-    }
-
-    if (row.key === 'tokens') {
-      return {
-        ...row,
-        values: {
-          free: { vi: formatTokens(7.8), en: formatTokens(7.8) },
-          basic: { vi: formatTokens(7.8), en: formatTokens(7.8) },
-          pro: { vi: formatTokens(10.8), en: formatTokens(10.8) },
-          premium: { vi: formatTokens(10.8), en: formatTokens(10.8) },
-        },
-      } as ComparisonRow;
-    }
-
     return row;
   });
 
-  const summaryRowKeys = new Set(['price', 'sessions', 'tokens', 'extra-session']);
-  const mobileHighlightRows = localizedRows.filter((row) => !summaryRowKeys.has(row.key)).slice(0, 8);
+  const summaryRowKeys = new Set(['price', 'sessions', 'extra-session']);
+  const mobileHighlightRows = localizedRows.filter((row) => !summaryRowKeys.has(row.key));
   const mobileSummaryRows = localizedRows.filter((row) => summaryRowKeys.has(row.key));
 
   return (
@@ -455,7 +296,7 @@ export function PricingComparisonSheet({
                 <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
                   {language === 'vi' ? 'Điểm nổi bật' : 'Highlights'}
                 </p>
-                <div className="hidden grid-cols-1 gap-2 sm:grid">
+                <div className="grid grid-cols-1 gap-2">
                   {mobileHighlightRows.map((row) => {
                     const value = row.values[plan.id as PricingPlanId][language];
                     return (
@@ -473,11 +314,6 @@ export function PricingComparisonSheet({
                       </span>
                     );
                   })}
-                </div>
-                <div className="sm:hidden text-[11px] text-muted-foreground">
-                  {language === 'vi'
-                    ? 'Vuốt lên để xem chi tiết đầy đủ.'
-                    : 'Swipe up to view the full detail list.'}
                 </div>
               </div>
 
@@ -570,7 +406,7 @@ export function PricingComparisonSheet({
           <tbody>
             {localizedRows.map((row) => (
               <tr key={row.key} className={row.emphasized ? 'bg-accent/5' : ''}>
-                <th className="sticky left-0 z-10 border-b border-border bg-card px-5 py-4 text-left text-sm font-medium text-foreground">
+                <th scope="row" className="sticky left-0 z-10 border-b border-border bg-card px-5 py-4 text-left text-sm font-medium text-foreground">
                   {row.label[language]}
                 </th>
                 {displayedPlans.map((plan) => {

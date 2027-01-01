@@ -393,7 +393,7 @@ describe("WebcamTelemetry", () => {
           "avgTensionScore": 0.05,
           "blinkRatio": 0.15,
           "bodyPostureScore": 0.83,
-          "fidgetRatio": 0.03,
+          "fidgetRatio": 0.07,
           "fillerWordsCount": 0,
           "gazeRatio": 0.83,
           "handGestures": 2,

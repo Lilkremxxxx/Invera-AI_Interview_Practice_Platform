@@ -3,43 +3,49 @@ import { useLanguage } from '@/contexts/LanguageContext';
 
 const About = () => {
   const { language } = useLanguage();
+  const vi = language === 'vi';
 
   const copy = {
-    eyebrow: language === 'vi' ? 'Công ty' : 'Company',
-    title: language === 'vi' ? 'Chúng tôi xây Invera để biến luyện phỏng vấn thành một hệ thống rõ ràng hơn' : 'We built Invera to make interview practice feel measurable, clear, and repeatable',
-    description:
-      language === 'vi'
-        ? 'Invera tập trung vào sinh viên năm cuối, fresher và người đi làm giai đoạn đầu sự nghiệp tại Việt Nam. Chúng tôi muốn thay cảm giác luyện phỏng vấn mơ hồ bằng một workflow có cấu trúc, có phản hồi, và có tiến độ nhìn thấy được.'
-        : 'Invera focuses on final-year students, fresh graduates, and early-career candidates in Vietnam. The product replaces vague interview prep with a structured workflow, measurable feedback, and visible progress.',
-    principlesTitle: language === 'vi' ? 'What we optimize for' : 'What we optimize for',
+    eyebrow: vi ? 'Giới thiệu' : 'About',
+    title: vi ? 'Tập phỏng vấn bằng giọng nói, xem lại bằng chữ' : 'Practise interviews out loud, review them in writing',
+    description: vi
+      ? 'Invera dành cho sinh viên năm cuối và người mới đi làm tại Việt Nam. Dự án bắt đầu từ một đồ án nhóm ở đại học.'
+      : 'Invera is for final-year students and people early in their career in Vietnam. It began as a university team project.',
+    principlesTitle: vi ? 'Cách Invera làm việc' : 'How Invera works',
     principles: [
       {
-        title: language === 'vi' ? 'Role-specific practice' : 'Role-specific practice',
-        body:
-          language === 'vi'
-            ? 'Mỗi buổi luyện cần bám vào vai trò, cấp độ và loại câu hỏi mà người dùng thực sự sắp gặp.'
-            : 'Practice should reflect the role, level, and interview style the candidate is actually preparing for.',
+        title: vi ? 'Câu hỏi theo vị trí' : 'Questions for the role',
+        body: vi
+          ? 'Bạn chọn ngành, vị trí và cấp độ. Nếu bạn tải CV lên, một vài câu hỏi sẽ dựa vào CV đó.'
+          : 'You choose the field, the role and the level. If you upload a resume, a few questions are based on it.',
       },
       {
-        title: language === 'vi' ? 'Structured feedback' : 'Structured feedback',
-        body:
-          language === 'vi'
-            ? 'Người dùng cần biết họ mạnh ở đâu, yếu ở đâu và nên cải thiện gì trước tiên.'
-            : 'Candidates need to know what is strong, what is weak, and what to improve first.',
+        title: vi ? 'Điểm có căn cứ' : 'Scores you can check',
+        body: vi
+          ? 'AI chấm theo sáu tiêu chí. Từ gói Basic, nhận xét có thể kèm câu bạn đã nói, và hệ thống kiểm tra rằng câu đó có thật trong câu trả lời.'
+          : 'AI rates six criteria. From the Basic plan, a comment can come with the sentence you said, and the system checks that the sentence really is in your answer.',
       },
       {
-        title: language === 'vi' ? 'Affordable access' : 'Affordable access',
-        body:
-          language === 'vi'
-            ? 'Giá trị của Invera chỉ hợp lý khi người dùng Việt Nam có thể vào thử nhanh và nâng cấp dần khi cần.'
-            : 'The product only works if Vietnamese candidates can try it quickly and upgrade only when it becomes useful.',
+        title: vi ? 'Điểm để luyện, không để tuyển' : 'For practice, not for hiring',
+        body: vi
+          ? 'AI có thể chấm sai. Hãy dùng điểm để biết nên tập gì tiếp. Điểm không dự đoán kết quả tuyển dụng.'
+          : 'AI can get a score wrong. Use it to decide what to practise next. It does not predict a hiring decision.',
       },
     ],
-    todayTitle: language === 'vi' ? 'What exists today' : 'What exists today',
-    todayItems:
-      language === 'vi'
-        ? ['Email/password auth + email verification', 'Free-trial session limit for non-admin users', 'DeepSeek-backed scoring and structured feedback', 'Admin invite flow, question bank, and payment sandbox']
-        : ['Email/password auth plus verification', 'Free-trial session limits for non-admin users', 'DeepSeek-backed scoring and structured feedback', 'Admin invite flow, question bank, and payment sandbox'],
+    todayTitle: vi ? 'Hiện đã có' : 'Available today',
+    todayItems: vi
+      ? [
+          'Luyện phỏng vấn bằng tiếng Việt hoặc tiếng Anh, có camera và micro',
+          'Chuyển giọng nói thành chữ trên máy chủ của Invera',
+          'Điểm, nhận xét và tiến độ qua các buổi luyện',
+          'Phỏng vấn trực tiếp với giọng nói AI và xuất PDF, DOCX ở gói Pro và Premium',
+        ]
+      : [
+          'Interview practice in Vietnamese or English, with a camera and a microphone',
+          'Speech turned into text on the Invera server',
+          'Scores, comments and progress across your sessions',
+          'Live interviews with an AI voice, and PDF and DOCX export, on Pro and Premium',
+        ],
   };
 
   return (

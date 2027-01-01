@@ -24,6 +24,18 @@ docker stop invera-restore-drill                                 # deletes the c
 
 The dump holds personal data. Recordings that are still waiting live outside the database, in `private_uploads/interview-jobs/`.
 
+### Daily backup
+
+A systemd user timer, `invera-backup.timer`, runs `scripts/backup_db.sh` every night. Like the other machine scripts it is not in this repository. It writes to `~/backups/invera`, checks that the dump can be read before it keeps it, and deletes dumps older than 14 days. The privacy page names these 14 days, so change both together.
+
+```bash
+systemctl --user list-timers invera-backup.timer   # next and last run
+systemctl --user start invera-backup.service       # a backup now
+journalctl --user -u invera-backup.service -n 20   # result
+```
+
+Not covered: avatars and resume files in `uploads/` and `private_uploads/`, and a copy on another disk or machine. Nothing sends an alert when a run fails.
+
 **Drill, 2027-01-01:** a dump was restored in 5 s. All 35 tables came back, and every table had the same number of rows as production except `schema_migrations`, because the dump was older than two migrations.
 
 ## Release

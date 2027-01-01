@@ -37,6 +37,12 @@ describe("summarizeTelemetry", () => {
     expect(summarizeTelemetry(history, silent, 0, 0)).toMatchObject({ fidgetRatio: 1, blinkRatio: 0.15 });
   });
 
+  it("rates the same movement as before analyses went from 20 to 8 a second", () => {
+    // 0.01 per step: the sum at 8 a second is half of what 20 a second gave, and the ratio has to match the old 15 * sum.
+    const history = Array.from({ length: 81 }, (_, i) => frame({ shoulderPos: { x: 0.5 + (i % 2) * 0.01, y: 0.5 } }));
+    expect(summarizeTelemetry(history, silent, 0, 0).fidgetRatio).toBe(0.24);
+  });
+
   it.each([
     [0, 55], [60, 60], [69, 60], [70, 67], [89, 67], [90, 75], [140, 75], [141, 67], [165, 67], [166, 60],
   ])("scores a pace of %i wpm as %i", (speechWpm, expected) => {
