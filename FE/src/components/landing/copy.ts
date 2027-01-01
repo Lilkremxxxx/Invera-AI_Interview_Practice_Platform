@@ -18,13 +18,13 @@ export const getLandingCopy = (language: LandingLanguage) => {
     roomQuestion: vi
       ? 'Kể về một lần nhóm của bạn bị trễ hạn. Bạn đã làm gì?'
       : 'Tell me about a time your team was running late. What did you do?',
-    roomListening: vi ? 'Invera đang nghe' : 'Invera is listening',
     roomCaption: vi ? 'Lời bạn nói' : 'Your words',
     roomScore: vi ? 'Điểm câu này' : 'Score for this answer',
+    replay: vi ? 'Phát lại' : 'Replay',
 
     answer: vi
-      ? 'Nhóm em bị trễ ba ngày so với kế hoạch. Em liệt kê lại từng việc thì thấy phần thu thập dữ liệu chiếm nhiều thời gian nhất. Kết quả là nhóm nộp đúng hạn.'
-      : 'We were three days behind the plan. I listed every task and saw that collecting the data took the most time. In the end we delivered on time.',
+      ? 'Dạ, nhóm em bị trễ ba ngày so với kế hoạch. Em liệt kê lại từng việc thì thấy phần thu thập dữ liệu chiếm nhiều thời gian nhất. Kết quả là nhóm nộp đúng hạn.'
+      : 'Um, we were three days behind the plan. I basically listed every task and, uh, saw that collecting the data took the most time. In the end we delivered on time.',
     quote: vi ? '“Kết quả là nhóm nộp đúng hạn”' : '“In the end we delivered on time”',
 
     beats: vi ? 'Một buổi luyện có ba bước' : 'A session has three steps',
@@ -39,6 +39,8 @@ export const getLandingCopy = (language: LandingLanguage) => {
       : 'You speak, Invera records. After an answer you may get one more question, based on what you just said.',
     followUp: vi ? 'Câu hỏi thêm' : 'Follow-up',
     followUpSample: vi ? 'Bạn đã bỏ bớt việc nào để kịp hạn?' : 'Which task did you drop to make the deadline?',
+    // The words the backend counts as fillers in `answer` (the word lists are in app/api/endpoints/sessions.py).
+    fillers: vi ? ['dạ', 'thì', 'là'] : ['um', 'basically', 'uh'],
     indicators: vi
       ? [['Tốc độ nói', '124', 'từ/phút'], ['Từ đệm', '3', 'lần']]
       : [['Pace', '124', 'words/min'], ['Filler words', '3', 'times']],
@@ -46,7 +48,12 @@ export const getLandingCopy = (language: LandingLanguage) => {
     reviewBody: vi
       ? 'Mỗi tiêu chí có mức đánh giá. Từ gói Basic, bạn thấy cả câu mình đã nói làm căn cứ. Bấm vào câu trích để xem nó nằm ở đâu trong câu trả lời.'
       : 'Each criterion gets a level. From the Basic plan you also see the sentence it rests on. Select the quote to see where it sits in your answer.',
-    criterion: vi ? 'Giải pháp/kết luận/khuyến nghị' : 'Solution & Recommendation',
+    criteria: (vi
+      ? [['Hiểu vấn đề và bối cảnh', 'strong'], ['Độ chính xác nội dung', 'mixed'], ['Lập luận và bằng chứng', 'strong'], ['Giải pháp và khuyến nghị', 'mixed'], ['Khả thi và quản trị rủi ro', 'weak'], ['Giao tiếp', 'strong']]
+      : [['Problem understanding and context', 'strong'], ['Domain knowledge and accuracy', 'mixed'], ['Reasoning and analysis', 'strong'], ['Solution and recommendation', 'mixed'], ['Feasibility and risk', 'weak'], ['Communication', 'strong']]
+    ) as [string, 'strong' | 'mixed' | 'weak'][],
+    /** Index in `criteria` of the one the quote belongs to. */
+    quotedCriterion: 3,
     criterionComment: vi ? 'Có kết quả. Thêm một con số thì câu trả lời sẽ chắc hơn.' : 'There is a result. A number would make the answer stronger.',
     showQuote: vi ? 'Xem trong câu trả lời' : 'See it in the answer',
 

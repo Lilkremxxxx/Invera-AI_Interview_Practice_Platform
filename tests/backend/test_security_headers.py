@@ -81,7 +81,7 @@ def test_the_files_that_load_models_and_fonts_name_no_url_the_csp_blocks():
     hook = (FRONTEND / "src/components/interview/telemetry/use-mediapipe-models.ts").read_text(encoding="utf-8")
     index = (FRONTEND / "index.html").read_text(encoding="utf-8")
     css = (FRONTEND / "src/index.css").read_text(encoding="utf-8")
-    assert hook.count(".task?url'") == 2 and hook.count(".wasm?url'") == 2 and css.count(".woff2')") == 3
+    assert hook.count(".task?url'") == 2 and hook.count(".wasm?url'") == 2 and css.count(".woff2')") == 5
     for source in (hook, index, css):
         assert _blocked_urls(source) == []
     assert SELF_HOSTED_MARKER in index  # without it the backend keeps the old policy
