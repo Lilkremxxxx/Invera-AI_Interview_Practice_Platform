@@ -41,7 +41,7 @@ export const CompactPreview = ({
     {status === 'ready' && (
       <Button
         variant="ghost"
-        className="mt-1 h-11 w-full hover:bg-sidebar-accent hover:text-white focus-visible:bg-sidebar-accent focus-visible:text-white"
+        className="mt-1 h-11 w-full hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:bg-sidebar-accent focus-visible:text-sidebar-foreground"
         onClick={onStop}
         disabled={isRecording}
       >

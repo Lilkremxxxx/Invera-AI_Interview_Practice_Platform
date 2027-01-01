@@ -27,7 +27,7 @@ export const RolesSection = () => {
               {levels.map((level, index) => (
                 <li
                   key={level.id}
-                  className="flex min-w-0 flex-1 items-end rounded-t-xl bg-background p-2 text-xs font-semibold text-foreground sm:p-3 sm:text-base"
+                  className="flex min-w-0 flex-1 items-end rounded-t-xl bg-foreground/10 p-2 text-xs font-semibold text-foreground sm:p-3 sm:text-base"
                   style={{ height: `${3.5 + index * 1.5}rem` }}
                 >
                   {level.name[language]}

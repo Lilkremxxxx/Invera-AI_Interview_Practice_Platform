@@ -92,7 +92,7 @@ export function RoomStage({
         {/* Off from the moment Record is pressed, or the microphone would hear it. */}
         <Button
           variant="outline"
-          className="mt-3 h-11 border-sidebar-foreground/60 bg-transparent hover:bg-sidebar-accent hover:text-white"
+          className="mt-3 h-11 border-sidebar-foreground/60 bg-transparent hover:bg-sidebar-accent hover:text-sidebar-foreground"
           disabled={!question || isRecording || isFinishing || phase === 'opening'}
           onClick={isReading ? reader.stop : () => void reader.play()}
         >
