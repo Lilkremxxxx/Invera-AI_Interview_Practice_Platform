@@ -275,6 +275,53 @@ def test_a_run_that_lost_its_job_writes_nothing(db, services, monkeypatch):
     assert services["follow_up"] == 0
 
 
+def test_recording_the_main_answer_again_gives_an_unanswered_follow_up(client, db, services, monkeypatch):
+    async def generate(**kwargs):
+        return {"follow_up_question_text": f"Question {len(services['score'])}?", "follow_up_style": "clarify"}
+
+    monkeypatch.setattr(sessions, "_upsert_follow_up_question", UPSERT_FOLLOW_UP)
+    monkeypatch.setattr(sessions, "generate_follow_up_question", generate)
+    _post_voice(client, b"first take")
+    [answer_id] = db.jobs
+    _run(db, answer_id)
+    db.jobs[answer_id].update(status="done")
+    unanswered = {
+        "answer_text": "", "score": 0.0, "score_source": None, "feedback": "", "telemetry_data": None, "answered_at": None
+    }
+    assert db.follow_up_rows[answer_id] == {"question_text": "Question 1?", **unanswered}
+    db.follow_up_rows[answer_id].update(
+        answer_text="Because of latency", score=7.0, score_source="model", feedback="Good", telemetry_data="{}", answered_at=1.0
+    )
+
+    _post_voice(client, b"second take")
+    _run(db, answer_id)
+
+    assert db.follow_up_rows[answer_id] == {"question_text": "Question 2?", **unanswered}
+
+
+def test_a_second_take_that_cannot_be_transcribed_drops_the_follow_up_of_the_first(client, db, services, monkeypatch):
+    async def generate(**kwargs):
+        return {"follow_up_question_text": "Why?", "follow_up_style": "clarify"}
+
+    def broken(**kwargs):
+        raise subprocess.CalledProcessError(1, "whisper-cli")
+
+    monkeypatch.setattr(sessions, "_upsert_follow_up_question", UPSERT_FOLLOW_UP)
+    monkeypatch.setattr(sessions, "generate_follow_up_question", generate)
+    _post_voice(client, b"first take")
+    [answer_id] = db.jobs
+    _run(db, answer_id)
+    db.jobs[answer_id].update(status="done")
+    db.follow_up_rows[answer_id].update(answer_text="Because of latency", score=7.0, score_source="model")
+
+    monkeypatch.setattr(sessions, "transcribe_audio_bytes", broken)
+    _post_voice(client, b"second take")
+    _run(db, answer_id)
+
+    assert db.answers[answer_id]["score_source"] == "error"
+    assert db.follow_up_rows == {}
+
+
 def test_a_replaced_run_does_not_write_its_follow_up_on_the_new_answer(client, db, services, monkeypatch):
     monkeypatch.setattr(sessions, "_upsert_follow_up_question", UPSERT_FOLLOW_UP)
     _post_voice(client)
@@ -331,16 +378,30 @@ def test_a_replaced_answer_loses_the_source_of_its_old_score_and_a_repeat_keeps_
     assert answer["score_source"] is None
 
 
-def test_a_speech_error_keeps_todays_visible_result(db, services, monkeypatch):
+@pytest.mark.parametrize("kind", ["voice", "video"])
+def test_a_failed_transcription_is_our_error_not_a_scored_answer(db, services, monkeypatch, kind):
     def broken(**kwargs):
         raise subprocess.CalledProcessError(1, "whisper-cli")
 
+    async def cleanup(**kwargs):
+        pytest.fail("there is no transcript to correct")
+
     monkeypatch.setattr(sessions, "transcribe_audio_bytes", broken)
-    answer_id = _add_recording(db)
+    monkeypatch.setattr(sessions, "_cleanup_transcript_for_question", cleanup)
+    telemetry = {"recordingDurationSec": 60, "speakingPace": 0, "fillerWordsCount": 0}
+    answer_id = _add_recording(db, kind, answer={"telemetry_data": json.dumps(telemetry)})
 
     _run(db, answer_id)
+    # The process can die between the stored result and the end of the job.
+    db.jobs[answer_id].update(available_at=0)
+    _run(db, answer_id)
 
-    assert db.answers[answer_id]["answer_text"] == "[Lỗi STT]"
+    answer = db.answers[answer_id]
+    # The review page knows both texts as a failure.
+    assert (answer["answer_text"], answer["feedback"]) == ("[Lỗi STT]", "Lỗi xử lý.")
+    assert (answer["score"], answer["score_source"]) == (0, "error")
+    assert json.loads(answer["telemetry_data"]) == telemetry  # no speaking pace from the words of the error text
+    assert (services["score"], services["follow_up"]) == ([], 0)
 
 
 @pytest.mark.parametrize("returncode", [-15, -9, 255])

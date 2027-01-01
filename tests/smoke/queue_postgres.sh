@@ -23,16 +23,18 @@ echo "== SQL =="
 (cd BE && python -) <<'PY'
 import asyncio
 import contextlib
+import json
 import os
 import time
 import uuid
+from types import SimpleNamespace
 
 from fastapi import HTTPException
 
 from app import main
-from app.api.endpoints import sessions
+from app.api.endpoints import admin, sessions
 from app.db.session import close_pool, create_pool
-from app.services import job_queue, scoring
+from app.services import evaluation, job_queue, scoring
 
 
 class One:
@@ -175,6 +177,45 @@ async def run():
     answer = await pool.fetchrow("SELECT feedback, score_source FROM answers WHERE id = $1", clicked)
     check(tuple(answer) == ("Lỗi chấm điểm.", "error"), "a scoring error is stored with the source error")
 
+    # A regenerated follow-up is a new question: nothing of the old answer stays.
+    async def new_question(**_kwargs):
+        return {"follow_up_style": "clarify", "follow_up_question_text": "the new question"}
+
+    await pool.execute(
+        "INSERT INTO interview_follow_ups "
+        "(session_id, parent_answer_id, question_text, answer_text, score, score_source, feedback, telemetry_data, answered_at) "
+        "VALUES ($1, $2, 'the old question', 'old', 7, 'model', 'old', '{}', NOW())", session, clicked,
+    )
+    real_generate, sessions.generate_follow_up_question = sessions.generate_follow_up_question, new_question
+    question_row = await pool.fetchrow("SELECT * FROM questions WHERE id = $1", questions[3])
+    async with pool.acquire() as db:
+        await sessions._upsert_follow_up_question(
+            db=db, session_id=session, answer_id=clicked, answer_text="x", score=1.0, question_row=question_row, language="en",
+        )
+    sessions.generate_follow_up_question = real_generate
+    row = await pool.fetchrow(
+        "SELECT question_text, answer_text, score::float, score_source, feedback, telemetry_data, answered_at "
+        "FROM interview_follow_ups WHERE parent_answer_id = $1", clicked,
+    )
+    check(tuple(row) == ("the new question", "", 0.0, None, "", None, None), "a regenerated follow-up starts unanswered")
+
+    # The next take cannot be transcribed: our error, no score, and the follow-up of the earlier take goes.
+    def no_transcript(**_kwargs):
+        raise RuntimeError
+
+    real_transcribe, sessions.transcribe_audio_bytes = sessions.transcribe_audio_bytes, no_transcript
+    async with pool.acquire() as db:
+        await sessions._queue_recording(
+            db, kind="voice", user_id=user, session_id=session, question_id=questions[3], raw_bytes=b"x", filename="a.webm",
+            telemetry_json=None, language="en", feedback_language="en",
+        )
+    check(await work(sessions.run_answer_job, clicked, "done"), "the recording that cannot be transcribed is processed")
+    sessions.transcribe_audio_bytes = real_transcribe
+    row = await pool.fetchrow("SELECT answer_text, score::float, score_source, feedback FROM answers WHERE id = $1", clicked)
+    check(tuple(row) == ("[Lỗi STT]", 0.0, "error", "Lỗi xử lý."), "a failed transcription is stored with the source error")
+    left = await pool.fetchval("SELECT COUNT(*) FROM interview_follow_ups WHERE parent_answer_id = $1", clicked)
+    check(left == 0, "a failed transcription leaves no follow-up")
+
     # A new answer arrives while the real run_answer_job waits for a model call. Only the model calls are stand-ins;
     # they wait for an event, so the replacement always lands at the same point.
     async def replaced_during(held, question, label):
@@ -287,6 +328,52 @@ async def run():
     sixth = await add(6, kind="voice", payload={"audio_file": wanted.relative_to(job_queue.audio_dir()).as_posix()})
     check(await work(slow, sixth, "done") and lease_left[0] > 400, "the lease is renewed while the job runs")
     check(not wanted.exists(), "a finished job deletes its recording")
+
+    # Averages: an error does not count, a score without a source does, and only errors give no average.
+    other = await pool.fetchval(
+        "INSERT INTO users (email, password_hash, email_verified) VALUES ('average@example.invalid', 'x', true) RETURNING id"
+    )
+    person, request = SimpleNamespace(id=other), SimpleNamespace(headers={"x-ui-language": "en"})
+    want = {}
+    for days, (average, scores) in enumerate([(None, [(0, "error")]), (4.0, [(8, "model"), (0, "error"), (4, "fallback"), (0, None)])]):
+        rated = await pool.fetchval(
+            "INSERT INTO sessions (user_id, role, level, language, status, created_at) "
+            "VALUES ($1, 'backend', 'junior', 'en', 'COMPLETED', NOW() - $2::float8 * INTERVAL '1 day') RETURNING id", other, float(9 - days),
+        )
+        want[rated] = average
+        for question, (score, source) in zip(questions, scores):
+            await pool.execute(
+                "INSERT INTO answers (session_id, question_id, score, score_source, feedback) VALUES ($1, $2, $3, $4, 'x')",
+                rated, question, score, source,
+            )
+    sessions._schedule_session_report_generation = lambda **_kwargs: None
+    listed = await sessions.list_sessions(db=pool, current_user=person)
+    check({row.id: row.avg_score for row in listed} == want, "average: session list")
+    overview = await sessions.get_telemetry_overview(db=pool, current_user=person)
+    check({row.session_id: row.avg_score for row in overview.sessions} == want, "average: telemetry overview")
+    everyone = await admin.admin_list_sessions(db=pool, _=None, search="average@example.invalid")
+    check({uuid.UUID(row["id"]): row["avg_score"] for row in everyone["items"]} == want, "average: admin sessions")
+    for rated, average in want.items():
+        bundle = await sessions._load_session_bundle(pool, session_id=rated, user_id=other)
+        check(bundle["avg_score"] == average, f"average: one session, {average}")
+        done = await sessions.complete_session(rated, request, True, pool, person)
+        check(done.avg_score == average, f"average: completed session, {average}")
+        await pool.execute("UPDATE sessions SET evaluation_report = 'x' WHERE id = $1", rated)
+        done = await sessions.complete_session(rated, request, True, pool, person)
+        check(done.avg_score == average, f"average: session completed earlier, {average}")
+
+    prompts = []
+
+    async def no_model(*, user_prompt, **_kwargs):
+        prompts.append(json.loads(user_prompt))
+        raise RuntimeError
+
+    evaluation.create_chat_completion = no_model
+    await evaluation.generate_session_evaluation_and_plan(pool, list(want)[1], "backend", "junior", "technology", "en")
+    check("Average Answer Score: N/A" in prompts[0]["previous_session_metrics"], "average: previous session in the report")
+    check([item["score"] for item in prompts[0]["interview_session"]].count(None) == 1, "the report gets no score for an error")
+    await pool.execute("DELETE FROM sessions WHERE user_id = $1", other)
+    await pool.execute("DELETE FROM users WHERE id = $1", other)
     await close_pool()
 
 

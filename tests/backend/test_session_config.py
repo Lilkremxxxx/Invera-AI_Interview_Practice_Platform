@@ -502,7 +502,7 @@ def test_complete_session_can_schedule_report_generation_without_waiting(monkeyp
                     "evaluation_report": None,
                     "practice_plan": None,
                 }
-            if "SELECT AVG(score)" in query:
+            if "AS avg_score, COUNT(*)::int AS cnt" in query:
                 return {"avg_score": 8.0, "cnt": 1}
             raise AssertionError(f"Unexpected query: {query}")
 
