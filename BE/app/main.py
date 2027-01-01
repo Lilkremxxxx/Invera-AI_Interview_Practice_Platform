@@ -12,6 +12,7 @@ from app.api.endpoints.auth import router as login_router
 from app.api.endpoints.billing import router as billing_router
 from app.api.endpoints.profile import router as profile_router
 from app.api.endpoints.qna import router as qna_router
+from app.api.endpoints.question_audio import router as question_audio_router
 from app.api.endpoints.sessions import router as sessions_router, run_answer_job
 from app.api.endpoints.test_automation import router as test_automation_router
 from app.core.config import settings
@@ -155,6 +156,7 @@ app.include_router(login_router, prefix=f"{settings.api_prefix}/auth", tags=["au
 app.include_router(profile_router, prefix=f"{settings.api_prefix}/profile", tags=["profile"])
 app.include_router(qna_router, prefix=f"{settings.api_prefix}/qna", tags=["qna"])
 app.include_router(sessions_router, prefix=f"{settings.api_prefix}/sessions", tags=["sessions"])
+app.include_router(question_audio_router, prefix=f"{settings.api_prefix}/sessions", tags=["sessions"])
 app.include_router(billing_router, prefix=f"{settings.api_prefix}/billing", tags=["billing"])
 app.include_router(admin_router, prefix=f"{settings.api_prefix}/admin", tags=["admin"])
 if settings.test_automation_enabled:
