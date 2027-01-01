@@ -1,4 +1,5 @@
 import asyncio
+import json
 import os
 import re
 import sys
@@ -15,6 +16,8 @@ from app.api.endpoints import sessions
 from app.api.endpoints.auth import get_current_user
 from app.db.session import get_db
 from app.schemas.user import UserOut
+from app.services import scoring
+from app.services.adaptive_interview import score_follow_up_answer
 from app.services.scoring import ScoredAnswer
 
 USER = UserOut(
@@ -106,3 +109,74 @@ def test_a_session_returns_the_source_of_every_score():
 
     answer = sessions._serialize_answer_row(bundle["answers_rows"][0])
     assert (answer.score_source, answer.follow_up_score_source) == ("fallback", "guard")
+
+
+# --- the rubric weights follow the questions, not what the candidate said ---
+
+ORIGINAL_ANSWER = "We split the monolith into microservices and debugged the algorithm behind the marketing roadmap."
+FOLLOW_UP_ANSWER = (
+    "We kept one queue per team because each team deploys on its own. First we measured the load, then we moved the "
+    "slowest part. For example, billing went from 900 ms to 200 ms, but the cost went up."
+)
+
+
+def _score_follow_up(monkeypatch, *, reply=None, **changes):
+    """Returns the result and the payloads the model received. Without a reply the keyword heuristic scores."""
+    payloads = []
+
+    async def chat(*, user_prompt, **_):
+        payloads.append(json.loads(user_prompt))
+        return {"content": reply}
+
+    monkeypatch.setattr(scoring, "_deepseek_is_enabled", lambda: reply is not None)
+    monkeypatch.setattr(scoring, "create_chat_completion", chat)
+    fields = {
+        "original_question_text": "What did you do in your last job?", "original_answer_text": ORIGINAL_ANSWER,
+        "follow_up_question_text": "Why did you choose that?", "follow_up_answer_text": FOLLOW_UP_ANSWER, "role": "backend",
+        "level": "mid", "category": "General", "difficulty": "easy", "major": "technology", "preferred_language": "en",
+        "force_language": True, **changes,
+    }
+    return asyncio.run(score_follow_up_answer(**fields)), payloads
+
+
+def _reply(quote=""):
+    scores = zip(scoring._CRITERIA_DESCRIPTORS, [5, 3, 4, 2, 1, 4])
+    return json.dumps({"criteria": [{"name": name, "score": score, "quote": quote} for name, score in scores]})
+
+
+@pytest.mark.parametrize(
+    "questions, expected_type, expected_score",
+    [
+        ({}, "theory", 6.9),
+        ({"original_question_text": "How would you design a system with microservices?"}, "system_design", 6.3),
+        ({"follow_up_question_text": "How do the microservices talk to each other?"}, "system_design", 6.3),
+    ],
+    ids=["only-the-answer-mentions-it", "original-question", "follow-up-question"],
+)
+def test_the_model_path_takes_the_type_from_the_questions(monkeypatch, questions, expected_type, expected_score):
+    result, [payload] = _score_follow_up(monkeypatch, reply=_reply(), **questions)
+
+    assert (payload["question"]["question_type_hint"], result[0], result.source) == (expected_type, expected_score, "model")
+    assert ORIGINAL_ANSWER in payload["question"]["text"]  # the model still gets it as context
+
+
+@pytest.mark.parametrize("answer", [FOLLOW_UP_ANSWER, "Too short."], ids=["fallback", "guard"])
+def test_every_type_detection_sees_only_the_questions(monkeypatch, answer):
+    seen = []
+    for name in ("_detect_question_type", "_detect_task_type"):
+        real = getattr(scoring, name)
+        monkeypatch.setattr(scoring, name, lambda category, text, *rest, real=real: seen.append(text) or real(category, text, *rest))
+
+    _score_follow_up(monkeypatch, follow_up_answer_text=answer)
+
+    assert set(seen) == {"What did you do in your last job?\nWhy did you choose that?"}
+
+
+def test_repeating_the_original_answer_is_still_not_evidence(monkeypatch):
+    repeated = "split the monolith into microservices"
+
+    result, _ = _score_follow_up(
+        monkeypatch, reply=_reply(repeated), follow_up_answer_text=f"As I said, we {repeated}. {FOLLOW_UP_ANSWER}"
+    )
+
+    assert {item["quote_verified"] for item in result.criteria} == {False}

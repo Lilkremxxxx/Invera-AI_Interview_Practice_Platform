@@ -199,5 +199,6 @@ async def score_follow_up_answer(
             force_language=force_language,
             telemetry_data=telemetry_data,
             plan_tier=plan_tier,
+            questions_only=f"{sanitize_user_text(original_question_text)}\n{sanitize_user_text(follow_up_question_text)}",
         )
     )
