@@ -4,17 +4,18 @@ import { Camera, VideoOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { CameraPlaceholder } from './telemetry/CameraPlaceholder';
 import { CoachingBadge } from './telemetry/CoachingBadge';
+import { CompactPreview } from './telemetry/CompactPreview';
 import { getTelemetryCopy } from './telemetry/copy';
 import { ModelLoadingCard } from './telemetry/ModelLoadingCard';
 import { summarizeTelemetry } from './telemetry/summary';
 import { TelemetryHud } from './telemetry/TelemetryHud';
-import type { TelemetryData, TelemetryLanguage } from './telemetry/types';
+import type { CameraStatus, TelemetryData, TelemetryLanguage } from './telemetry/types';
 import { useLiveCoaching } from './telemetry/use-live-coaching';
 import { useMediaPipeModels } from './telemetry/use-mediapipe-models';
 import { useSpeechDelivery } from './telemetry/use-speech-delivery';
 import { useTrackingLoop } from './telemetry/use-tracking-loop';
 import { useWebcamRecorder } from './telemetry/use-webcam-recorder';
-import { useWebcamStream } from './telemetry/use-webcam-stream';
+import { type CameraState, useWebcamStream } from './telemetry/use-webcam-stream';
 
 export type { TelemetryData };
 
@@ -27,7 +28,17 @@ interface WebcamTelemetryProps {
   onCameraReady?: (stream: MediaStream) => void;
   onCameraClose?: () => void;
   answerText?: string; // added to track full text for filler words and speed
+  /** Only the picture, one framing hint and the camera switch. The caller shows the status and turns the camera on. */
+  compact?: boolean;
+  /** Language of the texts when it differs from the spoken one. */
+  uiLanguage?: TelemetryLanguage;
+  onStatusChange?: (status: CameraStatus, startCamera: () => void) => void;
 }
+
+const cameraStatusOf = (state: CameraState, isBlocked: boolean): CameraStatus => {
+  if (state === 'error') return isBlocked ? 'blocked' : 'failed';
+  return state === 'initializing' ? 'opening' : state === 'idle' ? 'off' : state;
+};
 
 export const WebcamTelemetry: React.FC<WebcamTelemetryProps> = ({
   isRecording,
@@ -38,8 +49,11 @@ export const WebcamTelemetry: React.FC<WebcamTelemetryProps> = ({
   onCameraReady,
   onCameraClose,
   answerText,
+  compact = false,
+  uiLanguage = language,
+  onStatusChange,
 }) => {
-  const copy = getTelemetryCopy(language);
+  const copy = getTelemetryCopy(uiLanguage);
 
   const models = useMediaPipeModels();
   const camera = useWebcamStream({
@@ -62,7 +76,7 @@ export const WebcamTelemetry: React.FC<WebcamTelemetryProps> = ({
   const { speechWpm, fillerCount } = speech;
   const coaching = useLiveCoaching({
     isRecording,
-    language,
+    language: uiLanguage,
     answerText,
     framingState: signals.framingState,
     eyeContactOk: signals.eyeContactOk,
@@ -101,7 +115,29 @@ export const WebcamTelemetry: React.FC<WebcamTelemetryProps> = ({
     }
   }, [isRecording, startTracking, stopTracking]);
 
-  if (!models.isModelsLoaded && !models.loadFailed) {
+  const isLoadingModels = !models.isModelsLoaded && !models.loadFailed;
+  const status = isLoadingModels ? 'loading' : cameraStatusOf(camera.cameraState, camera.isBlocked);
+  useEffect(() => {
+    onStatusChange?.(status, camera.startCamera);
+  }, [status]);
+
+  if (compact) {
+    const nothingToCorrect = signals.framingState === 'ok' && signals.eyeContactOk && signals.postureOk;
+    return (
+      <CompactPreview
+        copy={copy}
+        status={status}
+        videoRef={tracking.videoRef}
+        canvasRef={tracking.canvasRef}
+        hint={analysisUnavailable || nothingToCorrect ? '' : coaching.coachingMessage}
+        analysisUnavailable={analysisUnavailable}
+        isRecording={isRecording}
+        onStop={camera.stopCamera}
+      />
+    );
+  }
+
+  if (isLoadingModels) {
     return <ModelLoadingCard label={copy.loadingModels} progress={models.loadingProgress} />;
   }
 

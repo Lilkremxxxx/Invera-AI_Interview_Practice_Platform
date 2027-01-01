@@ -232,7 +232,7 @@ describe("WebcamTelemetry", () => {
         await settle();
         expect(screen.getByText("Permission denied")).toBeInTheDocument();
       });
-      expect(screen.getByText("Camera error. Falling back to audio.")).toBeInTheDocument();
+      expect(screen.getByText("Unable to open the camera.")).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Start Camera" }));
       await settle();
       expect(container.querySelector("video")).not.toBeNull();
@@ -463,6 +463,63 @@ describe("WebcamTelemetry", () => {
       rerender(ui({ language: "vi", isRecording: true }));
       rerender(ui({ language: "vi", isRecording: true, answerText: "ừm kiểu như vậy" }));
       expect(hud()[1]).toBe("51%");
+    });
+  });
+
+  describe("compact preview", () => {
+    const onStatusChange = vi.fn();
+    const statuses = () => onStatusChange.mock.calls.map(([status]) => status);
+    const compact = { compact: true, onStatusChange };
+    const refuse = (name: string) => getUserMedia.mockRejectedValueOnce(Object.assign(new Error("raw browser text"), { name }));
+
+    it("reports each step until the camera is open, and shows no button before that", async () => {
+      const view = render(ui(compact));
+      expect(statuses()).toEqual(["loading"]);
+      expect(screen.queryByRole("button")).not.toBeInTheDocument();
+      await vi.waitFor(async () => {
+        await settle();
+        expect(view.container.querySelector("video")).not.toBeNull();
+      });
+      expect(statuses().slice(-2)).toEqual(["opening", "ready"]);
+      fireEvent.click(screen.getByRole("button", { name: "Stop Camera" }));
+      await settle();
+      expect(statuses().at(-1)).toBe("off");
+    });
+
+    it.each([["NotAllowedError", "blocked"], ["NotFoundError", "failed"]])("tells %s apart as %s, and can start again", async (name, status) => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      refuse(name);
+      const { container } = render(ui(compact));
+      await vi.waitFor(async () => {
+        await settle();
+        expect(statuses().at(-1)).toBe(status);
+      });
+      expect(screen.queryByText("raw browser text")).not.toBeInTheDocument();
+      const startCamera = onStatusChange.mock.calls.at(-1)![1];
+      await act(async () => startCamera());
+      expect(container.querySelector("video")).not.toBeNull();
+    });
+
+    it("shows only what needs correcting, in the language of the interface, and no live scores", async () => {
+      const { rerender } = await openCamera(compact);
+      rerender(ui({ ...compact, uiLanguage: "vi", isRecording: true }));
+      expect(screen.queryByText(/WPM|%|Đang theo dõi/)).not.toBeInTheDocument();
+      await analyse(noFace);
+      expect(screen.getByText("Không thấy mặt bạn")).toBeInTheDocument();
+      await analyse(face());
+      expect(screen.queryByText("Không thấy mặt bạn")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Tắt Camera" })).toBeDisabled();
+      rerender(ui(compact));
+      await settle();
+      expect(onRecordingStop.mock.calls[0][1]).toMatchObject({ gazeRatio: 1, recordingDurationSec: 1 });
+    });
+
+    it("says when the analysis is unavailable and keeps the camera", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      mediapipe.createPose.mockRejectedValue(new Error("no wasm"));
+      await openCamera(compact);
+      expect(screen.getByRole("status")).toHaveTextContent("Camera analysis is unavailable. You can still record your answers.");
+      expect(statuses().at(-1)).toBe("ready");
     });
   });
 

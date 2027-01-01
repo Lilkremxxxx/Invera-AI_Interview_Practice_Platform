@@ -16,6 +16,7 @@ export function useWebcamStream({ autoStart, onRelease, onCameraReady, onCameraC
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const [cameraState, setCameraState] = useState<CameraState>('idle');
   const [errorMessage, setErrorMessage] = useState('');
+  const [isBlocked, setIsBlocked] = useState(false);
   const cameraStateRef = useRef(cameraState);
 
   useEffect(() => {
@@ -54,6 +55,7 @@ export function useWebcamStream({ autoStart, onRelease, onCameraReady, onCameraC
       console.error('Error starting camera:', err);
       setCameraState('error');
       setErrorMessage(err instanceof Error ? err.message : 'Camera permission denied');
+      setIsBlocked((err as Error)?.name === 'NotAllowedError');
     }
   };
 
@@ -83,6 +85,6 @@ export function useWebcamStream({ autoStart, onRelease, onCameraReady, onCameraC
   }, []);
 
   return {
-    mediaStreamRef, cameraState, cameraStateRef, errorMessage, startCamera, stopCamera,
+    mediaStreamRef, cameraState, cameraStateRef, errorMessage, isBlocked, startCamera, stopCamera,
   };
 }
