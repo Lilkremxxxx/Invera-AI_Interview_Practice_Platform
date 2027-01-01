@@ -4,29 +4,10 @@ import { Camera, VideoOff, RefreshCw, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Progress } from '@/components/ui/progress';
 import { useCameraPreview } from '@/hooks/use-camera-preview';
+import { summarizeTelemetry } from './telemetry/summary';
+import type { Emotion, FramingState, TelemetryData, TelemetryFrame } from './telemetry/types';
 
-export interface TelemetryData {
-  gazeRatio: number;      // Ratio of time looking at screen (0.0 to 1.0)
-  smileRatio: number;     // Ratio of time smiling (0.0 to 1.0)
-  slouchRatio: number;    // Ratio of time slouching (0.0 to 1.0)
-  handGestures: number;   // Number of hand gestures detected
-  fidgetRatio: number;    // Ratio of time fidgeting/shaking (0.0 to 1.0)
-  happyRatio?: number;     // Ratio of time feeling happy (0.0 to 1.0)
-  stressedRatio?: number;  // Ratio of time feeling stressed (0.0 to 1.0)
-  neutralRatio?: number;   // Ratio of time feeling neutral (0.0 to 1.0)
-  surprisedRatio?: number; // Ratio of time feeling surprised (0.0 to 1.0)
-  // Verbal delivery metrics:
-  speakingPace?: number;       // Words per minute (WPM)
-  fillerWordsCount?: number;   // Total filler words detected
-  longPausesCount?: number;    // Total pauses > 3s
-  bodyPostureScore?: number;   // Percentage of time posture was OK (0.0 to 1.0)
-  presentationConfidence?: number; // Confidence score (0 to 100)
-  // New non-verbal metrics for backend evaluation
-  blinkRatio?: number;         // Blink frames / total frames (excessive = nervousness)
-  avgHeadYaw?: number;         // Average absolute head yaw (> 3 = looking away often)
-  avgTensionScore?: number;    // Average tension composite (0.0-1.0, high = stressed)
-  recordingDurationSec?: number; // Total recording duration in seconds (for WPM recalculation on backend)
-}
+export type { TelemetryData };
 
 interface WebcamTelemetryProps {
   isRecording: boolean;
@@ -73,7 +54,7 @@ export const WebcamTelemetry: React.FC<WebcamTelemetryProps> = ({
 
   // Live telemetry metrics (for UI overlays)
   const [smileDetected, setSmileDetected] = useState(false);
-  const [currentEmotion, setCurrentEmotion] = useState<'neutral' | 'happy' | 'surprised' | 'stressed'>('neutral');
+  const [currentEmotion, setCurrentEmotion] = useState<Emotion>('neutral');
   const [eyeContactOk, setEyeContactOk] = useState(true);
   const [postureOk, setPostureOk] = useState(true);
   const [handGesturesCount, setHandGesturesCount] = useState(0);
@@ -81,7 +62,7 @@ export const WebcamTelemetry: React.FC<WebcamTelemetryProps> = ({
   const handGesturesCountRef = useRef(0);
 
   // Framing evaluation states
-  const [framingState, setFramingState] = useState<'ok' | 'too-close' | 'too-far' | 'off-center' | 'too-dark' | 'missing'>('ok');
+  const [framingState, setFramingState] = useState<FramingState>('ok');
   const [speechWpm, setSpeechWpm] = useState(0);
   const [fillerCount, setFillerCount] = useState(0);
   const [pauseCount, setPauseCount] = useState(0);
@@ -108,17 +89,7 @@ export const WebcamTelemetry: React.FC<WebcamTelemetryProps> = ({
   }, [answerText]);
 
   // Tracking buffers
-  const telemetryHistory = useRef<Array<{
-    gaze: boolean;
-    smile: boolean;
-    slouch: boolean;
-    shoulderPos: { x: number; y: number };
-    emotion: 'neutral' | 'happy' | 'surprised' | 'stressed';
-    // New metrics
-    isBlinking: boolean;     // blink detected this frame
-    headYaw: number;         // head rotation (> 8 = looking away)
-    tensionScore: number;    // 0.0-1.0 composite tension
-  }>>([]);
+  const telemetryHistory = useRef<TelemetryFrame[]>([]);
 
   const lastHandState = useRef<boolean>(false);
   const frameCounter = useRef<number>(0);
@@ -445,8 +416,8 @@ export const WebcamTelemetry: React.FC<WebcamTelemetryProps> = ({
           let slouch = false;
           let hands = false;
           let shoulderCenter = { x: 0.5, y: 0.5 };
-          let detectedEmotion: 'neutral' | 'happy' | 'surprised' | 'stressed' = 'neutral';
-          let faceFraming: 'ok' | 'too-close' | 'too-far' | 'off-center' | 'too-dark' | 'missing' = 'missing';
+          let detectedEmotion: Emotion = 'neutral';
+          let faceFraming: FramingState = 'missing';
           // New metrics — declared here so they're in scope for telemetryHistory.push
           let isBlinking = false;
           let headYaw = 0;
@@ -764,100 +735,16 @@ export const WebcamTelemetry: React.FC<WebcamTelemetryProps> = ({
       const videoBlob = new Blob(chunksRef.current, { type: 'video/webm' });
       chunksRef.current = [];
 
-      const history = telemetryHistory.current;
-      const totalFrames = history.length;
-
-      let gazeCount = 0;
-      let smileCount = 0;
-      let slouchCount = 0;
-      let happyCount = 0;
-      let stressedCount = 0;
-      let surprisedCount = 0;
-      let neutralCount = 0;
-      // New metrics accumulators
-      let blinkCount = 0;
-      let headYawSum = 0;
-      let tensionSum = 0;
-
-      history.forEach((frame) => {
-        if (frame.gaze) gazeCount++;
-        if (frame.smile) smileCount++;
-        if (frame.slouch) slouchCount++;
-        if (frame.emotion === 'happy') happyCount++;
-        else if (frame.emotion === 'stressed') stressedCount++;
-        else if (frame.emotion === 'surprised') surprisedCount++;
-        else if (frame.emotion === 'neutral') neutralCount++;
-        // New metrics
-        if (frame.isBlinking) blinkCount++;
-        if (typeof frame.headYaw === 'number') headYawSum += Math.abs(frame.headYaw);
-        if (typeof frame.tensionScore === 'number') tensionSum += frame.tensionScore;
-      });
-
-      let totalPositionDiff = 0;
-      for (let i = 1; i < history.length; i++) {
-        const pos1 = history[i].shoulderPos;
-        const pos2 = history[i - 1].shoulderPos;
-        totalPositionDiff += Math.sqrt(Math.pow(pos1.x - pos2.x, 2) + Math.pow(pos1.y - pos2.y, 2));
-      }
-
-      const finalGazeRatio = totalFrames ? Math.round((gazeCount / totalFrames) * 100) / 100 : 1.0;
-      const finalPostureScore = totalFrames ? Math.round(((totalFrames - slouchCount) / totalFrames) * 100) / 100 : 1.0;
-
-      const finalSmileRatio = totalFrames ? Math.round((smileCount / totalFrames) * 100) / 100 : 0.0;
-
-      // Compute derived metrics for confidence
-      const blinkRatio = totalFrames ? Math.min(blinkCount / totalFrames, 0.15) : 0; // (0-0.15)
-      const avgHeadYaw = totalFrames ? headYawSum / totalFrames : 0;   // (0 ~ 15+)
-      const avgTension = totalFrames ? tensionSum / totalFrames : 0;    // (0.0-1.0)
-
-      // Confidence sub-scores (each contributing to weighted total)
-      const gazeScore = finalGazeRatio * 20;           // 20% — eye contact
-      const postureScore = finalPostureScore * 15;      // 15% — posture
-      const smileScore = finalSmileRatio * 10;          // 10% — friendliness
-      const blinkPenalty = Math.min(blinkRatio * 200, 8); // up to -8 penalty for excessive blinking
-      const headMovePenalty = Math.min(Math.max(avgHeadYaw - 3, 0) * 1.5, 7); // up to -7
-      const tensionPenalty = Math.min(avgTension * 12, 5); // up to -5 tension
-      const nonVerbalScore = Math.max(0, gazeScore + postureScore + smileScore - blinkPenalty - headMovePenalty - tensionPenalty);
-
-      // Speech scores
-      let speechScore = 0;
-      if (speechWpm >= 90 && speechWpm <= 140) {
-        speechScore = 20;
-      } else if ((speechWpm >= 70 && speechWpm < 90) || (speechWpm > 140 && speechWpm <= 165)) {
-        speechScore = 12;
-      } else if (speechWpm > 0) {
-        speechScore = 5;
-      }
-      const fillerScore = Math.max(0, 20 - fillerCount * 3);
-      const verbalScore = speechScore + fillerScore;
-
-      let finalConfScore = Math.min(100, Math.round(nonVerbalScore + verbalScore));
       const recordingDurationSec = recordingStartedAtRef.current > 0
         ? Math.max(1, Math.round((Date.now() - recordingStartedAtRef.current) / 1000))
         : recordingSecondsRef.current;
 
-      const finalTelemetry: TelemetryData = {
-        gazeRatio: finalGazeRatio,
-        smileRatio: finalSmileRatio,
-        slouchRatio: totalFrames ? Math.round((slouchCount / totalFrames) * 100) / 100 : 0.0,
-        handGestures: handGesturesCountRef.current,
-        fidgetRatio: totalFrames ? Math.round(Math.min(totalPositionDiff * 15, 100)) / 100 : 0.0,
-        happyRatio: totalFrames ? Math.round((happyCount / totalFrames) * 100) / 100 : 0.0,
-        stressedRatio: totalFrames ? Math.round((stressedCount / totalFrames) * 100) / 100 : 0.0,
-        neutralRatio: totalFrames ? Math.round((neutralCount / totalFrames) * 100) / 100 : 1.0,
-        surprisedRatio: totalFrames ? Math.round((surprisedCount / totalFrames) * 100) / 100 : 0.0,
-        // Newly added fields:
-        speakingPace: speechWpm,
-        fillerWordsCount: fillerCount,
-        longPausesCount: pauseCount,
-        bodyPostureScore: finalPostureScore,
-        presentationConfidence: Math.round(finalConfScore),
-        // New non-verbal metrics for backend scoring
-        blinkRatio: Math.round(blinkRatio * 100) / 100,
-        avgHeadYaw: Math.round(avgHeadYaw * 10) / 10,
-        avgTensionScore: Math.round(avgTension * 100) / 100,
+      const finalTelemetry = summarizeTelemetry(
+        telemetryHistory.current,
+        { speechWpm, fillerCount, pauseCount },
+        handGesturesCountRef.current,
         recordingDurationSec,
-      };
+      );
 
       onRecordingStop(videoBlob, finalTelemetry);
     };
