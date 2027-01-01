@@ -28,7 +28,7 @@ const Privacy = () => {
           },
           {
             heading: 'Cookie và bộ nhớ trình duyệt',
-            body: 'Invera dùng cookie để giữ đăng nhập, và dùng bộ nhớ trình duyệt để nhớ ngôn ngữ, giao diện và vài lựa chọn của bạn. Invera không dùng cookie quảng cáo hay công cụ theo dõi của bên thứ ba.',
+            body: 'Invera dùng cookie để giữ đăng nhập, và dùng bộ nhớ trình duyệt để nhớ ngôn ngữ, giao diện và vài lựa chọn của bạn. Cloudflare Web Analytics đo lượt xem và tốc độ tải trang. Invera không dùng cookie quảng cáo.',
           },
           {
             heading: 'Xoá dữ liệu',
@@ -54,7 +54,7 @@ const Privacy = () => {
           },
           {
             heading: 'Cookies and browser storage',
-            body: 'Invera uses a cookie to keep you signed in, and browser storage to remember your language, theme and a few choices. Invera uses no advertising cookies and no third-party trackers.',
+            body: 'Invera uses a cookie to keep you signed in, and browser storage to remember your language, theme and a few choices. Cloudflare Web Analytics measures page views and loading speed. Invera uses no advertising cookies.',
           },
           {
             heading: 'Deleting your data',

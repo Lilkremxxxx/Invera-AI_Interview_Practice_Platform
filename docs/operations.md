@@ -42,7 +42,8 @@ Not covered: avatars and resume files in `uploads/` and `private_uploads/`, and 
 
 1. Take a backup, and test it as above.
 2. Note the commit that is running: `git -C "$APP" rev-parse HEAD`. Keep a copy of `FE/dist`.
-3. Move the checkout to the release commit, install changed backend packages, and build the frontend from the same commit.
+3. Move the checkout to the release commit, install changed backend packages, and run `npm ci` in `FE`: the frontend is built again at every boot.
+   Build that commit in another folder, then copy the new `dist` over the old one without deleting, `index.html` last. The site stays up, and tabs that are already open still find their files.
 4. Restart the backend only. Migrations run when it starts.
 5. Check `GET /healthz`, sign in, record one answer and see its score arrive.
 
@@ -52,4 +53,4 @@ Not covered: avatars and resume files in `uploads/` and `private_uploads/`, and 
 2. Check out the commit from step 2, put its `FE/dist` back, restart the backend.
 3. Leave the newer migrations in place. Migrations 027 and 028 only add tables and columns, and the older code ignores them.
 
-Not rehearsed yet: this needs a release to roll back from.
+Not rehearsed yet. Release `c6624d4` (2027-01-01) kept the previous `dist` in `~/backups/invera/release-7bec841-dist`.
