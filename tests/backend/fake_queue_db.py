@@ -1,6 +1,7 @@
 """In-memory stand-in for the tables the answer queue uses. The real SQL is checked by tests/smoke/queue_postgres.sh."""
 import contextlib
 import json
+import re
 import time
 import uuid
 from datetime import datetime, timezone
@@ -19,7 +20,7 @@ class FakeQueueDb:
         answer_id = uuid.uuid4()
         self.answers[answer_id] = {
             "id": answer_id, "session_id": uuid.uuid4(), "question_id": 1, "answer_text": "Đang xử lý...",
-            "score": 0.0, "feedback": "PENDING", "telemetry_data": None, "submitted_at": time.time(), **values,
+            "score": 0.0, "score_source": None, "feedback": "PENDING", "telemetry_data": None, "submitted_at": time.time(), **values,
         }
         return answer_id
 
@@ -44,6 +45,12 @@ class FakeQueueDb:
         except BaseException:
             self.answers, self.jobs = answers, jobs
             raise
+
+    @staticmethod
+    def _fixed_source(query):
+        """What the statement itself sets: {} when it does not mention the column."""
+        found = re.search(r"score_source = (?:NULL|'(\w+)')", query)
+        return {"score_source": found[1]} if found else {}
 
     def _owned(self, answer_id, run_id):
         job = self.jobs.get(answer_id)
@@ -79,7 +86,7 @@ class FakeQueueDb:
         if "UPDATE answers" in query:
             answer_id, text, telemetry, kind = args
             answer = self.answers[answer_id]
-            answer.update(answer_text=text, score=0.0, feedback="PENDING", submitted_at=time.time())
+            answer.update(answer_text=text, score=0.0, feedback="PENDING", submitted_at=time.time(), **self._fixed_source(query))
             if kind != "voice":
                 answer["telemetry_data"] = telemetry
             return dict(answer)
@@ -145,12 +152,14 @@ class FakeQueueDb:
         if "feedback = 'PENDING'" in query:
             answer = self.answers[args[1]]
             if answer["feedback"] == "PENDING":
-                answer.update(feedback=args[0], score=0.0)
+                answer.update(feedback=args[0], score=0.0, **self._fixed_source(query))
             return
         if "COALESCE" in query:
-            text, score, feedback, telemetry, answer_id = args
+            text, score, feedback, telemetry, answer_id, *source = args
             answer = self.answers[answer_id]
             answer.update(answer_text=text, score=score, feedback=feedback, submitted_at=time.time())
+            if source:
+                [answer["score_source"]] = source
             answer["telemetry_data"] = telemetry or answer["telemetry_data"]
             return
         raise AssertionError(f"unexpected query: {query}")

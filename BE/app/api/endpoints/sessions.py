@@ -333,6 +333,7 @@ def _serialize_answer_row(answer_row, *, tts_script: str | None = None, tts_audi
         question_id=answer_row["question_id"],
         answer_text=sanitize_user_text(answer_row["answer_text"]),
         score=float(answer_row["score"]),
+        score_source=answer_row.get("score_source"),
         feedback=answer_row["feedback"],
         telemetry_data=telemetry_dict,
         follow_up_id=answer_row.get("follow_up_id"),
@@ -344,6 +345,7 @@ def _serialize_answer_row(answer_row, *, tts_script: str | None = None, tts_audi
             if answer_row.get("follow_up_score") is not None
             else None
         ),
+        follow_up_score_source=answer_row.get("follow_up_score_source"),
         follow_up_feedback=answer_row.get("follow_up_feedback"),
         follow_up_telemetry_data=_coerce_telemetry_data(answer_row.get("follow_up_telemetry_data")),
         follow_up_generated_at=answer_row.get("follow_up_generated_at"),
@@ -431,12 +433,13 @@ async def _load_session_bundle(
     answers_rows = await db.fetch(
         """
         SELECT a.id, a.session_id, a.question_id, a.answer_text,
-               a.score::float AS score, a.feedback, a.telemetry_data, a.submitted_at,
+               a.score::float AS score, a.score_source, a.feedback, a.telemetry_data, a.submitted_at,
                fu.id AS follow_up_id,
                fu.follow_up_style,
                fu.question_text AS follow_up_question_text,
                fu.answer_text AS follow_up_answer_text,
                fu.score::float AS follow_up_score,
+               fu.score_source AS follow_up_score_source,
                fu.feedback AS follow_up_feedback,
                fu.telemetry_data AS follow_up_telemetry_data,
                fu.generated_at AS follow_up_generated_at,
@@ -607,12 +610,13 @@ def _telemetry_summary_from_points(points: list[dict]) -> TelemetrySummary:
     )
 
 
-def _telemetry_point_from_row(*, row, label: str, question_id: int, is_follow_up: bool, score, submitted_at, telemetry_data) -> dict:
+def _telemetry_point_from_row(*, row, label: str, question_id: int, is_follow_up: bool, score, score_source, submitted_at, telemetry_data) -> dict:
     return {
         "label": label,
         "question_id": question_id,
         "is_follow_up": is_follow_up,
         "score": float(score) if score is not None else None,
+        "score_source": score_source,
         "submitted_at": submitted_at,
         "telemetry_data": _coerce_telemetry_data(telemetry_data),
     }
@@ -1076,10 +1080,12 @@ async def get_telemetry_overview(
             sq.position,
             a.question_id,
             a.score::float AS answer_score,
+            a.score_source AS answer_score_source,
             a.submitted_at AS answer_submitted_at,
             a.telemetry_data AS answer_telemetry_data,
             fu.id AS follow_up_id,
             fu.score::float AS follow_up_score,
+            fu.score_source AS follow_up_score_source,
             fu.answered_at AS follow_up_submitted_at,
             fu.telemetry_data AS follow_up_telemetry_data
         FROM sessions s
@@ -1106,6 +1112,7 @@ async def get_telemetry_overview(
             question_id=row["question_id"],
             is_follow_up=False,
             score=row["answer_score"],
+            score_source=row["answer_score_source"],
             submitted_at=row["answer_submitted_at"],
             telemetry_data=row["answer_telemetry_data"],
         )
@@ -1118,6 +1125,7 @@ async def get_telemetry_overview(
                 question_id=row["question_id"],
                 is_follow_up=True,
                 score=row["follow_up_score"],
+                score_source=row["follow_up_score_source"],
                 submitted_at=row["follow_up_submitted_at"],
                 telemetry_data=row["follow_up_telemetry_data"],
             )
@@ -1374,13 +1382,13 @@ async def run_answer_job(pool: asyncpg.Pool, job) -> None:
                 en_fillers = {"uh", "um", "like", "actually", "basically"}
                 words = re.findall(r"\b[^\s]+\b", answer_text.lower())
                 filler_count = sum(1 for w in words if w.strip(".,!?;:") in vi_fillers or w.strip(".,!?;:") in en_fillers)
-                text_lower = answer_text.lower()
-                filler_count += text_lower.count("kiểu như") + text_lower.count("you know")
+                # Only phrases without a word from the lists above: "kiểu như" already counts as "kiểu".
+                filler_count += answer_text.lower().count("you know")
                 telemetry_dict["fillerWordsCount"] = filler_count
 
             try:
                 async with SCORING_SEMAPHORE:
-                    score, feedback = await score_answer(
+                    scored = await score_answer(
                         ScoringRequest(
                             answer_text=answer_text,
                             ideal_answer=localized_question_field(question_row, "ideal_answer", feedback_language),
@@ -1397,8 +1405,9 @@ async def run_answer_job(pool: asyncpg.Pool, job) -> None:
                             resume_text=question_row["resume_text"],
                         )
                     )
+                (score, feedback), score_source = scored, scored.source
             except Exception:
-                score = 0
+                score, score_source = 0, "error"
                 logger.exception("Answer scoring failed")
                 feedback = "Lỗi chấm điểm."
 
@@ -1408,13 +1417,13 @@ async def run_answer_job(pool: asyncpg.Pool, job) -> None:
                 await db.execute(
                     """
                     UPDATE answers
-                    SET answer_text = $1, score = $2, feedback = $3,
+                    SET answer_text = $1, score = $2, feedback = $3, score_source = $6,
                         telemetry_data = COALESCE($4::jsonb, telemetry_data), submitted_at = NOW()
                     WHERE id = $5
                     """,
                     answer_text, score, feedback,
                     json.dumps(telemetry_dict, ensure_ascii=False) if telemetry_dict is not None else None,
-                    answer_id,
+                    answer_id, score_source,
                 )
         elif await db.fetchval(
             "SELECT TRUE FROM interview_follow_ups WHERE parent_answer_id = $1 AND generated_at >= $2",
@@ -1474,10 +1483,10 @@ async def _queue_answer_job(
             answer_row = await db.fetchrow(
                 """
                 UPDATE answers
-                SET answer_text = $2, score = 0, feedback = 'PENDING', submitted_at = NOW(),
+                SET answer_text = $2, score = 0, score_source = NULL, feedback = 'PENDING', submitted_at = NOW(),
                     telemetry_data = CASE WHEN $4::text = 'voice' THEN telemetry_data ELSE $3::jsonb END
                 WHERE id = $1
-                RETURNING id, session_id, question_id, answer_text, score::float AS score, feedback, telemetry_data, submitted_at
+                RETURNING id, session_id, question_id, answer_text, score::float AS score, score_source, feedback, telemetry_data, submitted_at
                 """,
                 answer_id, answer_text, telemetry_json, kind,
             )
@@ -1485,7 +1494,7 @@ async def _queue_answer_job(
             unused_audio = payload.get("audio_file")
             answer_row = await db.fetchrow(
                 """
-                SELECT id, session_id, question_id, answer_text, score::float AS score, feedback, telemetry_data, submitted_at
+                SELECT id, session_id, question_id, answer_text, score::float AS score, score_source, feedback, telemetry_data, submitted_at
                 FROM answers
                 WHERE id = $1
                 """,
@@ -1826,12 +1835,13 @@ async def _load_answer_with_follow_up(
     return await db.fetchrow(
         """
         SELECT a.id, a.session_id, a.question_id, a.answer_text,
-               a.score::float AS score, a.feedback, a.telemetry_data, a.submitted_at,
+               a.score::float AS score, a.score_source, a.feedback, a.telemetry_data, a.submitted_at,
                fu.id AS follow_up_id,
                fu.follow_up_style,
                fu.question_text AS follow_up_question_text,
                fu.answer_text AS follow_up_answer_text,
                fu.score::float AS follow_up_score,
+               fu.score_source AS follow_up_score_source,
                fu.feedback AS follow_up_feedback,
                fu.telemetry_data AS follow_up_telemetry_data,
                fu.generated_at AS follow_up_generated_at,
@@ -1959,7 +1969,7 @@ async def submit_follow_up_answer(
     telemetry_json = json.dumps(body.telemetry_data) if body.telemetry_data else None
 
     try:
-        score, feedback = await score_follow_up_answer(
+        scored = await score_follow_up_answer(
             original_question_text=localized_question_field(question_row, "text", feedback_language),
             original_answer_text=sanitize_user_text(answer_row["answer_text"]),
             follow_up_question_text=sanitize_user_text(follow_up_row["question_text"]),
@@ -1974,8 +1984,9 @@ async def submit_follow_up_answer(
             telemetry_data=body.telemetry_data,
             plan_tier="pro",
         )
+        (score, feedback), score_source = scored, scored.source
     except Exception as exc:
-        score = 0
+        score, score_source = 0, "error"
         logger.exception("Follow-up scoring failed")
         feedback = "Lỗi chấm follow-up."
 
@@ -1986,6 +1997,7 @@ async def submit_follow_up_answer(
             score = $2,
             feedback = $3,
             telemetry_data = $4,
+            score_source = $6,
             answered_at = NOW()
         WHERE parent_answer_id = $5
         """,
@@ -1994,6 +2006,7 @@ async def submit_follow_up_answer(
         feedback,
         telemetry_json,
         answer_id,
+        score_source,
     )
 
     refreshed = await _load_answer_with_follow_up(

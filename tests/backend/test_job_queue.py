@@ -102,7 +102,7 @@ def test_an_unexpected_error_is_retried_then_shown_to_the_user(caplog):
         _work(db, handler, _all(db, "failed"))
 
     assert runs == [1, 2, 3]
-    assert db.answers[answer_id]["feedback"] == "Lỗi xử lý."
+    assert (db.answers[answer_id]["feedback"], db.answers[answer_id]["score_source"]) == ("Lỗi xử lý.", "error")
     assert not job_queue.audio_path(name).exists()
     assert str(answer_id) in caplog.text and "RuntimeError" in caplog.text
     assert "something private" not in caplog.text
@@ -132,12 +132,12 @@ def test_a_job_that_kills_the_process_every_time_ends_as_failed():
 
     _work(db, handler, _all(db, "failed"))
 
-    assert db.answers[answer_id]["feedback"] == "Lỗi xử lý."
+    assert (db.answers[answer_id]["feedback"], db.answers[answer_id]["score_source"]) == ("Lỗi xử lý.", "error")
 
 
 def test_failing_keeps_a_score_that_was_already_stored():
     db = FakeQueueDb()
-    answer_id = db.add_job(answer={"feedback": "Good", "score": 7.5}, attempts=2)
+    answer_id = db.add_job(answer={"feedback": "Good", "score": 7.5, "score_source": "model"}, attempts=2)
 
     async def handler(pool, job):
         raise RuntimeError
@@ -145,6 +145,7 @@ def test_failing_keeps_a_score_that_was_already_stored():
     _work(db, handler, _all(db, "failed"))
 
     assert (db.answers[answer_id]["feedback"], db.answers[answer_id]["score"]) == ("Good", 7.5)
+    assert db.answers[answer_id]["score_source"] == "model"
 
 
 def test_shutdown_releases_long_jobs_without_using_up_an_attempt(monkeypatch):

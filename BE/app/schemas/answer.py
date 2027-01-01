@@ -32,6 +32,7 @@ class AnswerOut(BaseModel):
     question_id: int
     answer_text: str
     score: float
+    score_source: Optional[str] = None
     feedback: str
     telemetry_data: Optional[dict] = None
     follow_up_id: Optional[uuid.UUID] = None
@@ -39,6 +40,7 @@ class AnswerOut(BaseModel):
     follow_up_question_text: Optional[str] = None
     follow_up_answer_text: Optional[str] = None
     follow_up_score: Optional[float] = None
+    follow_up_score_source: Optional[str] = None
     follow_up_feedback: Optional[str] = None
     follow_up_telemetry_data: Optional[dict] = None
     follow_up_generated_at: Optional[datetime] = None
