@@ -31,8 +31,9 @@ export interface SpeechCapture {
   recordingSecondsLeft: number;
   start: () => Promise<void>;
   stop: () => void;
-  hasPendingUpload: () => boolean;
-  waitForPendingUpload: () => Promise<void>;
+  hasPendingUploads: () => boolean;
+  /** The backend refuses answers once the session is completed, so completing has to wait for this. */
+  waitForPendingUploads: () => Promise<void>;
   /** Camera mode only: WebcamTelemetry owns the camera and hands its recording over through these. */
   webcamHandlers: {
     onRecordingStart: (stream: MediaStream) => void;
@@ -51,22 +52,15 @@ export function useSpeechCapture({
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
-  const pendingUploadRef = useRef<Promise<unknown> | null>(null);
+  const pendingUploadsRef = useRef(new Set<Promise<unknown>>());
 
-  const trackPendingUpload = (uploadPromise: Promise<unknown>) => {
-    pendingUploadRef.current = uploadPromise;
-    uploadPromise.finally(() => {
-      if (pendingUploadRef.current === uploadPromise) {
-        pendingUploadRef.current = null;
-      }
-    });
+  const trackPendingUpload = (upload: Promise<unknown>) => {
+    pendingUploadsRef.current.add(upload);
+    void upload.finally(() => pendingUploadsRef.current.delete(upload));
   };
 
-  const waitForPendingUpload = async () => {
-    const pendingUpload = pendingUploadRef.current;
-    if (pendingUpload) {
-      await pendingUpload.catch(() => {});
-    }
+  const waitForPendingUploads = async () => {
+    await Promise.all(pendingUploadsRef.current); // uploads never reject, see answer-upload.ts
   };
 
   useEffect(() => {
@@ -126,7 +120,7 @@ export function useSpeechCapture({
 
     const questionId = question.id;
     if (audioBlob.size && sessionId) {
-      void uploadAudioAnswer({ sessionId, questionId, language: sessionLanguage, blob: audioBlob });
+      trackPendingUpload(uploadAudioAnswer({ sessionId, questionId, language: sessionLanguage, blob: audioBlob }));
     }
 
     onCaptured();
@@ -206,8 +200,8 @@ export function useSpeechCapture({
     recordingSecondsLeft: Math.max(0, RECORDING_LIMIT_SECONDS - recordingSeconds),
     start,
     stop,
-    hasPendingUpload: () => pendingUploadRef.current != null,
-    waitForPendingUpload,
+    hasPendingUploads: () => pendingUploadsRef.current.size > 0,
+    waitForPendingUploads,
     webcamHandlers: {
       onRecordingStart: (stream) => { mediaStreamRef.current = stream; },
       onRecordingStop: handleVideoRecorded,

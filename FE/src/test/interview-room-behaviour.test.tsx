@@ -251,12 +251,16 @@ describe("InterviewRoom behaviour", () => {
       expect(button(/^record$/i)).toBeInTheDocument();
     });
 
-    it("completes the last question without waiting for the audio upload", async () => {
-      mocks.api.transcribeAnswer.mockReturnValue(new Promise(() => {}));
+    it("completes the last question only after the audio upload", async () => {
+      let finishUpload!: () => void;
+      mocks.api.transcribeAnswer.mockReturnValue(new Promise<void>((resolve) => { finishUpload = resolve; }));
       sessionStorage.setItem("session_s1", JSON.stringify(buildSession({ questions: [buildSession().questions[0]] })));
       await openRoom(null);
       await click(/^record$/i);
       await click(/^stop$/i);
+      expect(calls()).toEqual(["transcribeAnswer"]);
+      await act(async () => finishUpload());
+      await flush();
       expect(calls()).toEqual(["transcribeAnswer", "complete"]);
       expect(mocks.api.complete).toHaveBeenCalledWith("s1", { generateReport: true });
       expect(sessionStorage.getItem("session_s1")).toBeNull();
@@ -313,6 +317,19 @@ describe("InterviewRoom behaviour", () => {
       await act(async () => mocks.webcam.props!.onRecordingStop(new Blob([]), TELEMETRY));
       expect(mocks.api.submitVideoAnswer).not.toHaveBeenCalled();
       expect(screen.getByText("Question 2 / 2")).toBeInTheDocument();
+    });
+
+    it("waits for every upload still running, not only the last one", async () => {
+      let finishFirst!: () => void;
+      mocks.api.submitVideoAnswer.mockReturnValueOnce(new Promise<void>((resolve) => { finishFirst = resolve; }));
+      await openRoom(buildSession({ mode: "camera" }));
+      await act(async () => mocks.webcam.props!.onRecordingStop(new Blob(["one"]), TELEMETRY));
+      await act(async () => mocks.webcam.props!.onRecordingStop(new Blob(["two"]), TELEMETRY));
+      await flush();
+      expect(calls()).toEqual(["get", "submitVideoAnswer", "submitVideoAnswer"]);
+      await act(async () => finishFirst());
+      await flush();
+      expect(calls().at(-1)).toBe("complete");
     });
 
     it("still completes the session when the last upload fails", async () => {
