@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { createAudioRecorder, toAudioBlob } from '@/components/interview/telemetry/audio-recording';
 import type { TelemetryData } from '@/components/interview/telemetry/types';
 import type { toast as toastFn } from '@/hooks/use-toast';
 import type { QuestionOut } from '@/lib/api';
-import { uploadAudioAnswer, uploadVideoAnswer } from './answer-upload';
+import { uploadAudioAnswer, uploadCameraAnswer } from './answer-upload';
 import type { RoomCopy, RoomLanguage } from './copy';
 
 const RECORDING_LIMIT_SECONDS = 120;
@@ -36,7 +37,7 @@ export interface SpeechCapture {
   /** Camera mode only: WebcamTelemetry owns the camera and hands its recording over through these. */
   webcamHandlers: {
     onRecordingStart: (stream: MediaStream) => void;
-    onRecordingStop: (videoBlob: Blob, telemetry: TelemetryData) => void;
+    onRecordingStop: (audioBlob: Blob, telemetry: TelemetryData) => void;
     onCameraReady: (stream: MediaStream) => void;
     onCameraClose: () => void;
   };
@@ -96,24 +97,24 @@ export function useSpeechCapture({
     mediaStreamRef.current = null;
   };
 
-  const handleVideoRecorded = (videoBlob: Blob, telemetry: TelemetryData) => {
+  const handleCameraRecorded = (audioBlob: Blob, telemetry: TelemetryData) => {
     setIsRecording(false);
 
     const questionId = question.id;
-    if (videoBlob.size && sessionId) {
+    if (audioBlob.size && sessionId) {
       trackPendingUpload(
-        uploadVideoAnswer({ sessionId, questionId, language: sessionLanguage, blob: videoBlob }, telemetry),
+        uploadCameraAnswer({ sessionId, questionId, language: sessionLanguage, blob: audioBlob }, telemetry),
       );
     }
 
     onCaptured();
   };
 
-  const handleAudioRecorded = () => {
+  const handleAudioRecorded = (recorder: MediaRecorder) => {
     setIsRecording(false);
     stopTracks();
 
-    const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+    const audioBlob = toAudioBlob(audioChunksRef.current, recorder);
     audioChunksRef.current = [];
 
     const questionId = question.id;
@@ -152,19 +153,14 @@ export function useSpeechCapture({
       mediaStreamRef.current = stream;
       audioChunksRef.current = [];
 
-      const preferredMimeType = typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported('audio/webm')
-        ? 'audio/webm'
-        : undefined;
-      const recorder = preferredMimeType
-        ? new MediaRecorder(stream, { mimeType: preferredMimeType })
-        : new MediaRecorder(stream);
+      const recorder = createAudioRecorder(stream);
 
       recorder.ondataavailable = (event) => {
         if (event.data.size > 0) {
           audioChunksRef.current.push(event.data);
         }
       };
-      recorder.onstop = handleAudioRecorded;
+      recorder.onstop = () => handleAudioRecorded(recorder);
 
       mediaRecorderRef.current = recorder;
       setRecordingSeconds(0);
@@ -201,7 +197,7 @@ export function useSpeechCapture({
     waitForPendingUploads,
     webcamHandlers: {
       onRecordingStart: (stream) => { mediaStreamRef.current = stream; },
-      onRecordingStop: handleVideoRecorded,
+      onRecordingStop: handleCameraRecorded,
       onCameraReady: (stream) => { mediaStreamRef.current = stream; },
       onCameraClose: () => { mediaStreamRef.current = null; },
     },

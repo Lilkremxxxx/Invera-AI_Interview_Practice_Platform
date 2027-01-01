@@ -47,6 +47,7 @@ class FakeMediaRecorder {
   constructor(public stream: MediaStream, public options?: MediaRecorderOptions) {
     FakeMediaRecorder.instances.push(this);
   }
+  get mimeType() { return `${this.options?.mimeType ?? "audio/webm"};codecs=opus`; }
 }
 
 const NOW = new Date("2026-05-05T00:00:00.000Z");
@@ -243,11 +244,18 @@ describe("InterviewRoom behaviour", () => {
       expect(button(/^record$/i)).toBeDisabled();
     });
 
-    it("omits the mime type when audio/webm is unsupported", async () => {
-      FakeMediaRecorder.isTypeSupported.mockReturnValue(false);
+    it("records mp4 where webm is unsupported, and leaves the type to the browser if neither is", async () => {
+      FakeMediaRecorder.isTypeSupported.mockImplementation((type) => type === "audio/mp4");
       await openRoom();
       await click(/^record$/i);
-      expect(FakeMediaRecorder.instances[0].options).toBeUndefined();
+      expect(FakeMediaRecorder.instances[0].options).toEqual({ mimeType: "audio/mp4" });
+      await click(/^stop$/i);
+      const file = mocks.api.transcribeAnswer.mock.calls[0][1];
+      expect([file.name, file.type]).toEqual(["session-s1-1.mp4", "audio/mp4"]);
+
+      FakeMediaRecorder.isTypeSupported.mockReturnValue(false);
+      await click(/^record$/i);
+      expect(FakeMediaRecorder.instances[1].options).toBeUndefined();
     });
 
     it("stops by itself after 120 seconds", async () => {
@@ -314,7 +322,7 @@ describe("InterviewRoom behaviour", () => {
       expect(mocks.webcam.props?.isRecording).toBe(false);
     });
 
-    it("drives the webcam, uploads the video, advances and keeps the camera for the next question", async () => {
+    it("drives the webcam, uploads the recording, advances and keeps the camera for the next question", async () => {
       await openRoom(buildSession({ mode: "camera" }));
       const stream = liveStream();
       act(() => mocks.webcam.props!.onCameraReady(stream));
@@ -326,10 +334,10 @@ describe("InterviewRoom behaviour", () => {
       await click(/^stop$/i);
       expect(mocks.webcam.props?.isRecording).toBe(false);
 
-      await act(async () => onRecordingStop(new Blob(["video"]), TELEMETRY));
+      await act(async () => onRecordingStop(new Blob(["audio"], { type: "audio/webm" }), TELEMETRY));
       const [sessionId, file, telemetry, language, questionId] = mocks.api.submitVideoAnswer.mock.calls[0];
       expect([sessionId, file.name, file.type, file.size, telemetry, language, questionId]).toEqual([
-        "s1", "session-s1-1.webm", "video/webm", 5, TELEMETRY, "en", 1,
+        "s1", "session-s1-1.webm", "audio/webm", 5, TELEMETRY, "en", 1,
       ]);
       expect(screen.getByText("Question 2 / 2")).toBeInTheDocument();
       expect(getUserMedia).not.toHaveBeenCalled();
@@ -366,7 +374,7 @@ describe("InterviewRoom behaviour", () => {
       await openRoom(buildSession({ mode: "camera", questions: [buildSession().questions[0]] }));
       await act(async () => mocks.webcam.props!.onRecordingStop(new Blob(["video"]), TELEMETRY));
       await flush();
-      expect(log).toHaveBeenCalledWith("Error uploading video answer in background:", expect.any(Error));
+      expect(log).toHaveBeenCalledWith("Error uploading camera answer in background:", expect.any(Error));
       expect(calls()).toEqual(["get", "submitVideoAnswer", "complete"]);
     });
   });

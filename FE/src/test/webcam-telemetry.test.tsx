@@ -39,6 +39,7 @@ class FakeMediaRecorder {
   constructor(public stream: MediaStream, public options: MediaRecorderOptions) {
     FakeMediaRecorder.instances.push(this);
   }
+  get mimeType() { return `${this.options.mimeType};codecs=opus`; }
 }
 
 const NOW = new Date("2026-05-05T00:00:00.000Z");
@@ -143,7 +144,8 @@ describe("WebcamTelemetry", () => {
     vi.stubGlobal("cancelAnimationFrame", (id: number) => rafQueue.delete(id));
 
     tracks = [{ stop: vi.fn() }, { stop: vi.fn() }];
-    getUserMedia = vi.fn(async () => ({ getTracks: () => tracks }));
+    getUserMedia = vi.fn(async () => ({ getTracks: () => tracks, getAudioTracks: () => [tracks[0]] }));
+    vi.stubGlobal("MediaStream", class { constructor(public tracks: unknown[]) {} });
     Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia } });
     vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
     vi.spyOn(HTMLMediaElement.prototype, "pause").mockReturnValue(undefined);
@@ -277,11 +279,12 @@ describe("WebcamTelemetry", () => {
   });
 
   describe("recording", () => {
-    it("records with vp9 in 1250 ms chunks and falls back to plain webm", async () => {
+    it("records only the microphone track, in 1250 ms chunks, as webm or else mp4", async () => {
       const { rerender } = await openCamera();
       rerender(ui({ isRecording: true }));
       const [recorder] = FakeMediaRecorder.instances;
-      expect(recorder.options).toEqual({ mimeType: "video/webm;codecs=vp9" });
+      expect(recorder.stream).toEqual({ tracks: [tracks[0]] });
+      expect(recorder.options).toEqual({ mimeType: "audio/webm" });
       expect(recorder.start).toHaveBeenCalledWith(1250);
       expect(onRecordingStart).toHaveBeenCalledTimes(1);
       expect(screen.getByRole("button", { name: "Stop Camera" })).toBeDisabled();
@@ -293,11 +296,14 @@ describe("WebcamTelemetry", () => {
       expect(onRecordingChunk).toHaveBeenCalledTimes(2);
       expect(onRecordingStop).toHaveBeenCalledTimes(1);
       const [blob] = onRecordingStop.mock.calls[0];
-      expect([blob.size, blob.type]).toEqual([9, "video/webm"]);
+      expect([blob.size, blob.type]).toEqual([9, "audio/webm"]);
 
-      FakeMediaRecorder.isTypeSupported.mockReturnValue(false);
+      FakeMediaRecorder.isTypeSupported.mockImplementation((type) => type === "audio/mp4"); // Safari before 18.4
       rerender(ui({ isRecording: true }));
-      expect(FakeMediaRecorder.instances[1].options).toEqual({ mimeType: "video/webm" });
+      expect(FakeMediaRecorder.instances[1].options).toEqual({ mimeType: "audio/mp4" });
+      rerender(ui());
+      await settle();
+      expect(onRecordingStop.mock.calls[1][0].type).toBe("audio/mp4");
     });
 
     it("does nothing when asked to record without a camera", () => {

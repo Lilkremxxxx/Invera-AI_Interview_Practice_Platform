@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { sessionsApi } from "@/lib/api";
-import { uploadAudioAnswer, uploadVideoAnswer } from "@/pages/interview-room/answer-upload";
+import { uploadAudioAnswer, uploadCameraAnswer } from "@/pages/interview-room/answer-upload";
 import { formatCountdown } from "@/pages/interview-room/copy";
 
 describe("formatCountdown", () => {
@@ -11,7 +11,7 @@ describe("formatCountdown", () => {
 });
 
 describe("answer upload", () => {
-  const recording = { sessionId: "s1", questionId: 7, language: "vi" as const, blob: new Blob(["abc"]) };
+  const recording = { sessionId: "s1", questionId: 7, language: "vi" as const, blob: new Blob(["abc"], { type: "audio/mp4" }) };
   const telemetry = { gazeRatio: 1, smileRatio: 0, slouchRatio: 0, handGestures: 2, fidgetRatio: 0 };
 
   const captureRequest = () => {
@@ -31,14 +31,14 @@ describe("answer upload", () => {
     vi.restoreAllMocks();
   });
 
-  it("posts a camera answer with its telemetry", async () => {
+  it("posts the audio of a camera answer with its telemetry", async () => {
     const request = captureRequest();
-    await uploadVideoAnswer(recording, telemetry);
+    await uploadCameraAnswer(recording, telemetry);
     expect(request()).toEqual({
       path: "/sessions/s1/answer-video",
       method: "POST",
       fields: {
-        video: "session-s1-7.webm video/webm 3", language: "vi", telemetry_data: JSON.stringify(telemetry), question_id: "7",
+        video: "session-s1-7.mp4 audio/mp4 3", language: "vi", telemetry_data: JSON.stringify(telemetry), question_id: "7",
       },
     });
   });
@@ -49,7 +49,7 @@ describe("answer upload", () => {
     expect(request()).toEqual({
       path: "/sessions/s1/stt",
       method: "POST",
-      fields: { audio: "session-s1-7.webm audio/webm 3", language: "vi", question_id: "7" },
+      fields: { audio: "session-s1-7.mp4 audio/mp4 3", language: "vi", question_id: "7" },
     });
   });
 

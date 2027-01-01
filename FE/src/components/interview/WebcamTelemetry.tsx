@@ -21,7 +21,7 @@ export type { TelemetryData };
 interface WebcamTelemetryProps {
   isRecording: boolean;
   onRecordingStart: (stream: MediaStream) => void;
-  onRecordingStop: (videoBlob: Blob, telemetry: TelemetryData) => void;
+  onRecordingStop: (audioBlob: Blob, telemetry: TelemetryData) => void;
   onRecordingChunk?: (chunk: Blob) => void;
   language: TelemetryLanguage;
   onCameraReady?: (stream: MediaStream) => void;
@@ -80,7 +80,7 @@ export const WebcamTelemetry: React.FC<WebcamTelemetryProps> = ({
     coaching.setConfidenceScore(100);
     startRecorder({
       onChunk: onRecordingChunk,
-      onStop: (videoBlob) => onRecordingStop(videoBlob, summarizeTelemetry(
+      onStop: (audioBlob) => onRecordingStop(audioBlob, summarizeTelemetry(
         tracking.telemetryHistory.current,
         speech.statsRef.current,
         tracking.handGesturesCountRef.current,
