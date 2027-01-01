@@ -14,12 +14,11 @@ interface UseTrackingLoopOptions {
   mediaStreamRef: RefObject<MediaStream | null>;
   faceLandmarkerRef: RefObject<any>;
   poseLandmarkerRef: RefObject<any>;
-  onError: (message: string) => void;
 }
 
 /** Runs the face and pose models over the preview while recording: live signals plus the frame history. */
 export function useTrackingLoop({
-  isRecording, cameraState, cameraStateRef, mediaStreamRef, faceLandmarkerRef, poseLandmarkerRef, onError,
+  isRecording, cameraState, cameraStateRef, mediaStreamRef, faceLandmarkerRef, poseLandmarkerRef,
 }: UseTrackingLoopOptions) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const animationFrameId = useRef<number | null>(null);
@@ -43,6 +42,9 @@ export function useTrackingLoop({
   useEffect(() => {
     handGesturesCountRef.current = handGesturesCount;
   }, [handGesturesCount]);
+
+  // A detector threw; the next recording tries again.
+  const [hasFailed, setHasFailed] = useState(false);
 
   // Tracking buffers
   const telemetryHistory = useRef<TelemetryFrame[]>([]);
@@ -168,7 +170,7 @@ export function useTrackingLoop({
           }
         } catch (error) {
           console.error('MediaPipe tracking failed:', error);
-          onError(error instanceof Error ? error.message : 'Tracking failed');
+          setHasFailed(true);
           stopTrackingLoop();
           return;
         }
@@ -213,6 +215,7 @@ export function useTrackingLoop({
     setHandGesturesCount(0);
     handGesturesCountRef.current = 0;
     setCurrentEmotion('neutral');
+    setHasFailed(false);
   };
 
   /** Lets go of the stream when the camera stops. */
@@ -228,6 +231,7 @@ export function useTrackingLoop({
     videoRef,
     canvasRef,
     signals: { smileDetected, currentEmotion, eyeContactOk, postureOk, framingState, handGesturesCount },
+    hasFailed,
     telemetryHistory,
     handGesturesCountRef,
     startTracking,

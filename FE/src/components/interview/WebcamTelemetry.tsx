@@ -42,7 +42,6 @@ export const WebcamTelemetry: React.FC<WebcamTelemetryProps> = ({
   const copy = getTelemetryCopy(language);
 
   const models = useMediaPipeModels();
-  const analysisUnavailable = models.loadFailed;
   const camera = useWebcamStream({
     autoStart: models.isModelsLoaded || models.loadFailed,
     onRelease: () => tracking.releasePreview(),
@@ -57,9 +56,9 @@ export const WebcamTelemetry: React.FC<WebcamTelemetryProps> = ({
     mediaStreamRef: camera.mediaStreamRef,
     faceLandmarkerRef: models.faceLandmarkerRef,
     poseLandmarkerRef: models.poseLandmarkerRef,
-    onError: camera.setErrorMessage,
   });
   const { signals, startTracking, stopTracking } = tracking;
+  const analysisUnavailable = models.loadFailed || tracking.hasFailed;
   const { speechWpm, fillerCount } = speech;
   const coaching = useLiveCoaching({
     isRecording,

@@ -501,7 +501,7 @@ describe("WebcamTelemetry", () => {
     `);
   });
 
-  it("stops analysing, silently, after a detector throws", async () => {
+  it("says so when a detector throws, and tries again with the next recording", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const { rerender } = await openCamera();
     rerender(ui({ isRecording: true }));
@@ -511,6 +511,15 @@ describe("WebcamTelemetry", () => {
     await raf();
     expect(log).toHaveBeenCalledWith("MediaPipe tracking failed:", expect.any(Error));
     expect(rafQueue.size).toBe(0);
-    expect(screen.queryByText("gpu lost")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Camera analysis is unavailable. You can still record your answers.");
+    expect(screen.queryByText(/WPM|Analyzing/)).not.toBeInTheDocument();
+
+    rerender(ui());
+    await settle();
+    expect(onRecordingStop).toHaveBeenCalledTimes(1);
+    rerender(ui({ isRecording: true }));
+    await analyse(face());
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getByText("Analyzing presentation...")).toBeInTheDocument();
   });
 });

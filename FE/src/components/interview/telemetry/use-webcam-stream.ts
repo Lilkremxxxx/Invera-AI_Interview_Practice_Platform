@@ -83,6 +83,6 @@ export function useWebcamStream({ autoStart, onRelease, onCameraReady, onCameraC
   }, []);
 
   return {
-    mediaStreamRef, cameraState, cameraStateRef, errorMessage, setErrorMessage, startCamera, stopCamera,
+    mediaStreamRef, cameraState, cameraStateRef, errorMessage, startCamera, stopCamera,
   };
 }
