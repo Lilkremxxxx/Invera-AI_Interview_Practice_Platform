@@ -22,6 +22,8 @@ Mỗi buổi 20 đến 30 phút, một người thử, một người điều ph
 | 2 | Gợi ý: "Bạn thử nhìn phía dưới xem" | **Không** |
 | 3 | Chỉ thẳng: "Bấm nút đó đi" | **Không** |
 
+Con số 4 trên 5 lấy từ kế hoạch. Định nghĩa "hoàn thành", bảng mức giúp, mốc 12 phút và mốc chờ 2 phút là đề xuất của tôi. **Chủ dự án sửa trước buổi đầu tiên, sau đó giữ nguyên.**
+
 Các trường hợp khác:
 - Bấm "Kết thúc" giữa chừng, hoặc bỏ cuộc: không hoàn thành.
 - Quá 12 phút kể từ lúc giao việc mà chưa xong: không hoàn thành.
@@ -51,9 +53,9 @@ Phần thử trạng thái lỗi ở mục 5 chỉ làm **sau khi** việc chín
 
 > Cảm ơn bạn đã tới. Hôm nay mình thử một bản nháp của trang web, không phải kiểm tra bạn. Chỗ nào khó hiểu là lỗi của bản nháp, và mình cần biết những chỗ đó.
 >
-> Bản nháp này chưa nghe được bạn. Khi bạn nói, chữ hiện ra là chữ soạn sẵn, điểm ở cuối cũng vậy. Bạn cứ nói thành tiếng như đang phỏng vấn thật.
+> Bản nháp này chưa nghe được bạn. Khi bạn nói, chữ hiện ra là chữ soạn sẵn, điểm ở cuối cũng vậy. Bạn cứ trả lời như đang phỏng vấn thật.
 >
-> Trong lúc làm, bạn nghĩ gì thì nói ra: đang tìm gì, thấy gì lạ. Mình sẽ ngồi im và ít trả lời, vì mình muốn xem trang này tự nó có đủ rõ không. Bạn dừng lúc nào cũng được.
+> Trong lúc tìm đường trên trang, bạn nghĩ gì thì nói ra: đang tìm gì, thấy gì lạ. Riêng lúc đang trả lời câu hỏi phỏng vấn thì chỉ cần trả lời. Mình sẽ ngồi im và ít trả lời, vì mình muốn xem trang này tự nó có đủ rõ không. Bạn dừng lúc nào cũng được.
 
 Xin phép, hỏi riêng từng việc:
 
@@ -70,7 +72,7 @@ Nếu vị trí của họ không có trong danh sách, để họ tự xử lý
 
 | Được nói | Không nói |
 |---|---|
-| "Bạn đang nghĩ gì?" (khi họ im lặng quá 20 giây, tối đa 3 lần) | Tên bất kỳ nút nào, hay "kéo xuống", "bên phải" |
+| "Bạn đang nghĩ gì?" (khi họ im lặng quá 20 giây và không phải đang trả lời câu hỏi, tối đa 3 lần) | Tên bất kỳ nút nào, hay "kéo xuống", "bên phải" |
 | "Nếu không có mình ở đây thì bạn sẽ làm gì?" (khi họ hỏi) | "Đúng rồi", "tốt lắm", hay gật đầu khi họ bấm đúng |
 | "Bạn cứ làm như khi ở một mình." | Giải thích vì sao màn hình làm như vậy |
 | "Mình ghi lại rồi, bạn cứ tiếp tục." | "Thật ra bản thật sẽ…" |

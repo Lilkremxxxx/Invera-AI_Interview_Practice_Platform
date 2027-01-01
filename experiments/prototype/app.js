@@ -16,7 +16,7 @@ const tr = (pair) => x(pair[0], pair[1]);
 
 // ---------- Trạng thái buổi tập ----------
 let S;
-const fresh = () => ({ role: '', level: 'fresher', q: 0, total: 3, answered: null, mic: false, text: false, draft: '', err: '', phase: '', demo: '', at: 0 });
+const fresh = () => ({ role: '', level: 'fresher', q: 0, total: 3, answered: null, mic: false, text: false, draft: '', err: '', phase: '', demo: '', at: 0, cut: Infinity });
 S = fresh();
 let screen = 'landing', state = '', pending = null, timer = 0, ticker = 0;
 
@@ -220,7 +220,7 @@ const VIEWS = {
         ${radios('role', ROLES, S.role)}</fieldset>
       <fieldset><legend>${x('Chọn cấp độ kinh nghiệm', 'Select experience level')}</legend>${radios('level', LEVELS, S.level)}</fieldset>
       <div class="startbar">
-        <p>${x('3 câu hỏi, mỗi câu trả lời tối đa 2 phút. ', '3 questions, up to 2 minutes per answer. ')}${S.text ? x('Bạn sẽ trả lời bằng chữ.', 'You will answer by typing.') : x('Trình duyệt sẽ hỏi quyền dùng micro.', 'Your browser will ask to use the microphone.')}</p>
+        <p>${x('3 câu hỏi, mỗi câu trả lời tối đa 2 phút. ', '3 questions, up to 2 minutes per answer. ')}${S.text ? x('Bạn sẽ trả lời bằng chữ.', 'You will answer by typing.') : S.mic ? x('Micro đã được cho phép.', 'Your microphone is already allowed.') : x('Trình duyệt sẽ hỏi quyền dùng micro.', 'Your browser will ask to use the microphone.')}</p>
         ${btn('start', x('Bắt đầu phỏng vấn', 'Start interview'), 'primary xl', 'start')}
       </div>`}
     </div>`;
@@ -241,7 +241,7 @@ const VIEWS = {
       thinking: x('Chờ một chút.', 'One moment.'),
       saved: last ? x('Đã lưu câu cuối.', 'Last answer saved.') : x(`Đã lưu câu ${S.q + 1}.`, `Answer ${S.q + 1} saved.`),
     }[p];
-    const m = p === 'saved' && !S.text ? whole(q.said) : { text: '', fillers: 0, pauses: 0, wpm: 0 };
+    const m = p === 'saved' && !S.text ? heard(q.said, S.cut) : { text: '', fillers: 0, pauses: 0, wpm: 0 };
     const side = S.text ? `
       <label for="typed"><strong>${x('Câu trả lời của bạn', 'Your answer')}</strong></label>
       <textarea id="typed" rows="8" ${p === 'thinking' || p === 'saved' ? 'readonly' : ''} aria-describedby="typed-err"></textarea>
@@ -249,6 +249,7 @@ const VIEWS = {
       <p class="small">${x('Khi trả lời bằng chữ thì không có chỉ số nói.', 'Speaking indicators are not available when you type.')}</p>` : `
       <div class="between"><h2>${x('Lời bạn nói', 'What you said')}</h2><span class="tag">${x('Chữ mẫu', 'Sample text')}</span></div>
       <p class="said" id="said">${m.text || `<span class="muted">${x('Chữ sẽ hiện ra ở đây khi bạn nói. Trong bản thử, đây là chữ soạn sẵn.', 'Words appear here as you speak. In this prototype they are pre-written.')}</span>`}</p>
+    <p class="small" id="more" hidden>${x('Chữ mẫu tới đây là hết. Bạn cứ nói tiếp cho xong ý.', 'The sample text ends here. Keep talking until you finish.')}</p>
       <dl class="meters" id="meters">${meters(m)}</dl>`;
     return `<div class="wrap room">
       <div class="bar">
@@ -397,7 +398,8 @@ function tick() {
   if (screen === 'landing') { if (t > 9) setDemo('thinking'); return; }
   $('#time').textContent = `${clock(t)} / ${clock(LIMIT)}`;
   $('#meters').innerHTML = meters(m);
-  if (t >= LIMIT) setPhase('thinking');
+  $('#more').hidden = t <= script().at(-1)[1];
+  if (t >= LIMIT) { S.cut = Infinity; setPhase('thinking'); }
 }
 
 function dialog(html) { dlg.innerHTML = html; dlg.showModal(); }
@@ -457,7 +459,7 @@ const ACTS = {
     go('setup');
   },
   record: () => setPhase('listening'),
-  stop() { const t = elapsed(); if (t < 0.4) return; if (t < MIN_SPEECH) go('room', 'empty'); else setPhase('thinking'); },
+  stop() { const t = elapsed(); if (t < 0.4) return; if (t < MIN_SPEECH) return go('room', 'empty'); S.cut = t; setPhase('thinking'); },
   submit() {
     S.err = S.draft.trim() ? '' : 'typed';
     if (S.err) { draw(); return $('#typed').focus(); }
@@ -466,8 +468,8 @@ const ACTS = {
   next() { if (S.q >= S.total - 1) return finish(); S.q++; S.draft = ''; setPhase('asking'); $('h1', main).focus(); scrollTo(0, 0); },
   'room-resume': () => go('room'),
   'room-again'() { S.next = 'ready'; go('room'); },
-  'room-resend'() { S.next = 'thinking'; go('room'); },
-  'room-keep'() { S.next = 'thinking'; go('room'); },
+  'room-resend'() { S.cut = Infinity; S.next = 'thinking'; go('room'); },
+  'room-keep'() { S.cut = 9; S.next = 'thinking'; go('room'); },
   end: () => dialog(`<h2 id="dlg-t">${x('Kết thúc buổi phỏng vấn?', 'End this interview?')}</h2>
     <p>${x('Những câu đã trả lời vẫn được chấm. Những câu chưa làm sẽ không có điểm.', 'The answers you gave will still be scored. Unanswered questions will have no score.')}</p>
     <div class="row">${btn('dlg-close', x('Làm tiếp', 'Keep going'), 'primary')}${btn('end-yes', x('Kết thúc', 'End interview'), 'outline')}</div>`),
@@ -539,7 +541,8 @@ function loudness(st, now) {
   if (st === 'speaking') return wave;
   if (st !== 'listening') return 0;
   const t = elapsed();
-  return script().some(([a, b]) => t >= a && t <= b) ? wave : 0.04;
+  // Hết chữ mẫu thì khối cầu vẫn phản ứng, để người thử không tưởng trang bị treo.
+  return t > script().at(-1)[1] || script().some(([a, b]) => t >= a && t <= b) ? wave : 0.04;
 }
 
 function paint(now) {

@@ -21,8 +21,8 @@ flowchart LR
 ```
 
 1. **Trang chủ** (`#landing`). Nói trang này làm gì, có khối dùng thử micro và nút "Bắt đầu luyện tập".
-2. **Chuẩn bị** (`#setup`). Chọn vai trò và cấp độ trên một trang. Nút "Bắt đầu phỏng vấn" mở hộp thoại xin quyền micro. Hộp thoại này là bản mô phỏng của hộp thoại trình duyệt.
-3. **Phòng phỏng vấn** (`#room`). Ba câu hỏi. Mỗi câu đi qua bốn trạng thái của khối cầu:
+2. **Chuẩn bị** (`#setup`). Chọn vai trò và cấp độ trên một trang. Nút "Bắt đầu phỏng vấn" mở hộp thoại xin quyền micro. Hộp thoại này là bản mô phỏng của hộp thoại trình duyệt, và không hiện lại nếu đã cho phép micro ở khối dùng thử.
+3. **Phòng phỏng vấn** (`#room`). Ba câu hỏi. Nói lâu hơn phần chữ soạn sẵn (khoảng 30 giây) thì có dòng báo chữ mẫu đã hết, khối cầu vẫn phản ứng. Mỗi câu đi qua bốn trạng thái của khối cầu:
 
 | Khối cầu | Khi nào | Người dùng làm gì |
 |---|---|---|
