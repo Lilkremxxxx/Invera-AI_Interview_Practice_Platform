@@ -66,6 +66,7 @@ def test_single_row_has_no_correlation_and_no_interval():
     assert within_one([4], [3]) == 1.0
     assert mean_absolute_error([4], [3]) == 1.0
     assert spearman([4], [3]) is None
+    assert quadratic_weighted_kappa([4], [3]) is None
     assert bootstrap_ci(within_one, [4], [3]) is None
 
 

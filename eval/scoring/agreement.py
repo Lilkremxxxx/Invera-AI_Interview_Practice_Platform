@@ -55,7 +55,7 @@ def quadratic_weighted_kappa(a: Scores, b: Scores) -> float | None:
     two-grader mean falls between two levels.
     """
     gaps = _gaps(a, b)
-    if not gaps:
+    if len(gaps) < 2:
         return None
     expected = statistics.pvariance(a) + statistics.pvariance(b) + (statistics.fmean(a) - statistics.fmean(b)) ** 2
     return 1 - statistics.fmean(gap**2 for gap in gaps) / expected if expected else None
