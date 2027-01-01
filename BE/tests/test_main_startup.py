@@ -48,6 +48,8 @@ def test_startup_waits_for_migrations_before_ready(monkeypatch):
     monkeypatch.setattr(main, "payment_order_cleanup_loop", fake_cleanup_loop)
     monkeypatch.setattr(main.asyncio, "create_task", fake_create_task)
     monkeypatch.setattr(main, "close_pool", lambda: asyncio.sleep(0))
+    monkeypatch.setattr(main, "_payment_order_cleanup_task", None)
+    monkeypatch.setattr(main, "_job_worker", None)
 
     async def run_startup():
         startup_task = asyncio.get_running_loop().create_task(main.startup_event())
@@ -60,7 +62,47 @@ def test_startup_waits_for_migrations_before_ready(monkeypatch):
 
     asyncio.run(run_startup())
 
-    assert len(created_tasks) == 1
+    assert len(created_tasks) == 2  # payment order cleanup and the answer queue
+
+
+def test_shutdown_stops_the_answer_queue_before_closing_what_it_needs(monkeypatch):
+    events = []
+
+    async def fake_create_pool():
+        return FakePool()
+
+    async def nothing():
+        return None
+
+    async def fake_cleanup_loop(_pool):
+        await asyncio.sleep(60)
+
+    async def fake_worker(_pool, handler, stop):
+        assert handler is main.run_answer_job
+        await stop.wait()
+        await asyncio.sleep(0.01)
+        events.append("worker stopped")
+
+    async def fake_close(name):
+        events.append(name)
+
+    monkeypatch.setattr(main, "settings", dataclasses.replace(main.settings, secret_key="test-secret"))
+    monkeypatch.setattr(main, "create_pool", fake_create_pool)
+    monkeypatch.setattr(main, "_run_startup_migrations", nothing)
+    monkeypatch.setattr(main, "payment_order_cleanup_loop", fake_cleanup_loop)
+    monkeypatch.setattr(main.job_queue, "run_worker", fake_worker)
+    monkeypatch.setattr(main, "close_deepseek_client", lambda: fake_close("client closed"))
+    monkeypatch.setattr(main, "close_pool", lambda: fake_close("pool closed"))
+    monkeypatch.setattr(main, "_payment_order_cleanup_task", None)
+    monkeypatch.setattr(main, "_job_worker", None)
+
+    async def run():
+        await main.startup_event()
+        await main.shutdown_event()
+
+    asyncio.run(run())
+
+    assert events == ["worker stopped", "client closed", "pool closed"]
 
 
 def test_startup_requires_secret_key(monkeypatch):

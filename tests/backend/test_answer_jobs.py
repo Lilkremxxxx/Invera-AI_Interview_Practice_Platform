@@ -1,0 +1,285 @@
+import asyncio
+import dataclasses
+import json
+import os
+import subprocess
+import sys
+import time
+import uuid
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "BE"))
+
+from app.api.endpoints import sessions
+from app.api.endpoints.auth import get_current_user
+from app.db.session import get_db
+from app.schemas.user import UserOut
+from app.services import job_queue
+from fake_queue_db import FakeQueueDb
+
+USER = UserOut(
+    id=uuid.uuid4(), email="candidate@example.com", created_at="2026-05-05T00:00:00Z", full_name="Candidate", is_admin=False
+)
+SESSION_ID = uuid.uuid4()
+
+
+@pytest.fixture(autouse=True)
+def storage(monkeypatch, tmp_path):
+    monkeypatch.setattr(job_queue, "settings", dataclasses.replace(job_queue.settings, project_root=tmp_path))
+
+
+@pytest.fixture
+def db():
+    return FakeQueueDb()
+
+
+@pytest.fixture
+def client(db):
+    app = FastAPI()
+    app.include_router(sessions.router, prefix="/api/sessions")
+    app.dependency_overrides[get_current_user] = lambda: USER
+    app.dependency_overrides[get_db] = lambda: db
+    return TestClient(app, raise_server_exceptions=False)
+
+
+def _post_voice(client, content=b"recording"):
+    return client.post(
+        f"/api/sessions/{SESSION_ID}/stt",
+        files={"audio": ("my name.webm", content, "audio/webm")},
+        data={"language": "vi", "question_id": "1"},
+    )
+
+
+def _post_text(client, text="I built a payment service"):
+    return client.post(
+        f"/api/sessions/{SESSION_ID}/answers",
+        json={"question_id": 1, "answer_text": text, "telemetry_data": {"gazeRatio": 0.8}},
+    )
+
+
+def _stored_files():
+    root = job_queue.audio_dir()
+    return sorted(path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_file())
+
+
+def test_voice_answer_is_queued_with_a_small_payload(client, db):
+    response = _post_voice(client)
+
+    assert (response.status_code, response.json()) == (200, {"text": "Đang xử lý..."})
+    [job], [answer] = db.jobs.values(), db.answers.values()
+    payload = json.loads(job["payload"])
+    assert (job["kind"], job["status"]) == ("voice", "queued")
+    assert payload == {
+        "language": "vi", "feedback_language": "vi", "force_feedback_language": True, "audio_file": payload["audio_file"]
+    }
+    assert _stored_files() == [payload["audio_file"]]
+    assert job_queue.audio_path(payload["audio_file"]).read_bytes() == b"recording"
+    assert (answer["feedback"], answer["answer_text"]) == ("PENDING", "Đang xử lý...")
+
+
+def test_video_answer_keeps_its_telemetry_on_the_answer(client, db):
+    response = client.post(
+        f"/api/sessions/{SESSION_ID}/answer-video",
+        files={"video": ("answer.webm", b"recording", "video/webm")},
+        data={"telemetry_data": '{"gazeRatio":0.8}', "question_id": "1"},
+    )
+
+    assert (response.status_code, response.json()) == (200, {"text": "Đang xử lý..."})
+    [job], [answer] = db.jobs.values(), db.answers.values()
+    assert job["kind"] == "video" and "gazeRatio" not in job["payload"]
+    assert answer["telemetry_data"] == '{"gazeRatio":0.8}'
+
+
+def test_text_answer_is_queued_without_its_text(client, db):
+    response = _post_text(client)
+
+    [job], [answer] = db.jobs.values(), db.answers.values()
+    assert response.status_code == 200
+    body = response.json()
+    assert (body["id"], body["feedback"], body["score"]) == (str(answer["id"]), "PENDING", 0)
+    assert body["answer_text"] == "I built a payment service"
+    assert job["kind"] == "text" and "payment" not in job["payload"]
+
+
+@pytest.mark.parametrize("post", [_post_voice, _post_text])
+def test_the_same_submission_twice_gives_one_job(client, db, post):
+    first = post(client)
+    [job] = db.jobs.values()
+    job.update(status="running", attempts=1, run_id=uuid.uuid4())
+    # The first run has just stored its score: the repeat must not put the answer back to PENDING.
+    [answer] = db.answers.values()
+    answer.update(feedback="Good", score=7.0)
+    files = _stored_files()
+
+    second = post(client)
+
+    assert (first.status_code, second.status_code) == (200, 200)
+    assert len(db.jobs) == len(db.answers) == 1
+    assert list(db.jobs.values()) == [job]
+    assert answer["feedback"] == "Good"
+    assert _stored_files() == files
+
+
+def test_a_new_recording_replaces_the_job_that_is_still_active(client, db):
+    _post_voice(client, b"first take")
+    _post_voice(client, b"second take")
+
+    [job], [answer] = db.jobs.values(), db.answers.values()
+    assert _stored_files() == [json.loads(job["payload"])["audio_file"]]
+    assert job_queue.audio_path(_stored_files()[0]).read_bytes() == b"second take"
+    assert (job["status"], job["attempts"], answer["feedback"]) == ("queued", 0, "PENDING")
+
+
+def test_resubmitting_after_the_job_is_done_runs_it_again(client, db):
+    _post_text(client)
+    next(iter(db.jobs.values())).update(status="done")
+
+    assert _post_text(client).json()["feedback"] == "PENDING"
+    assert [job["status"] for job in db.jobs.values()] == ["queued"]
+
+
+def test_a_failed_enqueue_leaves_neither_a_file_nor_a_pending_answer(client, db):
+    db.fail_enqueue = True
+
+    assert _post_voice(client).status_code == 500
+    assert _stored_files() == []
+    assert db.answers == {}
+
+
+def _run(db, answer_id):
+    async def main():
+        kinds = [db.jobs[answer_id]["kind"]]
+        job = await job_queue.claim(db, kinds)
+        await sessions.run_answer_job(db, job)
+
+    asyncio.run(main())
+
+
+@pytest.fixture
+def services(monkeypatch):
+    calls = {"stt": 0, "score": [], "follow_up": 0}
+
+    def transcribe(*, audio_bytes, original_filename, language):
+        calls["stt"] += 1
+        return f"transcript of {audio_bytes.decode()}"
+
+    async def cleanup(*, transcript, **kwargs):
+        return transcript
+
+    async def score(request):
+        calls["score"].append(request)
+        return 8.0, "Good"
+
+    async def follow_up(*, db, answer_id, **kwargs):
+        calls["follow_up"] += 1
+        db.follow_ups[answer_id] = time.time()
+
+    monkeypatch.setattr(sessions, "transcribe_audio_bytes", transcribe)
+    monkeypatch.setattr(sessions, "_cleanup_transcript_for_question", cleanup)
+    monkeypatch.setattr(sessions, "score_answer", score)
+    monkeypatch.setattr(sessions, "_upsert_follow_up_question", follow_up)
+    return calls
+
+
+def _add_recording(db, kind="voice", **values):
+    name = job_queue.save_audio("user-1", b"audio", "answer.webm")
+    payload = {"language": "vi", "feedback_language": "vi", "force_feedback_language": True, "audio_file": name}
+    return db.add_job(kind, payload=json.dumps(payload), **values)
+
+
+def test_a_recording_is_transcribed_scored_and_gets_a_follow_up(db, services):
+    telemetry = json.dumps({"recordingDurationSec": 60, "speakingPace": 1})
+    answer_id = _add_recording(db, "video", answer={"telemetry_data": telemetry})
+
+    _run(db, answer_id)
+
+    answer = db.answers[answer_id]
+    assert (answer["answer_text"], answer["score"], answer["feedback"]) == ("transcript of audio", 8.0, "Good")
+    assert json.loads(answer["telemetry_data"])["speakingPace"] == 3
+    assert services["score"][0].plan_tier == "pro" and services["score"][0].telemetry_data["speakingPace"] == 3
+    assert services["follow_up"] == 1
+
+
+def test_a_text_answer_is_scored_from_the_stored_text_without_a_follow_up(db, services):
+    answer_id = db.add_job("text", answer={"answer_text": "I built a payment service"})
+
+    _run(db, answer_id)
+
+    assert services["score"][0].answer_text == "I built a payment service"
+    assert db.answers[answer_id]["feedback"] == "Good"
+    assert (services["stt"], services["follow_up"]) == (0, 0)
+
+
+def test_a_rerun_after_the_score_was_stored_only_adds_the_missing_follow_up(db, services):
+    answer_id = _add_recording(db, answer={"feedback": "Good", "score": 7.0, "answer_text": "kept"})
+
+    _run(db, answer_id)
+    assert (services["stt"], services["score"], services["follow_up"]) == (0, [], 1)
+
+    db.jobs[answer_id].update(available_at=0)
+    _run(db, answer_id)
+    assert services["follow_up"] == 1
+    assert (db.answers[answer_id]["answer_text"], db.answers[answer_id]["score"]) == ("kept", 7.0)
+
+
+def test_a_run_that_lost_its_job_writes_nothing(db, services, monkeypatch):
+    answer_id = _add_recording(db)
+
+    async def score(request):
+        db.jobs[answer_id].update(run_id=uuid.uuid4())
+        return 8.0, "Good"
+
+    monkeypatch.setattr(sessions, "score_answer", score)
+    _run(db, answer_id)
+
+    assert db.answers[answer_id]["feedback"] == "PENDING"
+    assert services["follow_up"] == 0
+
+
+def test_a_speech_error_keeps_todays_visible_result(db, services, monkeypatch):
+    def broken(**kwargs):
+        raise subprocess.CalledProcessError(1, "whisper-cli")
+
+    monkeypatch.setattr(sessions, "transcribe_audio_bytes", broken)
+    answer_id = _add_recording(db)
+
+    _run(db, answer_id)
+
+    assert db.answers[answer_id]["answer_text"] == "[Lỗi STT]"
+
+
+@pytest.mark.parametrize("returncode", [-15, -9, 255])
+def test_a_recogniser_killed_by_a_signal_is_retried_not_stored(db, services, monkeypatch, returncode):
+    def killed(**kwargs):
+        raise subprocess.CalledProcessError(returncode, "whisper-cli")
+
+    monkeypatch.setattr(sessions, "transcribe_audio_bytes", killed)
+    answer_id = _add_recording(db)
+
+    with pytest.raises(subprocess.CalledProcessError):
+        _run(db, answer_id)
+
+    assert db.answers[answer_id]["feedback"] == "PENDING"
+
+
+def test_no_session_report_while_an_answer_is_still_queued(monkeypatch):
+    class Db(FakeQueueDb):
+        async def fetchval(self, query, *args):
+            return True if "FROM jobs" in query else 1
+
+        async def fetchrow(self, query, *args):
+            pytest.fail("the report must wait for the next request")
+
+    async def no_sleep(_seconds):
+        return None
+
+    async def pool():
+        return Db()
+
+    monkeypatch.setattr(sessions.asyncio, "sleep", no_sleep)
+    monkeypatch.setattr(sessions, "create_pool", pool)
+
+    asyncio.run(sessions._generate_session_report_background(session_id=SESSION_ID, language="vi"))
