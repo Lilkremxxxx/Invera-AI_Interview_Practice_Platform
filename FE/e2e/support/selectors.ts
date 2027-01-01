@@ -1,5 +1,5 @@
 export const smokeSelectors = {
-  landingHero: /chinh phục buổi phỏng vấn.*công nghệ ai.*tiên tiến/i,
+  landingHero: /tập nói trước khi phỏng vấn thật|say it out loud before the real interview/i,
   loginHeading: /welcome back|chào mừng quay lại/i,
   signupHeading: /start your interview journey|bắt đầu hành trình/i,
   forgotPasswordHeading: /forgot password|quên mật khẩu/i,
@@ -7,7 +7,7 @@ export const smokeSelectors = {
   dashboardHeading: /dashboard|bảng điều khiển/i,
   sessionsHeading: /sessions|phiên/i,
   newSessionHeading: /new session|tạo session mới/i,
-  sessionDetailHeading: /session detail|tóm tắt phiên/i,
+  sessionDetailHeading: /interview review|xem lại buổi phỏng vấn/i,
   interviewRoomHeading: /question\s*\d+|câu\s*\d+/i,
   liveRoomPhase: /connecting|kết nối|live agent/i,
   upgradeHeading: /upgrade|nâng cấp/i,
