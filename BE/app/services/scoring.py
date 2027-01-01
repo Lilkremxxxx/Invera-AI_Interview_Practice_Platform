@@ -13,7 +13,8 @@ from dataclasses import dataclass
 import json
 import logging
 import re
-from typing import Any
+from typing import Any, Iterable
+import unicodedata
 
 from app.core.config import settings
 from app.core.text_processing import normalize_supported_language, sanitize_user_text, select_response_language
@@ -68,6 +69,17 @@ class ScoringRequest:
     telemetry_data: dict[str, Any] | None = None
     plan_tier: str = "pro"
     resume_text: str | None = None
+
+
+class ScoredAnswer(tuple[float, str]):
+    """Unpacks as (score, feedback); `criteria` adds the per-criterion quotes the plan may see."""
+
+    criteria: list[dict[str, Any]]
+
+    def __new__(cls, score: float, feedback: str, criteria: list[dict[str, Any]]) -> ScoredAnswer:
+        scored = super().__new__(cls, (score, feedback))
+        scored.criteria = criteria
+        return scored
 
 
 def _tokenize(text: str) -> set[str]:
@@ -475,6 +487,10 @@ _CRITICAL_FAIL_WARNINGS = {
 }
 
 
+def _is_free_tier(plan_tier: str) -> bool:
+    return str(plan_tier).lower().strip() in ("free", "free_trial")
+
+
 def _format_feedback(result: dict[str, Any], plan_tier: str = "pro") -> str:
     language = "vi" if result.get("language") == "vi" else "en"
     normalized_tier = str(plan_tier).lower().strip()
@@ -530,7 +546,7 @@ def _format_feedback(result: dict[str, Any], plan_tier: str = "pro") -> str:
             
             display_name = _CRITERIA_NAME_VI.get(name, name) if language == "vi" else name
 
-            if normalized_tier in ("free", "free_trial"):
+            if _is_free_tier(plan_tier):
                 # Free/Trial gets basic rubric checklist only (criteria name + assessment level, no details)
                 title = " - ".join(part for part in (display_name, assessment) if part)
                 lines.append(f"- {title}")
@@ -584,7 +600,7 @@ def _format_feedback(result: dict[str, Any], plan_tier: str = "pro") -> str:
                     lines.append(f"- {text}")
 
     # Add upgrade hints if applicable
-    if normalized_tier in ("free", "free_trial"):
+    if _is_free_tier(plan_tier):
         lines.append("")
         lines.append(labels["upgrade_free"])
     elif normalized_tier == "basic":
@@ -832,6 +848,73 @@ def _fill_missing_criterion_quotes(result: dict[str, Any], answer_text: str) -> 
         if item["quote"]:
             used_quotes.add(item["quote"])
     return result
+
+
+# Three, because a Vietnamese "word" here is one syllable: two would admit a single term such as "hệ thống".
+MIN_QUOTE_WORDS = 3
+# Sounds only. Fillers that are also words ("là", "thì", "like") must match, or a quote could change meaning.
+HESITATION_SOUNDS = {"um", "umm", "uh", "uhm", "erm", "hmm", "ừm", "ờ", "ờm", "à"}
+# \w misses combining marks, which would split NFD Vietnamese. The suffix keeps C, C++ and C# apart.
+_QUOTE_WORD = re.compile(r"[\w\u0300-\u036f]+[+#%]*")
+
+
+def _quote_words(text: str) -> list[tuple[str, int, int]]:
+    words = (
+        (unicodedata.normalize("NFC", match[0].casefold()), match.start(), match.end())
+        for match in _QUOTE_WORD.finditer(text)
+    )
+    return [word for word in words if word[0] not in HESITATION_SOUNDS]
+
+
+def locate_quote(quote: str, transcript: str, excluded_sources: Iterable[str] = ()) -> tuple[int, int] | None:
+    """Return the (start, end) of `quote` in `transcript`, or None when the transcript does not support it.
+
+    The words must match one unbroken run of the transcript, ignoring case, punctuation, whitespace, NFC/NFD and
+    hesitation sounds. There is no similarity threshold: one changed word or number can reverse the meaning.
+    A quote wholly contained in an excluded source (question, reference answer, rubric) is not evidence.
+    """
+    wanted = [word for word, _, _ in _quote_words(quote)]
+    if len(wanted) < MIN_QUOTE_WORDS:
+        return None
+
+    spoken = _quote_words(transcript)
+    for first in range(len(spoken) - len(wanted) + 1):
+        run = spoken[first:first + len(wanted)]
+        if [word for word, _, _ in run] == wanted:
+            if any(locate_quote(quote, source) for source in excluded_sources):
+                return None
+            return run[0][1], run[-1][2]
+    return None
+
+
+def _verify_criterion_quotes(result: dict[str, Any], request: ScoringRequest) -> dict[str, Any]:
+    """Keep only quotes found in the answer, as the candidate's own words; offsets index `request.answer_text`."""
+    rubric_texts = [text for descriptor in _CRITERIA_DESCRIPTORS.values() for text in descriptor.values()]
+    sources = [request.question_text, request.ideal_answer, *rubric_texts]
+    dropped = 0
+    for item in result["criteria"]:
+        proposed = item["quote"]
+        span = locate_quote(proposed, request.answer_text, sources)
+        if proposed and span is None:
+            dropped += 1
+        start, end = span or (None, None)
+        item["quote"] = request.answer_text[start:end] if span else ""
+        item["quote_verified"] = span is not None
+        item["quote_start"] = start
+        item["quote_end"] = end
+    if dropped:
+        # warning, not info: the app configures no logging, so info lines never reach the output.
+        logger.warning("Scoring dropped %d unsupported criterion quote(s).", dropped)
+    return result
+
+
+def _scored_answer(result: dict[str, Any], plan_tier: str) -> ScoredAnswer:
+    fields = ["name", "assessment"]
+    if not _is_free_tier(plan_tier):
+        fields += ["quote", "quote_verified", "quote_start", "quote_end"]
+    shown = [] if result.get("is_weak_guard") else result["criteria"][:6]
+    criteria = [{field: item[field] for field in fields} for item in shown]
+    return ScoredAnswer(result["score"], _format_feedback(result, plan_tier), criteria)
 
 
 def _short_answer_word_limit(language: str) -> int:
@@ -1609,7 +1692,7 @@ def keyword_score_answer(
     return result["score"], _format_feedback(result)
 
 
-async def _score_with_deepseek(request: ScoringRequest) -> tuple[float, str]:
+async def _score_with_deepseek(request: ScoringRequest) -> ScoredAnswer:
     task_type = _detect_task_type(request.category, request.question_text, request.role, request.major)
     base_weights = _TASK_TYPE_WEIGHTS.get(task_type, _TASK_TYPE_WEIGHTS["theory"])
     adjusted_weights = _adjust_weights_by_level(base_weights, request.level)
@@ -1668,8 +1751,7 @@ async def _score_with_deepseek(request: ScoringRequest) -> tuple[float, str]:
         temperature=0.1,
     )
     normalized = _normalize_model_response(response["content"], request)
-    normalized = _fill_missing_criterion_quotes(normalized, request.answer_text)
-    return normalized["score"], _format_feedback(normalized, request.plan_tier)
+    return _scored_answer(_verify_criterion_quotes(normalized, request), request.plan_tier)
 
 
 def _very_short_vietnamese_answer(request: ScoringRequest) -> dict[str, Any] | None:
@@ -1686,7 +1768,7 @@ def _very_short_vietnamese_answer(request: ScoringRequest) -> dict[str, Any] | N
     return _short_answer_result(request, words)
 
 
-async def score_answer(request: ScoringRequest) -> tuple[float, str]:
+async def score_answer(request: ScoringRequest) -> ScoredAnswer:
     sanitized_answer = sanitize_user_text(request.answer_text)
     sanitized_question = sanitize_user_text(request.question_text)
     sanitized_ideal = sanitize_user_text(request.ideal_answer)
@@ -1718,20 +1800,21 @@ async def score_answer(request: ScoringRequest) -> tuple[float, str]:
     )
 
     if not effective_request.answer_text.strip():
-        return (
+        return ScoredAnswer(
             0.0,
             "Bạn chưa cung cấp câu trả lời. Hãy thử lại!"
             if effective_request.preferred_language == "vi"
             else "You have not provided an answer yet. Please try again.",
+            [],
         )
 
     short_answer = _very_short_vietnamese_answer(effective_request)
     if short_answer is not None:
-        return short_answer["score"], _format_feedback(short_answer, effective_request.plan_tier)
+        return _scored_answer(short_answer, effective_request.plan_tier)
 
     quick_guard = _quick_guard_result(effective_request)
     if quick_guard is not None:
-        return quick_guard["score"], _format_feedback(quick_guard, effective_request.plan_tier)
+        return _scored_answer(quick_guard, effective_request.plan_tier)
 
     if _deepseek_is_enabled():
         try:
@@ -1743,7 +1826,8 @@ async def score_answer(request: ScoringRequest) -> tuple[float, str]:
 
     heuristic = _heuristic_result(effective_request)
     heuristic = _fill_missing_criterion_quotes(heuristic, effective_request.answer_text)
-    return heuristic["score"], _format_feedback(heuristic, effective_request.plan_tier)
+    heuristic = _verify_criterion_quotes(heuristic, effective_request)
+    return _scored_answer(heuristic, effective_request.plan_tier)
 
 
 def _deepseek_is_enabled() -> bool:
