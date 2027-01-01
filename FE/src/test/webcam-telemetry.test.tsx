@@ -70,6 +70,7 @@ const noPose = { landmarks: [] };
 
 describe("WebcamTelemetry", () => {
   let rafQueue: Map<number, FrameRequestCallback>;
+  let frameTime = 1_000;
   let draw: string[];
   let pixel: number;
   let tracks: Array<{ stop: ReturnType<typeof vi.fn> }>;
@@ -103,18 +104,17 @@ describe("WebcamTelemetry", () => {
     });
     return view;
   };
-  const raf = () => act(async () => {
+  const raf = (ms = 0) => act(async () => {
+    frameTime += ms;
     const callbacks = [...rafQueue.values()];
     rafQueue.clear();
-    callbacks.forEach((callback) => callback(0));
+    callbacks.forEach((callback) => callback(frameTime));
   });
-  /** The loop only analyses every third animation frame. */
+  /** The loop analyses a frame every 125 ms. */
   const analyse = async (faceResult: unknown, poseResult: unknown = pose()) => {
     mediapipe.detectFace.mockReturnValue(faceResult);
     mediapipe.detectPose.mockReturnValue(poseResult);
-    await raf();
-    await raf();
-    await raf();
+    await raf(125);
   };
   const seconds = async (count: number) => {
     for (let i = 0; i < count; i += 1) {
@@ -232,6 +232,39 @@ describe("WebcamTelemetry", () => {
       expect(onRecordingStop).toHaveBeenCalledTimes(1);
     });
 
+    it("opens the camera after 10 seconds without the models, and uses them from the next recording", async () => {
+      vi.useRealTimers(); // or the next line keeps the old list
+      vi.useFakeTimers({ now: NOW, toFake: ["Date", "setInterval", "clearInterval", "performance", "setTimeout", "clearTimeout"] });
+      let deliver!: (landmarker: unknown) => void;
+      mediapipe.createPose.mockReturnValue(new Promise((resolve) => { deliver = resolve; }));
+      mediapipe.detectFace.mockReturnValue(noFace);
+      mediapipe.detectPose.mockReturnValue(noPose);
+      const unavailable = () => screen.queryByText(/Camera analysis is unavailable/);
+      const { container, rerender } = render(ui());
+
+      await seconds(9);
+      expect(container.querySelector("video")).toBeNull();
+      await seconds(1);
+      await settle();
+      expect(container.querySelector("video")).not.toBeNull();
+      expect(unavailable()).toBeInTheDocument();
+
+      rerender(ui({ isRecording: true }));
+      await act(async () => deliver({ detectForVideo: mediapipe.detectPose }));
+      await analyse(noFace, noPose);
+      expect(mediapipe.detectFace).not.toHaveBeenCalled();
+      expect(unavailable()).toBeInTheDocument();
+      rerender(ui());
+      await settle();
+      expect(unavailable()).not.toBeInTheDocument();
+
+      rerender(ui({ isRecording: true }));
+      await analyse(noFace, noPose);
+      expect(mediapipe.detectFace).toHaveBeenCalled();
+      expect(getUserMedia).toHaveBeenCalledTimes(1);
+      expect(onRecordingStop).toHaveBeenCalledTimes(1);
+    });
+
     it("shows the camera error and lets the user retry", async () => {
       vi.spyOn(console, "error").mockImplementation(() => {});
       getUserMedia.mockRejectedValueOnce(new Error("Permission denied"));
@@ -322,7 +355,7 @@ describe("WebcamTelemetry", () => {
       expect(onRecordingStop).not.toHaveBeenCalled();
     });
 
-    it("sends neutral defaults when no frame was analysed", async () => {
+    it("sends neutral defaults when no frame was analysed, and says that they are not measured", async () => {
       const { rerender } = await openCamera();
       rerender(ui({ isRecording: true }));
       await seconds(3);
@@ -335,6 +368,7 @@ describe("WebcamTelemetry", () => {
         bodyPostureScore: 1, presentationConfidence: 55,
         blinkRatio: 0, avgHeadYaw: 0, avgTensionScore: 0, recordingDurationSec: 3,
       });
+      expect(onRecordingStop.mock.calls[0][2]).toBe(true);
     });
 
     it("turns a scripted set of frames into the payload the backend scores", async () => {
@@ -352,6 +386,7 @@ describe("WebcamTelemetry", () => {
       await seconds(2);
       rerender(ui());
       await settle();
+      expect(onRecordingStop.mock.calls[0][2]).toBe(false);
       expect(onRecordingStop.mock.calls[0][1]).toMatchInlineSnapshot(`
         {
           "avgHeadYaw": 2.8,
@@ -577,14 +612,31 @@ describe("WebcamTelemetry", () => {
     `);
   });
 
+  it.each([60, 120, 144])("analyses about 8 frames a second on a %i Hz screen", async (hertz) => {
+    mediapipe.detectFace.mockReturnValue(noFace);
+    mediapipe.detectPose.mockReturnValue(noPose);
+    const { rerender } = await openCamera();
+    rerender(ui({ isRecording: true }));
+    for (let i = 0; i < hertz * 2; i += 1) await raf(1_000 / hertz);
+    expect(mediapipe.detectFace.mock.calls.length / 2).toBeGreaterThanOrEqual(7);
+    expect(mediapipe.detectFace.mock.calls.length / 2).toBeLessThanOrEqual(8.5);
+  });
+
+  it("leaves the main thread half of the time on a device where one analysis takes 200 ms", async () => {
+    mediapipe.detectFace.mockImplementation(() => { vi.advanceTimersByTime(200); return noFace; });
+    mediapipe.detectPose.mockReturnValue(noPose);
+    const { rerender } = await openCamera();
+    rerender(ui({ isRecording: true }));
+    for (let i = 0; i < 40; i += 1) await raf(50);
+    expect(mediapipe.detectFace).toHaveBeenCalledTimes(5); // in 2 seconds: 5 x 200 ms of work
+  });
+
   it("says so when a detector throws, and tries again with the next recording", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const { rerender } = await openCamera();
     rerender(ui({ isRecording: true }));
     mediapipe.detectFace.mockImplementationOnce(() => { throw new Error("gpu lost"); });
-    await raf();
-    await raf();
-    await raf();
+    await raf(125);
     expect(log).toHaveBeenCalledWith("MediaPipe tracking failed:", expect.any(Error));
     expect(rafQueue.size).toBe(0);
     expect(screen.getByRole("status")).toHaveTextContent("Camera analysis is unavailable. You can still record your answers.");

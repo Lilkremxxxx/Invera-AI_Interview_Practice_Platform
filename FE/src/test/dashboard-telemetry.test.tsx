@@ -314,4 +314,28 @@ describe("Dashboard telemetry chart", () => {
     expect(await screen.findByText("Main answer · Not scored")).toBeInTheDocument();
     expect(screen.getByText("Main answer · 0.0/10")).toBeInTheDocument();
   });
+
+  it("shows no camera numbers for an answer or a session that has none", async () => {
+    const answer = (label: string, telemetry_data: object | null) => ({
+      label, question_id: 1, is_follow_up: false, score: 8, submitted_at: null, telemetry_data,
+    });
+    const session = (session_id: string, day: string, gaze: number, answers: ReturnType<typeof answer>[]) => ({
+      session_id, role: "frontend", level: "junior", mode: "camera", created_at: `2026-06-${day}T10:00:00Z`, avg_score: 8, answers,
+      summary: { gaze, posture: gaze, wpm: 0, fillers: 0, confidence: gaze, blink: 0, tension: 0, answer_count: answers.filter((item) => item.telemetry_data).length },
+    });
+    listSessions.mockResolvedValue([completed("mixed", "12", 8), completed("unmeasured", "14", 8)]);
+    telemetryOverview.mockResolvedValue({
+      sessions: [
+        session("unmeasured", "14", 0, [answer("Q1", null)]),
+        session("mixed", "12", 50, [answer("Q1", { gazeRatio: 0.5, presentationConfidence: 50 }), answer("Q2", null)]),
+      ],
+    });
+
+    renderDashboard();
+
+    expect(await screen.findByText("Q2")).toBeInTheDocument(); // the newest session with numbers is the one on show
+    expect(screen.getAllByText("Eye contact: 50%")).toHaveLength(1);
+    expect(screen.queryByText("Eye contact: 0%")).not.toBeInTheDocument();
+    expect(screen.queryByText("Confidence: 100%")).not.toBeInTheDocument();
+  });
 });

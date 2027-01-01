@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { Camera, VideoOff } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -22,7 +22,8 @@ export type { TelemetryData };
 interface WebcamTelemetryProps {
   isRecording: boolean;
   onRecordingStart: (stream: MediaStream) => void;
-  onRecordingStop: (audioBlob: Blob, telemetry: TelemetryData) => void;
+  /** `isUnmeasured`: no frame was analysed, so the camera numbers in the telemetry are only defaults. */
+  onRecordingStop: (audioBlob: Blob, telemetry: TelemetryData, isUnmeasured?: boolean) => void;
   onRecordingChunk?: (chunk: Blob) => void;
   language: TelemetryLanguage;
   onCameraReady?: (stream: MediaStream) => void;
@@ -56,8 +57,12 @@ export const WebcamTelemetry: React.FC<WebcamTelemetryProps> = ({
   const copy = getTelemetryCopy(uiLanguage);
 
   const models = useMediaPipeModels();
+  const isLoadingModels = !models.isModelsLoaded && !models.loadFailed && !models.isSlow;
+  // Models that arrive during a recording wait for the next one: an answer is analysed from its start or not at all.
+  const canAnalyseRef = useRef(false);
+  if (!isRecording) canAnalyseRef.current = models.isModelsLoaded;
   const camera = useWebcamStream({
-    autoStart: models.isModelsLoaded || models.loadFailed,
+    autoStart: !isLoadingModels,
     onRelease: () => tracking.releasePreview(),
     onCameraReady,
     onCameraClose,
@@ -70,9 +75,10 @@ export const WebcamTelemetry: React.FC<WebcamTelemetryProps> = ({
     mediaStreamRef: camera.mediaStreamRef,
     faceLandmarkerRef: models.faceLandmarkerRef,
     poseLandmarkerRef: models.poseLandmarkerRef,
+    canAnalyseRef,
   });
   const { signals, startTracking, stopTracking } = tracking;
-  const analysisUnavailable = models.loadFailed || tracking.hasFailed;
+  const analysisUnavailable = models.loadFailed || tracking.hasFailed || (models.isSlow && !canAnalyseRef.current);
   const { speechWpm, fillerCount } = speech;
   const coaching = useLiveCoaching({
     isRecording,
@@ -99,7 +105,7 @@ export const WebcamTelemetry: React.FC<WebcamTelemetryProps> = ({
         speech.statsRef.current,
         tracking.handGesturesCountRef.current,
         speech.getRecordingDurationSec(),
-      )),
+      ), !tracking.telemetryHistory.current.length),
     });
     onRecordingStart(camera.mediaStreamRef.current);
   };
@@ -115,7 +121,6 @@ export const WebcamTelemetry: React.FC<WebcamTelemetryProps> = ({
     }
   }, [isRecording, startTracking, stopTracking]);
 
-  const isLoadingModels = !models.isModelsLoaded && !models.loadFailed;
   const status = isLoadingModels ? 'loading' : cameraStatusOf(camera.cameraState, camera.isBlocked);
   // Before paint, so that the room never shows "ready" for a camera that is still loading.
   useLayoutEffect(() => {

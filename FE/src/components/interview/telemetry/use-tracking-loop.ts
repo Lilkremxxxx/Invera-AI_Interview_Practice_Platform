@@ -14,11 +14,15 @@ interface UseTrackingLoopOptions {
   mediaStreamRef: RefObject<MediaStream | null>;
   faceLandmarkerRef: RefObject<any>;
   poseLandmarkerRef: RefObject<any>;
+  canAnalyseRef: RefObject<boolean>;
 }
+
+// 8 a second, whatever the screen's refresh rate: the models run on the main thread.
+const ANALYSIS_INTERVAL_MS = 125;
 
 /** Runs the face and pose models over the preview while recording: live signals plus the frame history. */
 export function useTrackingLoop({
-  isRecording, cameraState, cameraStateRef, mediaStreamRef, faceLandmarkerRef, poseLandmarkerRef,
+  isRecording, cameraState, cameraStateRef, mediaStreamRef, faceLandmarkerRef, poseLandmarkerRef, canAnalyseRef,
 }: UseTrackingLoopOptions) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const animationFrameId = useRef<number | null>(null);
@@ -50,16 +54,15 @@ export function useTrackingLoop({
   const telemetryHistory = useRef<TelemetryFrame[]>([]);
 
   const lastHandState = useRef<boolean>(false);
-  const frameCounter = useRef<number>(0);
   const trackingStartedRef = useRef(false);
   const previewReadyRef = useRef(false);
 
-  // MediaPipe tracking loop (runs at ~8 FPS to save CPU)
   const startTrackingLoop = useCallback(() => {
-    if (trackingStartedRef.current) return;
+    if (trackingStartedRef.current || !canAnalyseRef.current) return;
     trackingStartedRef.current = true;
 
-    const process = () => {
+    let nextAnalysisAt = 0;
+    const process = (now: number) => {
       if (!isRecordingRef.current || (cameraStateRef.current !== 'ready' && !mediaStreamRef.current)) {
         trackingStartedRef.current = false;
         animationFrameId.current = null;
@@ -73,12 +76,11 @@ export function useTrackingLoop({
         return;
       }
 
-      // Optimize CPU: Run models only once every 3 frames (~8 FPS at 24fps)
-      frameCounter.current += 1;
-      if (frameCounter.current % 3 !== 0) {
+      if (now < nextAnalysisAt) {
         animationFrameId.current = requestAnimationFrame(process);
         return;
       }
+      const startedAt = performance.now();
 
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
       if (ctx) {
@@ -176,6 +178,8 @@ export function useTrackingLoop({
         }
       }
 
+      // Never more than half of the time, or a slow phone has nothing left for the buttons.
+      nextAnalysisAt = now + Math.max(ANALYSIS_INTERVAL_MS, 2 * (performance.now() - startedAt));
       animationFrameId.current = requestAnimationFrame(process);
     };
 

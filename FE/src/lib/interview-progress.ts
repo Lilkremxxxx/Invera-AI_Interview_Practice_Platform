@@ -78,6 +78,8 @@ export interface TelemetrySessionSeriesPoint {
 
 export interface TelemetryAnswerReplayPoint extends TelemetryProgressPoint {
   isFollowUp: boolean;
+  /** false: the answer has no camera numbers, and the ones here are only defaults. */
+  isMeasured: boolean;
   /** null: nothing was judged. */
   score: number | null;
   submittedAt: string | null;
@@ -185,6 +187,7 @@ export function buildTelemetryAnswerReplay(session: TelemetryHistorySession | nu
       fillers: toWholeNumber(snapshot?.fillerWordsCount),
       confidence: toWholeNumber(snapshot?.presentationConfidence, 100),
       isFollowUp: Boolean(answer.is_follow_up),
+      isMeasured: Boolean(snapshot),
       score: typeof answer.score === "number" && answer.score_source !== "error" ? Number(answer.score.toFixed(1)) : null,
       submittedAt: answer.submitted_at ?? null,
       blink: toPercent(snapshot?.blinkRatio),

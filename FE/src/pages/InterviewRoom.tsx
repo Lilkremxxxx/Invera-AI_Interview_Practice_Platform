@@ -11,8 +11,6 @@ import { getRoomPhase } from './interview-room/room-state';
 import { RoomMessage } from './interview-room/RoomMessage';
 import { RoomStage } from './interview-room/RoomStage';
 import { RoomTopBar } from './interview-room/RoomTopBar';
-import { useAnswerReview } from './interview-room/use-answer-review';
-import { useAnswerSubmission } from './interview-room/use-answer-submission';
 import { useInterviewSession } from './interview-room/use-interview-session';
 import { useLeaveGuard } from './interview-room/use-leave-guard';
 import { useQuestionTimer } from './interview-room/use-question-timer';
@@ -29,10 +27,9 @@ const InterviewRoom = () => {
   const copy = getRoomCopy(language);
 
   useLeaveGuard(language, toast);
-  const { session, setSession, loadError, reload } = useInterviewSession(id);
+  const { session, loadError, reload } = useInterviewSession(id);
   const [currentQuestion, setCurrentQuestion] = useState(0);
   const [camera, setCamera] = useState<{ status: CameraStatus; start: () => void } | null>(null);
-  const review = useAnswerReview();
 
   // The question is asked in the language of the session, the room speaks the language of the interface.
   const sessionLanguage: RoomLanguage = session?.language === 'en' ? 'en' : 'vi';
@@ -46,18 +43,9 @@ const InterviewRoom = () => {
     id,
     session,
     currentQuestion,
-    currentAnswer: review.currentAnswer,
-    showFeedback: review.showFeedback,
-    onTimeUp: (turn) => {
-      if (turn === 'followup') {
-        void submission.submitFollowUp();
-        return;
-      }
-      if (capture.isRecording) {
-        capture.stop(); // the recording is the answer: a written one would overwrite it
-        return;
-      }
-      void submission.submitAnswer();
+    onTimeUp: () => {
+      // Nothing recorded, nothing to send: the backend refuses a written answer from the same moment on.
+      if (capture.isRecording) capture.stop();
     },
   });
   const capture = useSpeechCapture({
@@ -72,26 +60,19 @@ const InterviewRoom = () => {
     onCaptured: () => void navigation.goToNextQuestion(),
   });
 
-  const submission = useAnswerSubmission({
-    id, session, setSession, question, sessionLanguage, review, timer, copy, toast,
-  });
   const navigation = useSessionNavigation({
-    id, currentQuestion, setCurrentQuestion, totalQuestions, review, timer, capture, navigate, copy, toast,
+    id, currentQuestion, setCurrentQuestion, totalQuestions, timer, capture, navigate, copy, toast,
   });
 
   if (loadError || !session) {
     return <RoomMessage state={loadError ?? 'loading'} copy={copy} onRetry={reload} />;
   }
 
-  const { currentAnswer, showFeedback } = review;
-  const followUp = (showFeedback && !currentAnswer?.follow_up_answer_text && !timer.isTimeUp
-    && currentAnswer?.follow_up_question_text) || null;
   const isLastMinute = timer.remainingSeconds !== null && timer.remainingSeconds <= LAST_MINUTE_SECONDS;
   const phase = getRoomPhase({
     device: session.mode === 'camera' ? camera?.status ?? 'ready' : capture.microphone,
     isRecording: capture.isRecording,
     hasTimedOut: timer.hasTimedOut,
-    isFollowUp: followUp !== null,
     isCompleting: navigation.isCompleting,
     isUploading: Object.values(capture.uploads).some((status) => status !== 'lost'),
   });
@@ -118,13 +99,13 @@ const InterviewRoom = () => {
       <main className="mx-auto max-w-6xl p-4 sm:px-6">
         <RoomStage
           copy={copy}
+          sessionId={session.id}
           phase={phase}
           mode={session.mode}
           question={question}
           questionNumber={currentQuestion + 1}
           isLast={currentQuestion >= totalQuestions - 1}
           sessionLanguage={sessionLanguage}
-          followUp={followUp}
           isLastMinute={isLastMinute && phase !== 'timeUp'}
           capture={capture}
           onStartCamera={() => camera?.start()}
@@ -135,7 +116,7 @@ const InterviewRoom = () => {
               isRecording={capture.isRecording}
               language={sessionLanguage}
               uiLanguage={language}
-              answerText={review.answer}
+              answerText=""
               onStatusChange={(status, start) => setCamera({ status, start })}
               {...capture.webcamHandlers}
             />

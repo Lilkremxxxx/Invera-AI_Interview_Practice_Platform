@@ -366,6 +366,7 @@ const Dashboard = () => {
     return (telemetryOverview?.sessions ?? [])
       .filter((session) => {
         if (session.role !== roleFilter) return false;
+        if (!session.summary.answer_count) return false; // no answer has camera numbers: the summary is all zeros
         const createdAt = new Date(session.created_at);
         return createdAt >= cutoff;
       })
@@ -678,10 +679,12 @@ const Dashboard = () => {
                                 {point.isFollowUp ? 'Follow-up' : 'Main answer'} · {point.score === null ? copy.notScored : `${point.score.toFixed(1)}/10`}
                               </div>
                             </div>
-                            <div className="text-right text-xs text-slate-500">
-                              <div>{copy.telemetryTrendLabel}: {point.gaze}%</div>
-                              <div>{copy.telemetryConfidenceLabel}: {point.confidence}%</div>
-                            </div>
+                            {point.isMeasured && (
+                              <div className="text-right text-xs text-slate-500">
+                                <div>{copy.telemetryTrendLabel}: {point.gaze}%</div>
+                                <div>{copy.telemetryConfidenceLabel}: {point.confidence}%</div>
+                              </div>
+                            )}
                           </div>
                         </div>
                       ))}

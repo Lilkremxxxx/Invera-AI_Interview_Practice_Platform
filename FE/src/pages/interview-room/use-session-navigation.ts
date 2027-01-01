@@ -5,7 +5,6 @@ import type { toast as toastFn } from '@/hooks/use-toast';
 import { sessionsApi } from '@/lib/api';
 import { clearPendingSessionCompletion, markPendingSessionCompletion } from '@/lib/session-completion';
 import type { RoomCopy } from './copy';
-import type { AnswerReview } from './use-answer-review';
 import type { QuestionTimer } from './use-question-timer';
 import type { SpeechCapture } from './use-speech-capture';
 
@@ -14,7 +13,6 @@ interface UseSessionNavigationOptions {
   currentQuestion: number;
   setCurrentQuestion: (index: number) => void;
   totalQuestions: number;
-  review: AnswerReview;
   timer: QuestionTimer;
   capture: SpeechCapture;
   navigate: NavigateFunction;
@@ -24,7 +22,7 @@ interface UseSessionNavigationOptions {
 
 /** Moving to the next question, finishing after the last one, and ending early. */
 export function useSessionNavigation({
-  id, currentQuestion, setCurrentQuestion, totalQuestions, review, timer, capture, navigate, copy, toast,
+  id, currentQuestion, setCurrentQuestion, totalQuestions, timer, capture, navigate, copy, toast,
 }: UseSessionNavigationOptions) {
   const [isCompleting, setIsCompleting] = useState(false);
   const [endDialogOpen, setEndDialogOpen] = useState(false);
@@ -33,8 +31,7 @@ export function useSessionNavigation({
     timer.setHasTimedOut(false);
     if (currentQuestion < totalQuestions - 1) {
       setCurrentQuestion(currentQuestion + 1);
-      review.reset();
-      timer.startTurn('answer');
+      timer.startTurn();
     } else {
       // Last question — complete the session. Time must not run out on it while its upload is awaited.
       timer.clearTurn();
@@ -64,7 +61,14 @@ export function useSessionNavigation({
       return;
     }
 
+    await capture.finish();
     markPendingSessionCompletion(id);
+    // The leave guard goes with the room, and an answer may still be on its way.
+    const askBeforeClosing = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', askBeforeClosing);
     void (async () => {
       try {
         await capture.waitForPendingUploads();
@@ -74,6 +78,7 @@ export function useSessionNavigation({
         // Still return to the session list if the best-effort completion call fails.
         clearPendingSessionCompletion();
       } finally {
+        window.removeEventListener('beforeunload', askBeforeClosing);
         if (!capture.hasPendingUploads()) {
           sessionStorage.removeItem(`session_${id}`);
         }

@@ -5,7 +5,7 @@ import { createMicLevel } from "@/pages/interview-room/mic-level";
 import { getOrbState, getRoomPhase, type RoomFacts, type RoomPhase } from "@/pages/interview-room/room-state";
 
 const facts = (overrides: Partial<RoomFacts> = {}): RoomFacts => ({
-  device: "ready", isRecording: false, hasTimedOut: false, isFollowUp: false, isCompleting: false, isUploading: false, ...overrides,
+  device: "ready", isRecording: false, hasTimedOut: false, isCompleting: false, isUploading: false, ...overrides,
 });
 
 describe("room phase", () => {
@@ -19,13 +19,12 @@ describe("room phase", () => {
     ["an earlier answer still uploading", { isUploading: true }, "ready", "idle"],
     ["time up", { hasTimedOut: true }, "timeUp", "idle"],
     ["time up matters more than the camera", { hasTimedOut: true, device: "blocked" }, "timeUp", "idle"],
-    ["follow-up after a timed-out answer", { hasTimedOut: true, isFollowUp: true }, "followUp", "idle"],
-    ["recording during a follow-up", { hasTimedOut: true, isFollowUp: true, isRecording: true }, "recording", "listening"],
     ["last answer uploading", { isCompleting: true, isUploading: true }, "sending", "thinking"],
     ["session being completed", { isCompleting: true }, "completing", "thinking"],
   ])("%s", (_name, overrides, phase, orb) => {
     expect(getRoomPhase(facts(overrides))).toBe(phase);
-    expect(getOrbState(phase)).toBe(orb);
+    expect(getOrbState(phase, false)).toBe(orb);
+    expect(getOrbState(phase, true)).toBe("speaking");
   });
 });
 
@@ -33,15 +32,15 @@ describe("room copy", () => {
   it.each(["vi", "en"] as const)("has no exclamation marks and no camera in microphone sessions (%s)", (language) => {
     const copy = getRoomCopy(language);
     const phases: RoomPhase[] = [
-      "ready", "loading", "opening", "off", "blocked", "failed", "unsupported", "recording", "timeUp", "followUp", "sending", "completing",
+      "ready", "loading", "opening", "off", "blocked", "failed", "unsupported", "recording", "timeUp", "sending", "completing",
     ];
     const text = (mode: string) => phases
-      .flatMap((phase) => [false, true].map((isLast) => JSON.stringify(copy.status(phase, { mode, isLast, questionNumber: 1 }))))
+      .flatMap((phase) => [false, true].map((isLast) => JSON.stringify(copy.status(phase, { mode, isLast }))))
       .join();
     expect(text("camera") + JSON.stringify(copy)).not.toMatch(/!/);
     // Loading and off only exist with a camera.
     expect(JSON.stringify(["ready", "opening", "blocked", "failed", "unsupported", "recording", "timeUp"].map(
-      (phase) => copy.status(phase as RoomPhase, { mode: "audio", isLast: false, questionNumber: 1 }),
+      (phase) => copy.status(phase as RoomPhase, { mode: "audio", isLast: false }),
     ))).not.toMatch(/camera/i);
   });
 });

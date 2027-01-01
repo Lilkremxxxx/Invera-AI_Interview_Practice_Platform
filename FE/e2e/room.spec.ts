@@ -29,3 +29,36 @@ for (const [mode, upload] of Object.entries(uploads)) {
     await expect(page.getByRole("main").getByRole("link", { name: /Frontend Developer/ })).toContainText("Hoàn thành");
   });
 }
+
+for (const [mode, upload] of Object.entries(uploads)) {
+  test(`interview room, ${mode}: ending while recording sends the answer first`, async ({ page, api }) => {
+    test.slow();
+    api.sessions = [unfinished("room", mode)];
+    await page.goto("/app/interview/room");
+
+    const record = page.getByRole("button", { name: "Ghi âm" });
+    await expect(record).toBeEnabled({ timeout: 45_000 });
+    await record.click();
+    await expect(page.getByText(/^Tự dừng sau 01:5/)).toBeVisible();
+    await page.getByRole("button", { name: "Kết thúc" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Kết thúc phỏng vấn" }).click();
+
+    await expect(page).toHaveURL("/app/sessions");
+    await expect.poll(() => api.calls).toEqual([upload, "PUT /sessions/room/complete"]);
+  });
+}
+
+test("interview room, camera: models that never arrive do not keep the answer from being recorded", async ({ page, api }) => {
+  test.slow();
+  api.sessions = [unfinished("room", "camera")];
+  await page.route(/\.(task|wasm)$/, () => {});
+  await page.goto("/app/interview/room");
+
+  const record = page.getByRole("button", { name: "Ghi âm" });
+  await expect(record).toBeEnabled({ timeout: 20_000 });
+  await record.click();
+  await expect(page.getByText(/^Tự dừng sau 01:5/)).toBeVisible();
+  await page.getByRole("button", { name: "Dừng" }).click();
+  // Without camera numbers, because nothing was measured.
+  await expect.poll(() => api.calls).toEqual([uploads.microphone]);
+});

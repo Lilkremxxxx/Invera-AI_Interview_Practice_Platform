@@ -349,12 +349,14 @@ const LiveInterviewRoom = () => {
     connectLiveAgent();
   };
 
-  const handleRecordingStop = async (audioBlob: Blob, telemetry: TelemetryData) => {
+  const handleRecordingStop = async (audioBlob: Blob, telemetry: TelemetryData, isUnmeasured?: boolean) => {
     if (!id || !currentQuestion) return;
     setIsSubmitting(true);
     try {
       const audioFile = toAudioFile(audioBlob, `live-answer-${currentQuestion.id}`);
-      await sessionsApi.submitVideoAnswer(id, audioFile, telemetry, sessionLanguage, currentQuestion.id);
+      await (isUnmeasured
+        ? sessionsApi.transcribeAnswer(id, audioFile, sessionLanguage, currentQuestion.id)
+        : sessionsApi.submitVideoAnswer(id, audioFile, telemetry, sessionLanguage, currentQuestion.id));
 
       if (currentIndex >= totalQuestions - 1) {
         await sessionsApi.complete(id, { generateReport: true });

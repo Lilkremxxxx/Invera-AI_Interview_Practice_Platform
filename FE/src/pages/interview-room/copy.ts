@@ -13,7 +13,6 @@ interface StatusText {
 interface StatusContext {
   mode: string;
   isLast: boolean;
-  questionNumber: number;
 }
 
 export const getRoomCopy = (language: RoomLanguage) => {
@@ -41,13 +40,18 @@ export const getRoomCopy = (language: RoomLanguage) => {
     confirmEnd: vi
       ? 'Các câu đã gửi vẫn được giữ. Bạn sẽ không trả lời tiếp được những câu còn lại.'
       : 'Answers you have already sent are kept. You will not be able to answer the remaining questions.',
-    confirmEndRecording: vi ? 'Bạn đang ghi âm. Kết thúc lúc này thì câu đang ghi sẽ bị mất.' : 'You are still recording. If you end now, this answer is lost.',
+    confirmEndRecording: vi
+      ? 'Bạn đang ghi âm. Phần đã ghi được gửi đi trước khi buổi phỏng vấn kết thúc, vui lòng giữ trang này mở.'
+      : 'You are still recording. What you have said so far is sent before the session ends, so please keep this page open.',
     cancel: vi ? 'Ở lại' : 'Stay',
     confirm: vi ? 'Kết thúc phỏng vấn' : 'End session',
 
     record,
     stop: vi ? 'Dừng' : 'Stop',
     startCamera,
+    listenToQuestion: vi ? 'Nghe câu hỏi' : 'Listen to the question',
+    stopReading: vi ? 'Dừng đọc' : 'Stop reading',
+    cannotRead: vi ? 'Trình duyệt này không đọc thành tiếng được câu hỏi này.' : 'This question cannot be read aloud in this browser.',
     nextQuestion: vi ? 'Câu tiếp theo' : 'Next question',
     finish: vi ? 'Hoàn thành phỏng vấn' : 'Finish session',
     recordingMax: vi ? 'Tối đa' : 'Up to',
@@ -71,7 +75,7 @@ export const getRoomCopy = (language: RoomLanguage) => {
     uploadFailed: vi ? 'câu trả lời chưa được lưu' : 'answer not saved',
 
     /** What the status line says in each phase. */
-    status: (phase: RoomPhase, { mode, isLast, questionNumber }: StatusContext): StatusText => {
+    status: (phase: RoomPhase, { mode, isLast }: StatusContext): StatusText => {
       const camera = mode === 'camera';
       const device = camera ? (vi ? 'camera hoặc micro' : 'camera or microphone') : (vi ? 'micro' : 'microphone');
       switch (phase) {
@@ -88,13 +92,6 @@ export const getRoomCopy = (language: RoomLanguage) => {
           return {
             title: vi ? 'Đã hết thời gian (5 phút)' : 'Time is up (5 minutes)',
             body: vi ? 'Chưa có câu trả lời nào được ghi trước khi hết giờ.' : 'No answer was recorded before the time ran out.',
-          };
-        case 'followUp':
-          return {
-            title: vi ? `Câu hỏi thêm cho câu ${questionNumber}` : `Follow-up to question ${questionNumber}`,
-            body: vi
-              ? `Nếu bạn ghi âm lúc này, bản ghi được lưu làm câu trả lời cho câu ${questionNumber}.`
-              : `A recording made now is saved as your answer to question ${questionNumber}.`,
           };
         case 'loading':
           return {

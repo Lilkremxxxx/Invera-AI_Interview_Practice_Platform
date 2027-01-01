@@ -12,7 +12,6 @@ const mocks = vi.hoisted(() => ({
   api: {
     get: vi.fn(),
     submitAnswer: vi.fn(),
-    submitFollowUp: vi.fn(),
     transcribeAnswer: vi.fn(),
     submitVideoAnswer: vi.fn(),
     complete: vi.fn(),
@@ -436,6 +435,14 @@ describe("InterviewRoom behaviour", () => {
       expect(mocks.toast).not.toHaveBeenCalled();
     });
 
+    it("sends an answer that was not analysed without camera numbers", async () => {
+      await openRoom(buildSession({ mode: "camera" }));
+      await act(async () => mocks.webcam.props!.onRecordingStop(new Blob(["audio"]), TELEMETRY, true));
+      expect(calls()).toEqual(["get", "transcribeAnswer"]);
+      expect(mocks.api.transcribeAnswer.mock.calls[0].slice(2)).toEqual(["en", 1]);
+      expect(screen.getByText("Question 2 / 2")).toBeInTheDocument();
+    });
+
     it("advances without uploading when the recording is empty", async () => {
       await openRoom(buildSession({ mode: "camera" }));
       await act(async () => mocks.webcam.props!.onRecordingStop(new Blob([]), TELEMETRY));
@@ -489,67 +496,24 @@ describe("InterviewRoom behaviour", () => {
   });
 
   describe("question time limit", () => {
-    it("force-submits an empty answer after 300 seconds, then polls for the score", async () => {
+    it("says that time is up after 300 seconds and sends nothing: the backend refuses an answer that late", async () => {
       await openRoom();
-      await flush(299_000);
-      expect(mocks.api.submitAnswer).not.toHaveBeenCalled();
-      await flush(1_000);
-      expect(mocks.api.submitAnswer).toHaveBeenCalledTimes(1);
-      expect(mocks.api.submitAnswer).toHaveBeenCalledWith("s1", {
-        question_id: 1,
-        answer_text: "",
-        output_language: "en",
-        question_started_at: NOW.toISOString(),
-      });
+      await flush(299_000, 10_000);
+      expect(screen.queryByText("Time is up (5 minutes)")).not.toBeInTheDocument();
+      await flush(5_000);
       expect(screen.getByText("Time is up (5 minutes)")).toBeInTheDocument();
-      expect(screen.queryByText(/Time left/)).not.toBeInTheDocument();
-      expect(calls()).toEqual(["get", "submitAnswer", "get"]);
-      await flush(2_000);
-      expect(calls()).toEqual(["get", "submitAnswer", "get", "get"]);
+      expect(screen.getByText("Time left 00:00")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^record$/i })).not.toBeInTheDocument();
+      expect(calls()).toEqual(["get"]);
+      expect(mocks.toast).not.toHaveBeenCalled();
 
       await click(/next question/i);
       expect(screen.getByText("Question 2 / 2")).toBeInTheDocument();
-      expect(screen.queryByText("Time is up (5 minutes)")).not.toBeInTheDocument();
-      await flush(10_000);
-      expect(mocks.api.get).toHaveBeenCalledTimes(3);
-    });
-
-    it("waits two seconds after each response before polling again", async () => {
-      await openRoom();
-      mocks.api.get.mockImplementation(
-        () => new Promise((resolve) => setTimeout(() => resolve(buildSession()), 100)),
-      );
-      await flush(300_000);
-      mocks.api.get.mockClear();
-      await flush(10_500, 100); // a poll every 2.1 s: the response takes 100 ms
-      expect(mocks.api.get).toHaveBeenCalledTimes(5);
-    });
-
-    it("gives a follow-up its own 300 seconds and then submits it empty", async () => {
-      await openRoom();
-      const answered = { id: "a1", question_id: 1, feedback: "Good", follow_up_question_text: "Why?" };
-      mocks.api.get.mockResolvedValue(buildSession({ answers: [answered] }));
-      mocks.api.submitFollowUp.mockResolvedValue({ ...answered, follow_up_answer_text: "-" });
-      await flush(300_000);
       expect(screen.getByText("Time left 05:00")).toBeInTheDocument();
-      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Why?");
-      expect(screen.getByText("Follow-up to question 1")).toBeInTheDocument();
-      expect(screen.getByText("A recording made now is saved as your answer to question 1.")).toBeInTheDocument();
-      expect(button(/^record$/i)).toBeEnabled();
-      expect(button(/next question/i)).toBeEnabled();
-      await flush(299_000);
-      expect(mocks.api.submitFollowUp).not.toHaveBeenCalled();
-      await flush(1_000);
-      expect(mocks.api.submitFollowUp).toHaveBeenCalledTimes(1);
-      expect(mocks.api.submitFollowUp).toHaveBeenCalledWith("s1", "a1", {
-        answer_text: "",
-        output_language: "en",
-        question_started_at: new Date(NOW.getTime() + 300_000).toISOString(),
-      });
-      const polls = mocks.api.get.mock.calls.length;
-      await flush(10_000);
-      expect(mocks.api.get).toHaveBeenCalledTimes(polls);
-      expect(screen.queryByText(/Time left/)).not.toBeInTheDocument();
+      expect(screen.queryByText("Time is up (5 minutes)")).not.toBeInTheDocument();
+      await flush(300_000, 10_000);
+      await click(/finish session/i);
+      expect(calls()).toEqual(["get", "complete"]);
     });
 
     it("sends only the recording when time runs out while recording, and times the next question", async () => {
@@ -562,37 +526,13 @@ describe("InterviewRoom behaviour", () => {
       expect(screen.getByText("Time left 05:00")).toBeInTheDocument();
     });
 
-    it("does not post an empty answer over the last recording while the session is completing", async () => {
+    it("does not run out of time while the session is completing", async () => {
       mocks.api.submitVideoAnswer.mockReturnValue(new Promise(() => {}));
       await openRoom(buildSession({ mode: "camera", questions: [buildSession().questions[0]] }));
       await act(async () => mocks.webcam.props!.onRecordingStop(new Blob(["video"]), TELEMETRY));
       await flush(305_000);
       expect(calls()).toEqual(["get", "submitVideoAnswer"]);
-    });
-
-    it("ignores the reply to a timed-out answer once the next question is open", async () => {
-      let reply!: (answer: unknown) => void;
-      mocks.api.submitAnswer.mockReturnValue(new Promise((resolve) => { reply = resolve; }));
-      await openRoom();
-      await flush(300_000);
-      await click(/next question/i);
-      await act(async () => reply({ id: "a1", question_id: 1, feedback: "PENDING" }));
-      await flush(1_000);
-      expect(screen.getByText("Time left 04:59")).toBeInTheDocument();
-      expect(calls()).toEqual(["get", "submitAnswer"]);
-    });
-
-    it("reports a failed force-submit once and disables recording", async () => {
-      mocks.api.submitAnswer.mockRejectedValue(new Error("offline"));
-      await openRoom();
-      await flush(305_000);
-      expect(mocks.api.submitAnswer).toHaveBeenCalledTimes(1);
-      expect(mocks.toast).toHaveBeenCalledWith({
-        title: "Unable to submit answer", description: "offline", variant: "destructive",
-      });
-      expect(screen.getByText("Time left 00:00")).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: /^record$/i })).not.toBeInTheDocument();
-      expect(button(/next question/i)).toBeEnabled();
+      expect(screen.getByRole("status")).toHaveTextContent("Sending your answer");
     });
 
     it("does not run the timer for a session that is not in progress", async () => {
@@ -600,6 +540,150 @@ describe("InterviewRoom behaviour", () => {
       await flush(400_000);
       expect(screen.queryByText(/Time left/)).not.toBeInTheDocument();
       expect(calls()).toEqual(["get"]);
+    });
+  });
+
+  describe("question audio", () => {
+    class FakeAudio {
+      static instances: FakeAudio[] = [];
+      /** What play() does: a 404 rejects it. */
+      static play = async () => {};
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      play = vi.fn(() => FakeAudio.play());
+      pause = vi.fn();
+      constructor(public src: string) { FakeAudio.instances.push(this); }
+    }
+    class FakeUtterance {
+      voice: unknown; lang = "";
+      onstart: (() => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: ((event: { error: string }) => void) | null = null;
+      constructor(public text: string) {}
+    }
+    const speech = { getVoices: vi.fn(), speak: vi.fn(), cancel: vi.fn() };
+    const voice = (name: string, lang: string, localService = true) => ({ name, lang, localService });
+    const orb = () => document.querySelector(".orb-face")!.getAttribute("data-state");
+    const spoken = (index = 0) => speech.speak.mock.calls[index][0] as FakeUtterance;
+    const listen = /listen to the question/i;
+    const stopReading = /stop reading/i;
+
+    beforeEach(() => {
+      FakeAudio.instances = [];
+      FakeAudio.play = async () => {};
+      Object.values(speech).forEach((fn) => fn.mockReset());
+      speech.getVoices.mockReturnValue([]);
+      vi.stubGlobal("Audio", FakeAudio);
+      vi.stubGlobal("SpeechSynthesisUtterance", FakeUtterance);
+      vi.stubGlobal("speechSynthesis", speech);
+    });
+    const withoutClip = () => { FakeAudio.play = async () => { throw new DOMException("404", "NotSupportedError"); }; };
+
+    it("plays the clip only on request, shows the orb speaking, and stops on request or at the end", async () => {
+      await openRoom();
+      await flush(10_000);
+      expect(FakeAudio.instances).toHaveLength(0);
+
+      await click(listen);
+      const [audio] = FakeAudio.instances;
+      expect(audio.src).toBe("/api/sessions/s1/questions/1/audio");
+      expect(orb()).toBe("speaking");
+      await click(stopReading);
+      expect(audio.pause).toHaveBeenCalledTimes(1);
+      expect(orb()).toBe("idle");
+
+      await click(listen);
+      act(() => FakeAudio.instances[1].onended!());
+      expect(orb()).toBe("idle");
+      expect(button(listen)).toBeEnabled();
+      expect(speech.speak).not.toHaveBeenCalled();
+    });
+
+    it("is silent before the microphone opens, and stays off while recording", async () => {
+      await openRoom();
+      await click(listen);
+      const [audio] = FakeAudio.instances;
+      getUserMedia.mockImplementation(async () => {
+        expect(audio.pause).toHaveBeenCalledTimes(1);
+        return micStream;
+      });
+      await click(/^record$/i);
+      expect(getUserMedia).toHaveBeenCalledTimes(1);
+      expect(orb()).toBe("listening");
+      expect(button(listen)).toBeDisabled();
+    });
+
+    it("does not start late: a clip that loads after Record, the next question or leaving stays silent", async () => {
+      let loaded!: () => void;
+      FakeAudio.play = () => new Promise<void>((resolve) => { loaded = resolve; });
+      const { unmount } = await openRoom();
+      await click(listen);
+      expect(orb()).toBe("idle");
+      await click(/^record$/i);
+      await act(async () => loaded());
+      expect(orb()).toBe("listening");
+
+      await click(/^stop$/i);
+      await click(listen);
+      expect(FakeAudio.instances[1].src).toBe("/api/sessions/s1/questions/2/audio");
+      unmount();
+      expect(FakeAudio.instances[1].pause).toHaveBeenCalledTimes(1);
+    });
+
+    it("stops when the next question opens", async () => {
+      await openRoom();
+      await flush(300_000, 10_000);
+      await click(listen);
+      await click(/next question/i);
+      expect(FakeAudio.instances[0].pause).toHaveBeenCalledTimes(1);
+      expect(orb()).toBe("idle");
+    });
+
+    it("reads the question with a voice of the device when there is no clip, in the language of the session", async () => {
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
+      withoutClip();
+      const local = voice("local", "vi_VN");
+      speech.getVoices.mockReturnValue([voice("english", "en-US"), voice("remote", "vi-VN", false), local]);
+      await openRoom(buildSession({ language: "vi" }));
+      await click(listen);
+      expect(spoken()).toMatchObject({ text: "First question", voice: local });
+      expect(orb()).toBe("idle");
+      act(() => spoken().onstart!());
+      expect(orb()).toBe("speaking");
+      act(() => spoken().onend!());
+      expect(orb()).toBe("idle");
+
+      await click(listen); // known to have no clip, so it speaks at once: Safari wants that inside the click
+      expect(FakeAudio.instances).toHaveLength(1);
+      expect(speech.speak).toHaveBeenCalledTimes(2);
+      speech.cancel.mockClear();
+      await click(/^record$/i);
+      expect(speech.cancel).toHaveBeenCalled();
+      expect(log).not.toHaveBeenCalled();
+    });
+
+    it("says so when there is neither a clip nor a voice, and allows another try", async () => {
+      withoutClip();
+      speech.getVoices.mockReturnValue([voice("remote", "en-US", false), voice("vietnamese", "vi-VN")]);
+      await openRoom();
+      await click(listen);
+      expect(speech.speak).not.toHaveBeenCalled();
+      expect(screen.getByText("This question cannot be read aloud in this browser.")).toBeInTheDocument();
+
+      FakeAudio.play = async () => {};
+      await click(listen);
+      expect(orb()).toBe("speaking");
+      expect(screen.queryByText(/cannot be read aloud/)).not.toBeInTheDocument();
+    });
+
+    it("does not need speech synthesis to exist", async () => {
+      vi.stubGlobal("speechSynthesis", undefined);
+      withoutClip();
+      await openRoom();
+      await click(listen);
+      expect(screen.getByText("This question cannot be read aloud in this browser.")).toBeInTheDocument();
+      await click(/^record$/i);
+      expect(orb()).toBe("listening");
     });
   });
 
@@ -655,14 +739,72 @@ describe("InterviewRoom behaviour", () => {
   });
 
   describe("ending the session", () => {
-    it("warns that the answer being recorded is lost", async () => {
+    const oneQuestion = { questions: [buildSession().questions[0]] };
+    /** Like a real recorder: it hands the recording over a moment after stop(). */
+    const stopLater = (ms: number) => {
+      const [recorder] = FakeMediaRecorder.instances;
+      const report = recorder.stop.getMockImplementation()!;
+      recorder.stop.mockImplementation(() => { setTimeout(report, ms); });
+    };
+    const asksBeforeClosing = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+
+    it("says that the answer being recorded is sent first", async () => {
       await openRoom();
       await click(/^end$/i);
       expect(screen.queryByText(/still recording/)).not.toBeInTheDocument();
       await click(/^stay$/i);
       await click(/^record$/i);
       await click(/^end$/i);
-      expect(screen.getByText(/You are still recording/)).toBeInTheDocument();
+      expect(screen.getByText(/You are still recording. What you have said so far is sent before the session ends/)).toBeInTheDocument();
+    });
+
+    it("sends what the microphone is recording and completes once, after it has arrived", async () => {
+      let finishUpload!: () => void;
+      mocks.api.transcribeAnswer.mockReturnValue(new Promise<void>((resolve) => { finishUpload = resolve; }));
+      await openRoom(buildSession(oneQuestion));
+      await click(/^record$/i);
+      stopLater(50);
+      await click(/^end$/i);
+      await click(/^end session$/i);
+      await flush(50);
+      expect(screen.getByText("Sessions list")).toBeInTheDocument();
+      expect(calls()).toEqual(["get", "transcribeAnswer"]);
+      expect(asksBeforeClosing()).toBe(true);
+
+      await act(async () => finishUpload());
+      await flush();
+      expect(calls()).toEqual(["get", "transcribeAnswer", "complete"]);
+      expect(mocks.api.complete).toHaveBeenCalledWith("s1", { generateReport: false });
+      expect(asksBeforeClosing()).toBe(false);
+    });
+
+    it("sends what the camera is recording before it completes", async () => {
+      await openRoom(buildSession({ mode: "camera", ...oneQuestion }));
+      act(() => mocks.webcam.props!.onCameraReady(liveStream()));
+      await click(/^record$/i);
+      await click(/^end$/i);
+      await click(/^end session$/i);
+      expect(mocks.webcam.props?.isRecording).toBe(false);
+      expect(calls()).toEqual(["get"]);
+      await act(async () => mocks.webcam.props!.onRecordingStop(new Blob(["video"]), TELEMETRY));
+      await flush();
+      expect(calls()).toEqual(["get", "submitVideoAnswer", "complete"]);
+      expect(screen.getByText("Sessions list")).toBeInTheDocument();
+    });
+
+    it("still ends when the recorder never hands its recording over", async () => {
+      await openRoom();
+      await click(/^record$/i);
+      FakeMediaRecorder.instances[0].stop.mockImplementation(() => {});
+      await click(/^end$/i);
+      await click(/^end session$/i);
+      await flush(2_000);
+      expect(screen.getByText("Sessions list")).toBeInTheDocument();
+      expect(calls()).toEqual(["get", "complete"]);
     });
 
     it("leaves at once and completes without a report after the pending upload", async () => {
