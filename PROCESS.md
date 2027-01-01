@@ -1,7 +1,7 @@
 # PROCESS: Invera, vòng làm lại
 
-- **Giai đoạn hiện tại:** 7. Kiểm thử. Pha 3 đến 5 đã vào `main`, **chưa triển khai**; production vẫn chạy bản của Pha 1
-- **Việc kế tiếp:** chủ dự án quyết ngày triển khai; thu clip giọng nói và chạy trang đo trên thiết bị thật (2A)
+- **Giai đoạn hiện tại:** 9. Phát hành. Pha 3 đến 5 đã triển khai ngày 01/01/2027, bản `c6624d4`
+- **Việc kế tiếp:** chủ dự án đăng nhập và làm một phiên thật trên bản mới; thu clip giọng nói và chạy trang đo trên thiết bị thật (2A)
 - **Công cụ đi kèm:** Superpowers có, ECC có (31/12/2026)
 - **Cập nhật lần cuối:** 01/01/2027
 
@@ -16,16 +16,14 @@ Trạng thái: `chưa bắt đầu`, `đang làm`, `GO`, `NO-GO`, `MIỄN`. GO p
 | 3 | UX/UI (dừng hẳn) | MIỄN | Chủ dự án miễn 2C. Xem cổng 3 | 01/01/2027 |
 | 4 | Kiến trúc | đang làm | Hàng đợi chấm điểm, nguồn điểm, audio câu hỏi, CSP: `docs/plans/pha3-*.md` | 01/01/2027 |
 | 5 | Nền móng | GO | Xem cổng 5; Pha 1 đã merge và triển khai | 01/01/2027 |
-| 6 | Xây dựng | đang làm | PR 5 đến 24. Còn chờ 2A: 3.1, 3.2, 3.5 | 01/01/2027 |
-| 7 | Kiểm thử (dừng hẳn) | NO-GO | Xem cổng 7 | 01/01/2027 |
-| 8 | Sẵn sàng vận hành (dừng hẳn) | NO-GO | Xem cổng 8 | 01/01/2027 |
-| 9 | Phát hành | chưa bắt đầu | | |
+| 6 | Xây dựng | đang làm | PR 5 đến 27. Còn chờ 2A: 3.1, 3.2, 3.5 | 01/01/2027 |
+| 7 | Kiểm thử (dừng hẳn) | MIỄN | Chủ dự án cho triển khai khi còn mục thiếu. Xem cổng 7 | 01/01/2027 |
+| 8 | Sẵn sàng vận hành (dừng hẳn) | MIỄN | Như cổng 7. Xem cổng 8 | 01/01/2027 |
+| 9 | Phát hành | đang làm | Bản `c6624d4` chạy, `/healthz` trả 200, migration 027 và 028 đã áp dụng. Chưa có phiên thật nào trên bản này | 01/01/2027 |
 | 10 | Giám sát, sự cố | chưa bắt đầu | | |
 | 11 | Bảo trì, ngừng dịch vụ | chưa bắt đầu | | |
 
-Bảng này tính cho vòng làm lại. Bản hiện tại vẫn chạy ở `https://invera.pp.ua`.
-
-Cổng 1 và cổng 3 được miễn nên Pha 3 và Pha 4 đã được xây. Cổng 7 và cổng 8 không được miễn, nên chưa mở bản mới cho người dùng.
+Cổng 1 và cổng 3 được miễn nên Pha 3 và Pha 4 đã được xây. Ngày 01/01/2027 chủ dự án yêu cầu triển khai khi cổng 7 và cổng 8 còn mục thiếu; các mục đó vẫn cần làm.
 
 ### Cổng 1 (khám phá): MIỄN
 
@@ -51,7 +49,7 @@ Chủ dự án miễn ngày 01/01/2027. Rủi ro: giao diện mới chưa có ng
 | CI chặn được thay đổi hỏng | 01/01/2027: đẩy một test cố ý sai lên nhánh tạm, job `backend` báo đỏ, các job khác xanh. CI có test, Postgres thật, kiểm kiểu, build và quét bí mật; quét lỗ hổng thư viện mới chỉ cảnh báo | OK |
 | Không có bí mật trong Git | Đã rà lịch sử Git; CI quét bí mật trên mỗi lần push | OK |
 
-### Cổng 7 (kiểm thử): NO-GO
+### Cổng 7 (kiểm thử): MIỄN cho lần phát hành này, chưa đạt
 
 | Điều kiện | Bằng chứng | Trạng thái |
 |---|---|---|
@@ -60,16 +58,16 @@ Chủ dự án miễn ngày 01/01/2027. Rủi ro: giao diện mới chưa có ng
 | Chạy thử với dịch vụ thật | Bản mới chưa chạy với model chấm điểm, giọng đọc và nhận dạng thật | THIẾU |
 | Chấm điểm đủ tin | Bộ đánh giá có trong `eval/scoring/`, chưa có điểm của người chấm | THIẾU |
 
-### Cổng 8 (sẵn sàng vận hành): NO-GO
+### Cổng 8 (sẵn sàng vận hành): MIỄN cho lần phát hành này, chưa đạt
 
 | Điều kiện | Bằng chứng | Trạng thái |
 |---|---|---|
 | Khôi phục được một bản sao lưu | 01/01/2027: khôi phục vào container tạm trong 5 giây, đủ 35 bảng, số dòng khớp. Cách làm: `docs/operations.md` | OK |
-| Có sao lưu theo lịch | Chưa có | THIẾU |
-| Đã quay lui thử một bản phát hành | Chưa, cần có một lần phát hành | THIẾU |
+| Có sao lưu theo lịch | `invera-backup.timer` chạy lúc 04:00 mỗi ngày. Bản do chính dịch vụ này tạo đã khôi phục được, số dòng khớp | OK |
+| Đã quay lui thử một bản phát hành | Chưa. Bản frontend cũ và bản sao lưu ngay trước khi triển khai được giữ trên máy chủ | THIẾU |
 | Một cảnh báo tới được người vận hành | Chưa | THIẾU |
 
-Việc chặn: bật lịch sao lưu (khoảng 15 phút), quay lui thử khi triển khai (khoảng 30 phút), thử một cảnh báo (khoảng 15 phút). Thời gian là ước lượng.
+Việc còn lại: quay lui thử (khoảng 30 phút), thử một cảnh báo (khoảng 15 phút), để bản sao lưu ở một máy khác. Thời gian là ước lượng.
 
 ## Pha 0 (sửa gấp)
 
@@ -101,5 +99,6 @@ Mục 0.4 thuộc dự án khác nên không ghi ở đây.
 |---|---|---|---|
 | 31/12/2026 | Bắt đầu triển khai theo kế hoạch | Chủ dự án | Cổng 1 chưa qua; Pha 3 và Pha 4 vẫn bị chặn |
 | 01/01/2027 | Miễn 2B và 2C, làm tiếp Pha 3 đến 5 | Chủ dự án | Có thể xây thứ chưa ai cần hoặc chưa ai dùng được |
+| 01/01/2027 | Triển khai bản `c6624d4`, bật sao lưu, sửa bảng giá, viết các trang thông tin | Chủ dự án | Luồng có đăng nhập, micro, camera và chấm điểm thật chưa thử trên bản mới |
 
 Còn chờ quyết: ngày triển khai.
