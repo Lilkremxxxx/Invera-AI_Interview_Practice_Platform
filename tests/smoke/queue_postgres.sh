@@ -155,7 +155,7 @@ async def run():
         async with pool.acquire() as db:
             row = await sessions._queue_answer_job(
                 db, kind="text", session_id=session, question_id=questions[3], answer_text=text, telemetry_json=None,
-                payload={"feedback_language": "en", "force_feedback_language": True}, dedupe_key=text,
+                payload={"feedback_language": "en", "force_feedback_language": True}, dedupe_key=sessions._dedupe_key(text.encode()),
             )
         check((row["feedback"], row["score_source"]) == ("PENDING", None), "a new submission clears the source")
 
