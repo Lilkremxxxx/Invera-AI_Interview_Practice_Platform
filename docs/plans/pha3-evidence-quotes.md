@@ -33,7 +33,9 @@ Offsets are Python string indices, end exclusive, into `sanitize_user_text(answe
 ## Matching rule
 
 1. Split quote and transcript into words; each word is compared case-folded and in Unicode NFC. Punctuation and
-   whitespace are ignored. `+`, `#` and `%` stay attached to a word, so `C`, `C++` and `C#` are different.
+   whitespace are ignored. `+`, `#` and `%` stay attached to a word, so `C`, `C++` and `C#` are different,
+   and `.` or `,` between digits stays in the number, so `500` is not found inside `500.000`. Known limit: a hyphenated
+   word can be quoted in part (`blocking IO` from `non-blocking IO`), because speech text writes hyphens inconsistently.
 2. The quote's words must appear in the transcript as one unbroken run, in the same order.
 3. One tolerance: hesitation sounds (`um`, `uh`, `ừm`, `ờ`, `à`...) are skipped on both sides, because models clean them
    out when copying speech. The list holds only sounds without meaning. `là`, `thì`, `like` are words and must match.

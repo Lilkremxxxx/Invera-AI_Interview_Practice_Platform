@@ -81,6 +81,9 @@ class ScoredAnswer(tuple[float, str]):
         scored.criteria = criteria
         return scored
 
+    def __getnewargs__(self) -> tuple[float, str, list[dict[str, Any]]]:
+        return self[0], self[1], self.criteria  # copy and pickle rebuild through __new__
+
 
 def _tokenize(text: str) -> set[str]:
     text = text.lower()
@@ -854,8 +857,9 @@ def _fill_missing_criterion_quotes(result: dict[str, Any], answer_text: str) -> 
 MIN_QUOTE_WORDS = 3
 # Sounds only. Fillers that are also words ("là", "thì", "like") must match, or a quote could change meaning.
 HESITATION_SOUNDS = {"um", "umm", "uh", "uhm", "erm", "hmm", "ừm", "ờ", "ờm", "à"}
-# \w misses combining marks, which would split NFD Vietnamese. The suffix keeps C, C++ and C# apart.
-_QUOTE_WORD = re.compile(r"[\w\u0300-\u036f]+[+#%]*")
+# \w misses combining marks, which would split NFD Vietnamese. Separators between digits stay, so "500" is not
+# found inside "500.000". The suffix keeps C, C++ and C# apart.
+_QUOTE_WORD = re.compile(r"(?:[\w\u0300-\u036f]|(?<=\d)[.,](?=\d))+[+#%]*")
 
 
 def _quote_words(text: str) -> list[tuple[str, int, int]]:

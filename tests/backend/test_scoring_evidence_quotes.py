@@ -1,7 +1,9 @@
 import asyncio
+import copy
 import json
 import logging
 import os
+import pickle
 import sys
 import unicodedata
 
@@ -72,6 +74,11 @@ def test_diacritics_match_across_unicode_forms_and_offsets_index_the_original(qu
 )
 def test_unsupported_quote_is_rejected(quote):
     assert locate_quote(quote, TRANSCRIPT) is None
+
+
+@pytest.mark.parametrize("quote", ["lương là 500", "000 đồng và giảm", "5% latency cho API"])
+def test_quote_cannot_cut_a_number_at_its_separator(quote):
+    assert locate_quote(quote, "Lương là 500.000 đồng và giảm 4.5% latency cho API") is None
 
 
 def test_empty_transcript_supports_nothing():
@@ -145,6 +152,13 @@ def test_missing_or_malformed_quote_leaves_the_criterion_unsupported(monkeypatch
     assert result.criteria[0]["quote_verified"] is False
     assert "Nhận xét Communication" in result[1]
     assert "Trích dẫn:" not in result[1]
+
+
+def test_result_survives_copy_and_pickle_like_the_plain_tuple_it_replaces(monkeypatch):
+    result = _score(monkeypatch, [_criterion("Communication", quote="em dùng Redis cache")])
+
+    for clone in (copy.deepcopy(result), pickle.loads(pickle.dumps(result))):
+        assert clone == result and clone.criteria == result.criteria
 
 
 @pytest.mark.parametrize("plan_tier", ["free", "free_trial", " Free "])
