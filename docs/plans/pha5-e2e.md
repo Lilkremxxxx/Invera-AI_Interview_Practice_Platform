@@ -25,8 +25,8 @@ The older smoke tests (`e2e/smoke`, `npm run test:e2e*`) need a live stack. They
 - Start action: the `POST /sessions` answer is held back, so the room never opens. The test ends at the payload.
 - Axe: white text on teal is an open design decision. Only `color-contrast` results with exactly those colours, on the
   elements named in `test.ts`, are dropped. Everything else fails.
-- Keyboard: press Tab until the target has focus, with a cap. Focus return is checked on the phone menu, the only dialog
-  in this flow.
+- Keyboard: press Tab until the target has focus, with a cap. Focus return is checked on the phone menu, the one
+  dialog in this flow that a button opens.
 - Reduced motion: no running animation, two equal screenshots in a row, and the content is visible.
 - A small real problem is fixed in the source after the check has failed on it. A large one is reported.
 
@@ -37,5 +37,4 @@ The older smoke tests (`e2e/smoke`, `npm run test:e2e*`) need a live stack. They
 
 ## Out of scope
 
-In the interview room: time up, ending early, follow-ups. Live room, admin, billing, dark theme (except the toast),
-Firefox and Safari, real backend.
+Room: time up, ending early, follow-ups. Live room, admin, billing, dark theme except the toast, Firefox, Safari.

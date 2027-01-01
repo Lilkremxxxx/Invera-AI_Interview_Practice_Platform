@@ -212,7 +212,7 @@ test.describe("keyboard only", () => {
   });
 
   test("the phone menu gives the focus back, and signs out", async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== "phone", "the menu is the only dialog in these pages, and only phones have it");
+    test.skip(testInfo.project.name !== "phone", "only phones have this menu, the one dialog here that a button opens");
     await page.goto("/app/sessions");
     const trigger = page.getByRole("button", { name: "Mở menu" });
     await expect(trigger).toBeVisible();
