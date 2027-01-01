@@ -456,7 +456,7 @@ async def _load_session_bundle(
     if not questions_rows:
         questions_rows = await db.fetch(
             """
-            SELECT DISTINCT q.id, q.major, q.role, q.level, q.text, q.text_en, q.text_vi,
+            SELECT q.id, q.major, q.role, q.level, q.text, q.text_en, q.text_vi,
                    q.category, q.category_en, q.category_vi,
                    q.difficulty, q.tags
             FROM questions q
@@ -464,7 +464,8 @@ async def _load_session_bundle(
             WHERE q.role = $2 AND q.level = $3
               AND ($4::text IS NULL OR q.major = $4)
               AND q.user_id IS NULL
-            ORDER BY a.submitted_at NULLS LAST, q.id
+            GROUP BY q.id
+            ORDER BY MIN(a.submitted_at) NULLS LAST, q.id
             LIMIT 15
             """,
             session_id, session_row["role"], session_row["level"], session_row["major"],

@@ -202,13 +202,20 @@ if [ -e "$WORK/slow" ]; then exec sleep 120; fi
 while [ "\$1" != "-of" ]; do shift; done
 echo "I built a payment service in Python with a durable queue" >"\$2.txt"
 SH
+: >"$WORK/recogniser.pids"
 chmod +x "$WORK/bin/ffmpeg" "$WORK/whisper/repo/build/bin/whisper-cli"
 export PATH="$WORK/bin:$PATH" WHISPER_RUNTIME_ROOT="$WORK/whisper"
 
 sql() { psql -Atq -v ON_ERROR_STOP=1 -c "$1"; }
 
+fail() {  # fail <message>; the log only holds this script's made-up data, and uvicorn logs no headers or bodies
+  echo "FAIL $1"
+  echo "--- last lines of the server log"; tail -60 "$LOG"; echo "---"
+  failed=1
+}
+
 same() {  # same <label> <got> <want>
-  if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got '$2', want '$3'"; failed=1; fi
+  if [ "$2" = "$3" ]; then echo "ok   $1"; else fail "$1: got '$2', want '$3'"; fi
 }
 
 start_server() {
@@ -218,7 +225,7 @@ start_server() {
     curl -fs "$BASE/healthz" >/dev/null 2>&1 && return 0
     sleep 1
   done
-  cat "$LOG"
+  fail "the server did not start"
   return 1
 }
 
@@ -229,15 +236,15 @@ wait_for() {  # wait_for <label> <want> <sql>; up to 40 s
     [ "$got" = "$2" ] && { echo "ok   $1"; return 0; }
     sleep 0.5
   done
-  echo "FAIL $1: got '$got', want '$2'"; tail -40 "$LOG"; failed=1
+  fail "$1: got '$got', want '$2'"
 }
 
 recogniser_started() {  # recogniser_started <n>
   for _ in $(seq 1 60); do
-    [ "$(wc -l <"$WORK/recogniser.pids" 2>/dev/null || echo 0)" -ge "$1" ] && return 0
+    [ "$(wc -l <"$WORK/recogniser.pids")" -ge "$1" ] && return 0
     sleep 0.5
   done
-  echo "FAIL the recogniser did not start"; tail -40 "$LOG"; exit 1
+  fail "the recogniser did not start"; exit 1
 }
 
 stop_recogniser() { kill "$(tail -1 "$WORK/recogniser.pids")" 2>/dev/null || true; }
@@ -291,11 +298,16 @@ type_answer() {
 }
 same "typed answer accepted" "$(type_answer)" 200
 wait_for "typed answer scored" "done 1 false" "$(state "${QUESTIONS[2]}")"
-same "the session page loads" "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "$BASE/api/sessions/$SESSION")" 200
+open_session() { curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "$BASE/api/sessions/$SESSION"; }
+# The app stores a question set with every new session; old sessions can lack one and take another query.
+same "a session without a question set loads" "$(open_session)" 200
+sql "insert into session_question_sets (session_id, question_id, position) select '$SESSION', id, row_number() over (order by id) from questions"
+same "a session with its question set loads" "$(open_session)" 200
 same "no recording is left behind" "$(find "$ROOT/private_uploads/interview-jobs" -type f | wc -l | tr -d ' ')" 0
 
 kill "$server_pid"; wait "$server_pid" 2>/dev/null || true
 if grep -qE "PostgresSyntaxError|Undefined|Answer queue unavailable|Orphan recording cleanup failed|lease not renewed" "$LOG"; then
-  echo "FAIL the server log has queue errors"; grep -E "PostgresSyntaxError|Undefined|queue unavailable|cleanup failed|not renewed" "$LOG" | head -20; failed=1
+  grep -E "PostgresSyntaxError|Undefined|queue unavailable|cleanup failed|not renewed" "$LOG" | head -20
+  fail "the server log has queue errors"
 fi
 exit $failed

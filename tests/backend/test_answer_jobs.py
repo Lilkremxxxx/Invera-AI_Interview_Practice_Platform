@@ -283,3 +283,22 @@ def test_no_session_report_while_an_answer_is_still_queued(monkeypatch):
     monkeypatch.setattr(sessions, "create_pool", pool)
 
     asyncio.run(sessions._generate_session_report_background(session_id=SESSION_ID, language="vi"))
+
+
+def test_a_session_without_a_question_set_uses_sql_that_postgres_accepts():
+    queries = []
+
+    class Db:
+        async def fetchrow(self, query, *args):
+            return {"role": "backend", "level": "junior", "major": "technology", "custom_questions": None}
+
+        async def fetch(self, query, *args):
+            queries.append(query)
+            return []
+
+    asyncio.run(sessions._load_session_bundle(Db(), session_id=SESSION_ID, user_id=USER.id))
+
+    fallback = queries[-1]
+    assert "FROM questions q" in fallback and "a.submitted_at" in fallback
+    # Postgres rejects SELECT DISTINCT when ORDER BY uses a column that is not selected.
+    assert "DISTINCT" not in fallback
