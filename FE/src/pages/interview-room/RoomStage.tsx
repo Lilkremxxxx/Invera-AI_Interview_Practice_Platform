@@ -96,7 +96,7 @@ export function RoomStage({
           ref={headingRef}
           tabIndex={-1}
           lang={sessionLanguage}
-          className="mx-auto mt-2 max-w-2xl scroll-mt-24 text-balance break-words text-xl font-semibold leading-8 text-white outline-none sm:text-2xl sm:leading-9"
+          className="mx-auto mt-2 max-w-2xl scroll-mt-24 text-balance break-words text-xl font-semibold leading-8 text-white outline-none focus-visible:rounded-lg focus-visible:ring-2 focus-visible:ring-sidebar-foreground sm:text-2xl sm:leading-9"
         >
           {followUp ?? questionText}
         </h1>
