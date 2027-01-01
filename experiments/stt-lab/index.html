@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Invera STT lab</title>
+<style>
+  :root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif; }
+  body { max-width: 72rem; margin: 0 auto; padding: 1rem; }
+  fieldset { margin: 0 0 1rem; border: 1px solid #8888; border-radius: .4rem; }
+  label { display: inline-block; margin: .2rem 1rem .2rem 0; }
+  input[type=text] { width: min(32rem, 90vw); font: inherit; padding: .3rem; }
+  button, select { font: inherit; padding: .4rem .9rem; min-height: 2.75rem; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: .9rem; }
+  th, td { border: 1px solid #8886; padding: .25rem .5rem; text-align: left; vertical-align: top; }
+  td.n { text-align: right; white-space: nowrap; }
+  #status { font-weight: 600; min-height: 1.5rem; }
+  .error { color: #c62828; }
+</style>
+</head>
+<body>
+<h1>Invera STT lab</h1>
+<p id="environment"></p>
+
+<fieldset>
+  <legend>Machine</legend>
+  <label>Name, CPU, RAM, and weak / mid / strong / phone
+    <br><input type="text" id="label" placeholder="e.g. Dell Latitude 5490, i5-8250U, 8 GB, mid"></label>
+</fieldset>
+
+<fieldset>
+  <legend>Clips</legend>
+  <label>Manifest <br><input type="text" id="manifest" value="clips/manifest.json"></label>
+  <div id="choices"></div>
+  <button id="run">Run clips</button>
+  <button id="export">Export results as JSON</button>
+</fieldset>
+
+<fieldset>
+  <legend>Microphone</legend>
+  <label>Recogniser <select id="mic-choice"></select></label>
+  <label>Language <select id="mic-lang"><option>vi</option><option>en</option><option>mixed</option></select></label>
+  <button id="mic">Record from microphone</button>
+  <p id="partial"></p>
+</fieldset>
+
+<p id="status" role="status"></p>
+<h2>Summary</h2>
+<div class="scroll"><table id="summary"></table></div>
+<h2>Clips</h2>
+<div class="scroll"><table id="clips"></table></div>
+<script type="module" src="app.mjs"></script>
+</body>
+</html>

@@ -54,6 +54,9 @@ async def purge_user_data(
     if resume_dir.exists():
         shutil.rmtree(resume_dir, ignore_errors=True)
 
+    # Recordings still waiting in the answer queue; the jobs rows go with the answers.
+    shutil.rmtree(private_root / "interview-jobs" / str(user_id), ignore_errors=True)
+
     tts_dir = uploads_root / "interview-tts"
     for row in answer_rows:
         tts_file = tts_dir / f"{row['answer_id']}.wav"

@@ -23,6 +23,7 @@ jobs:
 
   postgres:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     services:
       postgres:
         # Same major version as production.
@@ -52,6 +53,7 @@ jobs:
           cache-dependency-path: BE/requirements*.txt
       - run: pip install -r BE/requirements.txt
       - run: bash tests/smoke/auth_postgres.sh
+      - run: bash tests/smoke/queue_postgres.sh
 
   frontend:
     runs-on: ubuntu-latest

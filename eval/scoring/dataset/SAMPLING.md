@@ -8,13 +8,13 @@ Target: **60 graded answers**, one per cell of question type (6) x level (5) x l
 
 ## The type is what the product detects, not what the question looks like
 
-The product picks the type, and with it the criterion weights, by searching for keywords inside the category and question, and sometimes the role. It matches parts of words, so some questions land in a surprising type:
+The product picks the type, and with it the criterion weights, by searching for keywords inside the category and question, and sometimes the role. It matches whole words, not meaning, so some questions land in a surprising type:
 
-| Question | Detected type | Because it contains |
+| Question | Detected type | Because |
 |---|---|---|
-| How would you start a new project? | behavioral | "star" in "start" |
-| What is a use case diagram? | business_case | "case" |
-| What happens in production deploys? | product_strategy | "product" in "production" |
+| What are economies of scale? | system_design | it contains "scale" |
+| Describe a situation where you would choose NoSQL over SQL. | behavioral | it contains "describe a situation" |
+| What does a hash map do?, asked to a `product_manager` | product_strategy | the role contains "product" |
 
 Run the harness on the collected file before anyone grades it. It makes no AI call, validates every row and prints the count per cell:
 

@@ -52,6 +52,8 @@ def test_purge_user_data_deletes_user_files_invites_and_tts(monkeypatch, tmp_pat
     (uploads_dir / "interview-tts" / "answer-2.wav").write_bytes(b"audio-2")
     (uploads_dir / "avatars" / "user-1").mkdir(parents=True)
     (private_uploads_dir / "resumes" / "user-1").mkdir(parents=True)
+    (private_uploads_dir / "interview-jobs" / "user-1").mkdir(parents=True)
+    (private_uploads_dir / "interview-jobs" / "user-1" / "waiting.webm").write_bytes(b"recording")
 
     deleted_public_files: list[str | None] = []
     deleted_private_files: list[str | None] = []
@@ -74,5 +76,6 @@ def test_purge_user_data_deletes_user_files_invites_and_tts(monkeypatch, tmp_pat
     assert deleted_private_files == ["resumes/user-1/resume.pdf"]
     assert not (uploads_dir / "interview-tts" / "answer-1.wav").exists()
     assert not (uploads_dir / "interview-tts" / "answer-2.wav").exists()
+    assert not (private_uploads_dir / "interview-jobs" / "user-1").exists()
     assert any("DELETE FROM admin_invites" in query for query, _ in db.execute_calls)
     assert any("DELETE FROM users" in query for query, _ in db.execute_calls)

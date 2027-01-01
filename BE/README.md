@@ -11,7 +11,7 @@ This is the backend service for the **Invera AI Interview Practice Platform**, h
 - **Admin Endpoints**: Secure routes for managing questions, sessions, and system telemetry.
 
 ## Tech Stack
-- **Python 3.10+**
+- **Python 3.11+**
 - **FastAPI** & **Uvicorn**
 - **PostgreSQL** (via asyncpg)
 - **Vosk** (for Speech-to-Text)
