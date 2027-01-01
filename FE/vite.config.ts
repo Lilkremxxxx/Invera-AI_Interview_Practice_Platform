@@ -50,6 +50,15 @@ export default defineConfig(({ mode }) => ({
             return "charts";
           }
 
+          // Lazy: three and motion must not join "vendor", which every page loads.
+          if (id.includes("/node_modules/three/")) {
+            return "three";
+          }
+
+          if (/\/node_modules\/(motion|framer-motion|motion-dom|motion-utils)\//.test(id)) {
+            return "motion";
+          }
+
           return "vendor";
         },
       },
