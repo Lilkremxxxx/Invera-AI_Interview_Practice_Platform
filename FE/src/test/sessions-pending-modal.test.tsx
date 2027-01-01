@@ -1,10 +1,10 @@
 import React from "react";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { MemoryRouter } from "react-router-dom";
-import { render, screen, waitFor, fireEvent, act } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 
 import Sessions from "../pages/Sessions";
-import { PENDING_SESSION_COMPLETION_KEY } from "../lib/session-completion";
+import { PENDING_SESSION_COMPLETION_KEY, clearPendingSessionCompletion, markPendingSessionCompletion } from "../lib/session-completion";
 
 const testState = vi.hoisted(() => ({
   sessionsData: [] as Array<{
@@ -18,12 +18,14 @@ const testState = vi.hoisted(() => ({
     avg_score: number | null;
     evaluation_report: string | null;
   }>,
+  updatedAt: 1,
   downloadAllPdf: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-query", () => ({
   useQuery: () => ({
     data: testState.sessionsData,
+    dataUpdatedAt: testState.updatedAt,
     isLoading: false,
     error: null,
   }),
@@ -67,7 +69,7 @@ vi.mock("../lib/api", () => ({
   },
 }));
 
-describe("Sessions pending completion modal", () => {
+describe("Sessions pending completion message", () => {
   beforeEach(() => {
     sessionStorage.clear();
     testState.sessionsData = [];
@@ -78,7 +80,7 @@ describe("Sessions pending completion modal", () => {
     sessionStorage.clear();
   });
 
-  it("shows the pending grading modal when a completion marker exists", async () => {
+  it("shows the pending grading message when a completion marker exists", async () => {
     sessionStorage.setItem(
       PENDING_SESSION_COMPLETION_KEY,
       JSON.stringify({
@@ -112,7 +114,7 @@ describe("Sessions pending completion modal", () => {
     });
   });
 
-  it("clears the modal once the pending session becomes completed", async () => {
+  it("clears the message once the pending session becomes completed", async () => {
     sessionStorage.setItem(
       PENDING_SESSION_COMPLETION_KEY,
       JSON.stringify({
@@ -171,48 +173,32 @@ describe("Sessions pending completion modal", () => {
     expect(sessionStorage.getItem(PENDING_SESSION_COMPLETION_KEY)).toBeNull();
   });
 
-  it("allows the user to close the modal by clicking the backdrop", async () => {
-    sessionStorage.setItem(
-      PENDING_SESSION_COMPLETION_KEY,
-      JSON.stringify({
-        sessionId: "session-3",
-        status: "completing",
-        startedAt: Date.now(),
-      }),
-    );
-    testState.sessionsData = [
-      {
-        id: "session-3",
-        role: "frontend",
-        level: "junior",
-        mode: "camera",
-        status: "IN_PROGRESS",
-        created_at: "2026-05-05T00:00:00Z",
-        question_count: 1,
-        avg_score: null,
-        evaluation_report: null,
-      },
-    ];
-
+  it("tells about the grading in a status message that covers nothing", async () => {
+    markPendingSessionCompletion("session-3");
     render(
       <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <Sessions />
       </MemoryRouter>,
     );
 
-    await waitFor(() => {
-      expect(screen.getByText(/Hãy chờ chút Invera chấm điểm cho bạn/i)).toBeInTheDocument();
-    });
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Hãy chờ chút Invera chấm điểm cho bạn"));
+    expect(document.querySelector(".fixed")).toBeNull();
+  });
 
-    const backdrop = screen.getByTestId("pending-modal-backdrop");
-    act(() => {
-      fireEvent.click(backdrop);
-    });
+  it("drops the message when finishing the session failed", async () => {
+    markPendingSessionCompletion("session-4");
+    const page = (
+      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <Sessions />
+      </MemoryRouter>
+    );
+    const { rerender } = render(page);
+    await screen.findByText(/Hãy chờ chút/);
 
-    await waitFor(() => {
-      expect(screen.queryByText(/Hãy chờ chút Invera chấm điểm cho bạn/i)).not.toBeInTheDocument();
-    });
-    expect(sessionStorage.getItem(PENDING_SESSION_COMPLETION_KEY)).toBeNull();
+    clearPendingSessionCompletion(); // what the interview room does then
+    testState.updatedAt += 1;
+    rerender(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Sessions /></MemoryRouter>);
+    await waitFor(() => expect(screen.queryByText(/Hãy chờ chút/)).not.toBeInTheDocument());
   });
 
   it("says a completed session without an average was not scored, not that it is waiting", () => {

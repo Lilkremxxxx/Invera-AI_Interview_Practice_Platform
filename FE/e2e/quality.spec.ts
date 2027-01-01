@@ -54,6 +54,17 @@ const screens: Screen[] = [
 
   },
   { name: "sessions", path: "/app/sessions", ready: text(/Đợi AI chấm điểm|Waiting for AI grading/) },
+  {
+    name: "sessions, one being finished",
+    path: "/app/sessions",
+    ready: text(/Hãy chờ chút Invera chấm điểm|Please wait while Invera grades/),
+    prepare: async (page) => {
+      await page.evaluate(() => sessionStorage.setItem(
+        "invera_pending_session_completion", JSON.stringify({ sessionId: "empty", status: "completing", startedAt: Date.now() }),
+      ));
+      await page.reload();
+    },
+  },
   { name: "review, scored", path: "/app/sessions/scored", ready: text(/Cách bạn nói|How you spoke/) },
   { name: "review, scoring", path: "/app/sessions/scoring", ready: text(/Đang chấm 1 câu|Scoring 1 answer/) },
   { name: "review, failed", path: "/app/sessions/failed", ready: text(/Có 1 câu chưa chấm được|1 answer was not scored/) },
@@ -255,7 +266,7 @@ for (const theme of ["light", "dark"]) {
     await expect(toast).toContainText("Lỗi thử nghiệm.");
     // Under the mouse it stays open. Otherwise it closes by itself after 5 seconds.
     await toast.hover();
-    // Set here because the app forgets the chosen theme on every page load.
+    // Set here, because the saved theme would only count from the next page load.
     await page.evaluate((value) => { document.documentElement.className = value; }, theme);
     await settle(page);
     expect(await axeProblems(page, "li[data-state=open]")).toEqual([]);
