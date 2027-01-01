@@ -1,0 +1,275 @@
+{
+  "additionalProperties": false,
+  "description": "One interview answer. A grader fills all six scores (1-5) or none; an answer without grades is skipped.",
+  "properties": {
+    "id": {
+      "minLength": 1,
+      "title": "Id",
+      "type": "string"
+    },
+    "synthetic": {
+      "default": false,
+      "title": "Synthetic",
+      "type": "boolean"
+    },
+    "question": {
+      "minLength": 1,
+      "title": "Question",
+      "type": "string"
+    },
+    "category": {
+      "minLength": 1,
+      "title": "Category",
+      "type": "string"
+    },
+    "role": {
+      "minLength": 1,
+      "title": "Role",
+      "type": "string"
+    },
+    "major": {
+      "enum": [
+        "technology",
+        "finance",
+        "business"
+      ],
+      "title": "Major",
+      "type": "string"
+    },
+    "level": {
+      "enum": [
+        "intern",
+        "fresher",
+        "junior",
+        "mid",
+        "senior"
+      ],
+      "title": "Level",
+      "type": "string"
+    },
+    "difficulty": {
+      "enum": [
+        "easy",
+        "medium",
+        "hard"
+      ],
+      "title": "Difficulty",
+      "type": "string"
+    },
+    "language": {
+      "enum": [
+        "en",
+        "vi"
+      ],
+      "title": "Language",
+      "type": "string"
+    },
+    "reference_answer": {
+      "minLength": 1,
+      "title": "Reference Answer",
+      "type": "string"
+    },
+    "answer": {
+      "minLength": 1,
+      "title": "Answer",
+      "type": "string"
+    },
+    "notes": {
+      "default": "",
+      "title": "Notes",
+      "type": "string"
+    },
+    "g1_understanding": {
+      "anyOf": [
+        {
+          "maximum": 5,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "G1 Understanding"
+    },
+    "g1_accuracy": {
+      "anyOf": [
+        {
+          "maximum": 5,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "G1 Accuracy"
+    },
+    "g1_reasoning": {
+      "anyOf": [
+        {
+          "maximum": 5,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "G1 Reasoning"
+    },
+    "g1_solution": {
+      "anyOf": [
+        {
+          "maximum": 5,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "G1 Solution"
+    },
+    "g1_feasibility": {
+      "anyOf": [
+        {
+          "maximum": 5,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "G1 Feasibility"
+    },
+    "g1_communication": {
+      "anyOf": [
+        {
+          "maximum": 5,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "G1 Communication"
+    },
+    "g1_flags": {
+      "default": "",
+      "title": "G1 Flags",
+      "type": "string"
+    },
+    "g2_understanding": {
+      "anyOf": [
+        {
+          "maximum": 5,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "G2 Understanding"
+    },
+    "g2_accuracy": {
+      "anyOf": [
+        {
+          "maximum": 5,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "G2 Accuracy"
+    },
+    "g2_reasoning": {
+      "anyOf": [
+        {
+          "maximum": 5,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "G2 Reasoning"
+    },
+    "g2_solution": {
+      "anyOf": [
+        {
+          "maximum": 5,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "G2 Solution"
+    },
+    "g2_feasibility": {
+      "anyOf": [
+        {
+          "maximum": 5,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "G2 Feasibility"
+    },
+    "g2_communication": {
+      "anyOf": [
+        {
+          "maximum": 5,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "G2 Communication"
+    },
+    "g2_flags": {
+      "default": "",
+      "title": "G2 Flags",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "question",
+    "category",
+    "role",
+    "major",
+    "level",
+    "difficulty",
+    "language",
+    "reference_answer",
+    "answer"
+  ],
+  "title": "Row",
+  "type": "object"
+}
