@@ -99,7 +99,7 @@ export function RoomStage({
           {isReading ? <VolumeX aria-hidden /> : <Volume2 aria-hidden />}
           {isReading ? copy.stopReading : copy.listenToQuestion}
         </Button>
-        <p aria-live="polite" className="text-sm">{reader.status === 'unavailable' && copy.cannotRead}</p>
+        <div aria-live="polite">{reader.status === 'unavailable' && <p className="mt-2 text-sm">{copy.cannotRead}</p>}</div>
       </div>
 
       <div className="flex justify-center">
@@ -139,7 +139,7 @@ export function RoomStage({
         <UploadList copy={copy} uploads={capture.uploads} />
       </div>
 
-      <div className="sticky bottom-0 z-10 col-span-full -mx-4 flex flex-col-reverse items-center justify-center gap-3 rounded-b-2xl bg-sidebar p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:-mx-8 sm:flex-row sm:pb-8 lg:static lg:col-span-1 lg:mx-0">
+      <div className="sticky bottom-0 z-10 col-span-full -mx-4 flex flex-col-reverse items-center justify-center gap-3 rounded-b-2xl bg-sidebar p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:-mx-8 sm:flex-row sm:pb-8 lg:col-span-1 lg:mx-0">
         {phase === 'timeUp' ? (
           <Button variant="accent" size="xl" className={primaryButton} onClick={onNext}>
             {isLast ? copy.finish : copy.nextQuestion}
