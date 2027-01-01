@@ -103,6 +103,27 @@ test.describe("review page", () => {
   });
 });
 
+test("the saved dark theme comes back with the account, and guests stay on light", async ({ page, api }) => {
+  await page.addInitScript(() => localStorage.setItem("interview-prep-theme", "dark"));
+  const html = page.locator("html");
+  // The first visit has to ask who this is. A reload knows it from the cache.
+  for (const visit of ["first visit", "reload"]) {
+    await page.goto("/app");
+    await expect(page.getByRole("link", { name: "Xem tất cả" })).toBeVisible();
+    await expect(html, visit).toHaveClass("dark");
+  }
+
+  api.signedIn = false;
+  await page.goto("/login");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Chào mừng trở lại");
+  await expect(html).toHaveClass("light");
+  await page.getByLabel("Email").fill("ung.vien@example.com");
+  await page.getByLabel("Mật khẩu", { exact: true }).fill("mat-khau-gia");
+  await page.getByRole("button", { name: "Đăng nhập" }).click();
+  await expect(page.getByRole("link", { name: "Xem tất cả" })).toBeVisible();
+  await expect(html).toHaveClass("dark");
+});
+
 test("switching the language, and keeping it after a reload", async ({ page, api }) => {
   api.signedIn = false;
   await page.goto("/");
