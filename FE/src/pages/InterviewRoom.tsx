@@ -1,18 +1,16 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Loader2 } from 'lucide-react';
 
 import { WebcamTelemetry } from '@/components/interview/WebcamTelemetry';
+import type { CameraStatus } from '@/components/interview/telemetry/types';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useToast } from '@/hooks/use-toast';
-import { CaptureControls } from './interview-room/CaptureControls';
 import { getRoomCopy, type RoomLanguage } from './interview-room/copy';
 import { EndSessionDialog } from './interview-room/EndSessionDialog';
-import { InterviewerCard } from './interview-room/InterviewerCard';
-import { BackgroundNotice, CompletingNotice, MicrophonePanel } from './interview-room/RoomNotices';
+import { getRoomPhase } from './interview-room/room-state';
+import { RoomMessage } from './interview-room/RoomMessage';
+import { RoomStage } from './interview-room/RoomStage';
 import { RoomTopBar } from './interview-room/RoomTopBar';
-import { SessionNotFound } from './interview-room/SessionNotFound';
-import { TimeLimitBar } from './interview-room/TimeLimitBar';
 import { useAnswerReview } from './interview-room/use-answer-review';
 import { useAnswerSubmission } from './interview-room/use-answer-submission';
 import { useInterviewSession } from './interview-room/use-interview-session';
@@ -20,6 +18,8 @@ import { useLeaveGuard } from './interview-room/use-leave-guard';
 import { useQuestionTimer } from './interview-room/use-question-timer';
 import { useSessionNavigation } from './interview-room/use-session-navigation';
 import { useSpeechCapture } from './interview-room/use-speech-capture';
+
+const LAST_MINUTE_SECONDS = 60;
 
 const InterviewRoom = () => {
   const navigate = useNavigate();
@@ -29,12 +29,13 @@ const InterviewRoom = () => {
   const copy = getRoomCopy(language);
 
   useLeaveGuard(language, toast);
-  const { session, setSession, loadError } = useInterviewSession(id);
+  const { session, setSession, loadError, reload } = useInterviewSession(id);
   const [currentQuestion, setCurrentQuestion] = useState(0);
+  const [camera, setCamera] = useState<{ status: CameraStatus; start: () => void } | null>(null);
   const review = useAnswerReview();
 
+  // The question is asked in the language of the session, the room speaks the language of the interface.
   const sessionLanguage: RoomLanguage = session?.language === 'en' ? 'en' : 'vi';
-  const roomLanguage: RoomLanguage = session?.language === 'en' ? 'en' : language;
   const questions = session?.questions || [];
   const totalQuestions = questions.length;
   const question = questions[currentQuestion];
@@ -65,7 +66,6 @@ const InterviewRoom = () => {
     question,
     questionNumber: currentQuestion + 1,
     sessionLanguage,
-    roomLanguage,
     copy,
     toast,
     isTimeUp: timer.isTimeUp,
@@ -79,84 +79,69 @@ const InterviewRoom = () => {
     id, currentQuestion, setCurrentQuestion, totalQuestions, review, timer, capture, navigate, copy, toast,
   });
 
-  if (loadError) {
-    return <SessionNotFound copy={copy} />;
+  if (loadError || !session) {
+    return <RoomMessage state={loadError ?? 'loading'} copy={copy} onRetry={reload} />;
   }
 
-  // Session chưa load xong → spinner
-  if (!session) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-accent" />
-      </div>
-    );
-  }
+  const { currentAnswer, showFeedback } = review;
+  const followUp = (showFeedback && !currentAnswer?.follow_up_answer_text && !timer.isTimeUp
+    && currentAnswer?.follow_up_question_text) || null;
+  const isLastMinute = timer.remainingSeconds !== null && timer.remainingSeconds <= LAST_MINUTE_SECONDS;
+  const phase = getRoomPhase({
+    device: session.mode === 'camera' ? camera?.status ?? 'ready' : capture.microphone,
+    isRecording: capture.isRecording,
+    hasTimedOut: timer.hasTimedOut,
+    isFollowUp: followUp !== null,
+    isCompleting: navigation.isCompleting,
+    isUploading: Object.values(capture.uploads).some((status) => status !== 'lost'),
+  });
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-[100svh] bg-background">
       <EndSessionDialog
         copy={copy}
         open={navigation.endDialogOpen}
         onOpenChange={navigation.setEndDialogOpen}
+        isRecording={capture.isRecording}
         isCompleting={navigation.isCompleting}
         onConfirm={() => void navigation.endSession()}
       />
-      {/* Top Bar */}
       <RoomTopBar
         copy={copy}
         session={session}
         currentQuestion={currentQuestion}
         totalQuestions={totalQuestions}
         remainingSeconds={timer.remainingSeconds}
+        isLastMinute={isLastMinute}
         onEnd={() => navigation.setEndDialogOpen(true)}
       />
-
-      {/* Main Content */}
-      <div className="pt-20 pb-8 px-4 sm:px-6 lg:px-12">
-        <div className="w-full grid gap-6 lg:grid-cols-12">
-          <div className="space-y-6 lg:col-span-4">
-            <InterviewerCard session={session} question={question} language={sessionLanguage} />
-
-            <CaptureControls
-              copy={copy}
-              mode={session.mode}
-              roomLanguage={roomLanguage}
-              sessionLanguage={sessionLanguage}
-              isRecording={capture.isRecording}
-              isTranscribing={navigation.isCompleting}
-              isTimeUp={timer.isTimeUp}
-              recordingSecondsLeft={capture.recordingSecondsLeft}
-              onStart={capture.start}
-              onStop={capture.stop}
-            />
-
-            <BackgroundNotice roomLanguage={roomLanguage} />
-          </div>
-
-          <div className="space-y-6 lg:col-span-8">
-            {session?.mode === 'camera' ? (
-              <WebcamTelemetry
-                isRecording={capture.isRecording}
-                language={sessionLanguage}
-                answerText={review.answer}
-                {...capture.webcamHandlers}
-              />
-            ) : (
-              <MicrophonePanel roomLanguage={roomLanguage} />
-            )}
-
-            {navigation.isCompleting && <CompletingNotice roomLanguage={roomLanguage} />}
-          </div>
-        </div>
-      </div>
-      
-      {timer.hasTimedOut && (
-        <TimeLimitBar
-          roomLanguage={roomLanguage}
-          hasNextQuestion={currentQuestion < totalQuestions - 1}
+      <main className="mx-auto max-w-6xl p-4 sm:px-6">
+        <RoomStage
+          copy={copy}
+          phase={phase}
+          mode={session.mode}
+          question={question}
+          questionNumber={currentQuestion + 1}
+          isLast={currentQuestion >= totalQuestions - 1}
+          sessionLanguage={sessionLanguage}
+          followUp={followUp}
+          isLastMinute={isLastMinute && phase !== 'timeUp'}
+          capture={capture}
+          onStartCamera={() => camera?.start()}
           onNext={() => void navigation.goToNextQuestion()}
+          preview={session.mode === 'camera' && (
+            <WebcamTelemetry
+              compact
+              isRecording={capture.isRecording}
+              language={sessionLanguage}
+              uiLanguage={language}
+              answerText={review.answer}
+              onStatusChange={(status, start) => setCamera({ status, start })}
+              {...capture.webcamHandlers}
+            />
+          )}
         />
-      )}
+      </main>
     </div>
   );
 };
