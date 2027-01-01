@@ -27,7 +27,6 @@ export interface SpeechCaptureOptions {
 /** All the room knows about how an answer is spoken, recorded and sent. */
 export interface SpeechCapture {
   isRecording: boolean;
-  isTranscribing: boolean;
   recordingSecondsLeft: number;
   start: () => Promise<void>;
   stop: () => void;
@@ -48,7 +47,6 @@ export function useSpeechCapture({
 }: SpeechCaptureOptions): SpeechCapture {
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
-  const isTranscribing = false; // the backend transcribes, after the upload
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
@@ -127,7 +125,7 @@ export function useSpeechCapture({
   };
 
   const start = async () => {
-    if (isTimeUp || isTranscribing) return;
+    if (isTimeUp) return;
     if (mode === 'camera') {
       const hasVideo = mediaStreamRef.current?.getVideoTracks().some((track) => track.readyState === 'live');
       if (!hasVideo) {
@@ -196,7 +194,6 @@ export function useSpeechCapture({
 
   return {
     isRecording,
-    isTranscribing,
     recordingSecondsLeft: Math.max(0, RECORDING_LIMIT_SECONDS - recordingSeconds),
     start,
     stop,

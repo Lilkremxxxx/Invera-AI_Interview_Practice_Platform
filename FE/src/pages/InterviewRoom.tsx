@@ -122,7 +122,7 @@ const InterviewRoom = () => {
               roomLanguage={roomLanguage}
               sessionLanguage={sessionLanguage}
               isRecording={capture.isRecording}
-              isTranscribing={capture.isTranscribing}
+              isTranscribing={navigation.isCompleting}
               isTimeUp={timer.isTimeUp}
               recordingSecondsLeft={capture.recordingSecondsLeft}
               onStart={capture.start}

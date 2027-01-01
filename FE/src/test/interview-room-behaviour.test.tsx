@@ -215,6 +215,20 @@ describe("InterviewRoom behaviour", () => {
       expect(calls()).toEqual(["get", "transcribeAnswer"]);
     });
 
+    it("says nothing is being recorded while idle, and only mentions transcribing while finishing", async () => {
+      mocks.api.transcribeAnswer.mockReturnValue(new Promise(() => {}));
+      const { container } = await openRoom(buildSession({ questions: [buildSession().questions[0]] }));
+      expect(screen.getByText("Not recording")).toBeInTheDocument();
+      expect(screen.getByText("Up to 02:00")).toBeInTheDocument();
+      expect(screen.queryByText("Transcribing your recording...")).not.toBeInTheDocument();
+      expect(container.querySelector(".animate-spin")).toBeNull();
+
+      await click(/^record$/i);
+      await click(/^stop$/i);
+      expect(screen.getByText("Transcribing your recording...")).toBeInTheDocument();
+      expect(button(/^record$/i)).toBeDisabled();
+    });
+
     it("omits the mime type when audio/webm is unsupported", async () => {
       FakeMediaRecorder.isTypeSupported.mockReturnValue(false);
       await openRoom();

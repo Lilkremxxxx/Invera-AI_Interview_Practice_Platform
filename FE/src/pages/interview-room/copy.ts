@@ -24,6 +24,8 @@ export const getRoomCopy = (language: RoomLanguage) => ({
   stop: language === 'vi' ? 'Dừng' : 'Stop',
   record: language === 'vi' ? 'Ghi hình' : 'Record',
   recording: language === 'vi' ? 'Đang ghi âm...' : 'Recording...',
+  notRecording: language === 'vi' ? 'Chưa ghi' : 'Not recording',
+  recordingMax: language === 'vi' ? 'Tối đa' : 'Up to',
   recordingLimit: language === 'vi' ? 'Tự dừng sau' : 'Auto-stop in',
   recordingLimitReached: language === 'vi' ? 'Đã chạm giới hạn ghi âm, đang chuyển sang văn bản.' : 'Recording limit reached, transcribing now.',
   transcribing: language === 'vi' ? 'Đang chuyển giọng nói thành văn bản...' : 'Transcribing your recording...',
