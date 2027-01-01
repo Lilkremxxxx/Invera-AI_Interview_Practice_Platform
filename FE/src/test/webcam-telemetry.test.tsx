@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -182,6 +184,9 @@ describe("WebcamTelemetry", () => {
         expect(container.querySelector("video")).not.toBeNull();
       });
       expect(mediapipe.forVisionTasks).toHaveBeenCalledWith("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.8/wasm");
+      // The script from npm and the wasm from the CDN are one release; the site's CSP allows only this wasm path.
+      const { dependencies } = JSON.parse(readFileSync("package.json", "utf8"));
+      expect(dependencies["@mediapipe/tasks-vision"]).toBe("0.10.8");
       expect(mediapipe.createFace).toHaveBeenCalledWith("vision", {
         baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task" },
         outputFaceBlendshapes: true,
