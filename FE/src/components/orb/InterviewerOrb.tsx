@@ -46,15 +46,21 @@ export function InterviewerOrb({ state, level, size, label, announce = false, ti
   useEffect(() => {
     if (tier === "static") return;
     const host = hostRef.current;
+    const face = faceRef.current;
     let scene: ReturnType<typeof createOrbScene> | null = null;
     let canvas: HTMLCanvasElement | null = null;
     let disposed = false;
+    let shownLoudness = 0;
 
     const loop = createRenderLoop((seconds) => {
       const { state, level, size } = latest.current;
       const loudness = Math.min(Math.max(level.current, 0), 1);
-      if (scene) scene.draw(seconds, state, loudness, size);
-      else if (faceRef.current) faceRef.current.style.transform = `scale(${1 + CSS_LEVEL_SCALE * loudness})`;
+      if (scene) {
+        scene.draw(seconds, state, loudness, size);
+      } else if (faceRef.current && loudness !== shownLoudness) {
+        shownLoudness = loudness;
+        faceRef.current.style.transform = `scale(${1 + CSS_LEVEL_SCALE * loudness})`;
+      }
     });
 
     const fallBack = () => setWebgl(false);
@@ -100,6 +106,8 @@ export function InterviewerOrb({ state, level, size, label, announce = false, ti
       canvas?.removeEventListener("webglcontextlost", fallBack);
       canvas?.remove();
       scene?.dispose();
+      // The same element becomes the static face, which must not stay scaled.
+      face?.style.removeProperty("transform");
       setSceneReady(false);
     };
   }, [tier]);

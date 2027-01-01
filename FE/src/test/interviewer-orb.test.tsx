@@ -170,6 +170,22 @@ describe("InterviewerOrb", () => {
     expect(container.querySelector(".orb-face")).not.toBeNull();
   });
 
+  it("scales the CSS face with the level and resets it when motion is reduced", async () => {
+    const orb = (tier: "css" | "static") => (
+      <LanguageProvider>
+        <InterviewerOrb state="speaking" level={level} size={96} tier={tier} />
+      </LanguageProvider>
+    );
+    const { container, rerender } = render(orb("css"));
+    act(() => setOnScreen(true));
+    act(() => runFrame(16));
+    const face = container.querySelector<HTMLElement>(".orb-face");
+    expect(face.style.transform).toMatch(/^scale\(1\.0\d+\)$/);
+
+    rerender(orb("static"));
+    expect(container.querySelector<HTMLElement>(".orb-face").style.transform).toBe("");
+  });
+
   it("stands still with reduced motion", () => {
     const getContext = mockContext(gl);
     const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation(

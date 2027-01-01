@@ -13,7 +13,7 @@ const GROOVES = /* glsl */ `
     vec4 fronts = vec4(
       dot(p, vec3(0.0, 0.9, 0.436)) * 3.5,     // idle: level lines
       length(p.xy) * 3.5,                      // listening: rings around the face
-      dot(p, uAxis) * 5.5,                     // thinking: finer lines on a tumbling axis
+      dot(p, uAxis) * 5.5,                     // thinking: finer lines on a rocking axis
       distance(p, vec3(0.0, -0.85, 0.53)) * 3. // speaking: arcs leaving the mouth
     );
     return dot(uMix, fronts) + uPhase;
@@ -89,9 +89,8 @@ export function createOrbScene(context: WebGL2RenderingContext) {
   const scene = new Scene().add(new Mesh(geometry, material));
 
   let first = true;
-  let loudness = 0;
-  let angle = 0;
-  let breath = 0;
+  // Object fields, because V8 allocates a new number on every write to a captured variable.
+  const moving = { loudness: 0, angle: 0, breath: 0 };
   let width = 0;
   let ratio = 0;
 
@@ -120,16 +119,18 @@ export function createOrbScene(context: WebGL2RenderingContext) {
         mix.setComponent(i, weight + ((state === STATES[i] ? 1 : 0) - weight) * follow);
       }
       const voice = mix.y + mix.w;
-      loudness += (level - loudness) * (1 - Math.exp(-seconds / motionTokens.duration.instant));
+      moving.loudness += (level - moving.loudness) * (1 - Math.exp(-seconds / motionTokens.duration.instant));
 
       // Rings close in while listening and travel outwards while speaking, faster when it is loud.
-      uniforms.uPhase.value = (uniforms.uPhase.value + ((mix.y - mix.w) * (0.5 + loudness) * seconds) / pulse) % 1;
-      angle = (angle + (mix.z * seconds * Math.PI * 2) / ambient) % (Math.PI * 2);
-      breath = (breath + (seconds * Math.PI * 2) / ambient) % (Math.PI * 2);
-      uniforms.uAxis.value.set(Math.sin(angle + Math.PI / 4), Math.cos(angle + Math.PI / 4), 0).multiplyScalar(0.9).setZ(TILT);
-      uniforms.uScale.value = RADIUS + 0.015 * mix.x * Math.sin(breath);
-      uniforms.uRelief.value = 0.012 + 0.07 * voice * loudness;
-      uniforms.uWidth.value = 0.45 - 0.75 * voice * loudness;
+      uniforms.uPhase.value = (uniforms.uPhase.value + ((mix.y - mix.w) * (0.5 + moving.loudness) * seconds) / pulse) % 1;
+      moving.angle = (moving.angle + (mix.z * seconds * Math.PI * 2) / ambient) % (Math.PI * 2);
+      moving.breath = (moving.breath + (seconds * Math.PI * 2) / ambient) % (Math.PI * 2);
+      // Rocks 45 degrees around the horizontal, so that the lines are never level as in idle.
+      const roll = (Math.PI / 4) * (2 + Math.sin(moving.angle));
+      uniforms.uAxis.value.set(0.9 * Math.sin(roll), 0.9 * Math.cos(roll), TILT);
+      uniforms.uScale.value = RADIUS + 0.015 * mix.x * Math.sin(moving.breath);
+      uniforms.uRelief.value = 0.012 + 0.07 * voice * moving.loudness;
+      uniforms.uWidth.value = 0.45 - 0.75 * voice * moving.loudness;
       renderer.render(scene, camera);
     },
 

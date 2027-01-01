@@ -69,7 +69,7 @@ export default function OrbDemo() {
             <h2 className="mb-4">
               {title}, {size} px
             </h2>
-            <div className="flex flex-wrap gap-6">
+            <div className="flex flex-wrap gap-6 overflow-x-auto">
               {STATES.map((item) => (
                 <figure key={item}>
                   <InterviewerOrb state={item} level={level} size={size} tier={tier} />

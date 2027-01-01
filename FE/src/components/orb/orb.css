@@ -50,7 +50,7 @@
 }
 
 .orb-face[data-animated][data-state="thinking"]::before {
-  animation: orb-tumble var(--orb-ambient) linear infinite;
+  animation: orb-rock calc(var(--orb-ambient) / 2) ease-in-out infinite alternate;
 }
 
 .orb-face[data-animated][data-state="speaking"]::before {
@@ -68,6 +68,6 @@
   to { transform: scale(1); }
 }
 
-@keyframes orb-tumble {
-  to { transform: rotate(360deg); }
+@keyframes orb-rock {
+  to { transform: rotate(90deg); }
 }
