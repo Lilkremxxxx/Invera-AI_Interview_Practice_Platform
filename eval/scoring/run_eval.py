@@ -164,7 +164,7 @@ def _request(row: Row) -> scoring.ScoringRequest:
         difficulty=row.difficulty,
         major=row.major,
         preferred_language=row.language,
-        force_language=True,  # the web client always sends the session language
+        force_language=True,  # what the API does when the client sends a language
     )
 
 
@@ -219,8 +219,8 @@ async def _ai_scores(row: Row, get_reply) -> dict:
         overall, _feedback = await scoring.score_answer(_request(row))
 
     result = {"path": "guard", "ai_overall": overall, "ai_criteria": {}, "ai_flags": [], "model_task_type": None, "error": None}
-    if "reply" in trace:
-        reply = trace["reply"]
+    reply = trace.get("reply")
+    if reply and reply["score"] == overall:
         by_name = {item["name"]: item["score"] for item in reply["criteria"] if item["score"] != "N/A"}
         result |= {
             "path": "model",
@@ -229,7 +229,9 @@ async def _ai_scores(row: Row, get_reply) -> dict:
             "model_task_type": reply["question_type"],
         }
     elif "asked_model" in trace:
-        result |= {"path": "failed", "ai_overall": None, "error": f"{type(trace['error']).__name__}: {trace['error']}"}
+        error = trace.get("error")
+        reason = f"{type(error).__name__}: {error}" if error else "the product fell back after reading the reply, see its log"
+        result |= {"path": "failed", "ai_overall": None, "error": reason}
     return result
 
 
@@ -364,6 +366,7 @@ def _markdown(report: dict) -> str:
         f"`scoring.py` sha256 `{report['scoring_sha256'][:12]}`.",
         f"Scored by the model: {counts.get('model', 0)}. Stopped by the weak-answer guard: {counts.get('guard', 0)}. "
         f"No usable model reply, excluded: {counts.get('failed', 0)}. Not graded yet, skipped: {report['ungraded']}.",
+        f"Kept although the model left out a criterion or gave a score that is not a whole number from 1 to 5: {report['off_rubric']}.",
         "",
         "## AI against human",
         "",
@@ -429,6 +432,10 @@ def main(argv: list[str] | None = None) -> None:
         "synthetic": any(row.synthetic for row in graded),
         "counts": Counter(row["path"] for row in results),
         "ungraded": len(rows) - len(graded),
+        "off_rubric": sum(
+            row["path"] == "model" and not all(row["ai_criteria"].get(key) in range(1, 6) for key in CRITERIA)
+            for row in results
+        ),
         "ai_vs_human": _ai_vs_human(results),
         "inter_grader": _inter_grader(results),
         "rows": results,

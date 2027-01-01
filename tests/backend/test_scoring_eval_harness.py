@@ -318,3 +318,29 @@ def test_collected_but_ungraded_dataset_reports_its_coverage(tmp_path, run):
     row = make_row(question="How would you start a new service?", **{f"g1_{key}": None for key in KEYS})
     with pytest.raises(SystemExit, match=r"none is graded(.|\n)*\| behavioral \| mid \| en \| 1 \|"):
         run(write_jsonl(tmp_path / "data.jsonl", [row]))
+
+
+def test_product_fallback_after_a_readable_reply_is_excluded(run, tmp_path, live_model, monkeypatch):
+    real_format = scoring._format_feedback
+
+    def breaks_on_the_model_reply(result, plan_tier="pro"):
+        if "critical_fail_flags" in result:  # the heuristic result has none
+            raise TypeError("cannot format")
+        return real_format(result, plan_tier)
+
+    live_model(model_reply())
+    monkeypatch.setattr(scoring, "_format_feedback", breaks_on_the_model_reply)
+
+    result, _ = run(write_jsonl(tmp_path / "data.jsonl", [make_row()]), "--call-llm")
+
+    assert result["rows"][0]["path"] == "failed"
+    assert result["rows"][0]["ai_overall"] is None
+
+
+@pytest.mark.parametrize("score, odd", [(4, 0), (3.5, 1), (7, 1), ("n/a", 1)])
+def test_model_scores_outside_the_rubric_are_kept_and_counted(run, tmp_path, live_model, score, odd):
+    live_model(model_reply(score))
+    result, table = run(write_jsonl(tmp_path / "data.jsonl", [make_row()]), "--call-llm")
+    assert result["rows"][0]["path"] == "model"
+    assert result["off_rubric"] == odd
+    assert f"not a whole number from 1 to 5: {odd}." in table

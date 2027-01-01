@@ -18,7 +18,7 @@ The product scores six criteria from 1 to 5. Python, not the model, turns them i
 2. cap it if the model raised a critical flag: `safety_violation` 4.0, `off_target` 5.0, `fabrication` 5.5, `core_error` 6.0;
 3. round to one decimal.
 
-The overall score is shown on a 0 to 10 scale, but a model-scored answer cannot go below 2.0, because every criterion is at least 1. Answers under 15 words or made of random characters never reach the model. A guard gives them 0.0 to 2.5 and no criterion scores.
+The overall score is shown on a 0 to 10 scale, but a model-scored answer bottoms out at 2.0 when every criterion is at least 1, as the rubric says. The product does not enforce the 1 to 5 range on the model's reply, so the harness counts replies that break it and keeps them in the table, because users get those scores too. Answers under 15 words or made of random characters never reach the model. A guard gives them 0.0 to 2.5 and no criterion scores.
 
 The harness calls the product's `score_answer` and reads the criterion scores as they pass through. It contains no copy of the rubric. The human overall score goes through the same product code from the human's own six scores and flags.
 
@@ -98,7 +98,8 @@ Weighted kappa is computed without rounding. On whole scores it equals the usual
 - **One reply per answer.** The model is not fully repeatable. This run does not measure how much a score changes on a second try.
 - **No résumé and no webcam data.** In the product, an uploaded résumé and webcam measurements can also influence the model. They are left out for privacy and because a grader cannot see them.
 - **Guard rows can miss by design.** A human's lowest possible overall is 2.0 and the guard goes down to 0.0, so those answers sit on their own line.
-- **Averaging two graders** smooths out their noise, which makes the AI look slightly closer than it is to either one.
+- **Averaging two graders** smooths out their noise, which makes the AI look slightly closer than it is to either one. It also makes an exact match impossible on a criterion where they differ by 1 or 3, so Exact drops.
+- **A criterion the answer never touches gets a 1.** That is this guide's reading of "No evidence" in the product's scale, not a rule the product states. It will weigh most on the Feasibility & Risk row, where definition questions rarely mention risk.
 - **An interval of [100%, 100%] is not certainty.** Resampling cannot show a miss that is not in the sample. With 60 out of 60, the true share could still be about 95%.
 - **Small groups say little.** The plan gives 10 answers per question type.
 
