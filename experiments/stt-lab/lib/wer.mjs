@@ -125,3 +125,9 @@ export function summarize(clips) {
     }];
   }));
 }
+
+/** Adds scores to every clip of a run and a summary per language. A clip without a transcript scores as empty. */
+export function scoreRun(run) {
+  for (const clip of run.clips) Object.assign(clip, scoreClip(clip.reference, clip.transcript ?? '', clip.lang));
+  run.summary = summarize(run.clips);
+}
