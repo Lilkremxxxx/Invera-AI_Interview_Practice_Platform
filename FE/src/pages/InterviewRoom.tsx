@@ -5,7 +5,7 @@ import { Loader2 } from 'lucide-react';
 import { WebcamTelemetry, TelemetryData } from '@/components/interview/WebcamTelemetry';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useToast } from '@/hooks/use-toast';
-import { sessionsApi, SessionDetail, QuestionOut, AnswerOut } from '@/lib/api';
+import { sessionsApi, QuestionOut, AnswerOut } from '@/lib/api';
 import { clearPendingSessionCompletion, markPendingSessionCompletion } from '@/lib/session-completion';
 import { CaptureControls } from './interview-room/CaptureControls';
 import { getRoomCopy, type RoomLanguage } from './interview-room/copy';
@@ -15,9 +15,11 @@ import { BackgroundNotice, CompletingNotice, MicrophonePanel } from './interview
 import { RoomTopBar } from './interview-room/RoomTopBar';
 import { SessionNotFound } from './interview-room/SessionNotFound';
 import { TimeLimitBar } from './interview-room/TimeLimitBar';
+import { useInterviewSession } from './interview-room/use-interview-session';
+import { useLeaveGuard } from './interview-room/use-leave-guard';
+import { useQuestionTimer } from './interview-room/use-question-timer';
 
 const RECORDING_LIMIT_SECONDS = 120;
-const QUESTION_TIME_LIMIT_SECONDS = 300;
 
 const InterviewRoom = () => {
   const navigate = useNavigate();
@@ -26,40 +28,12 @@ const InterviewRoom = () => {
   const { language } = useLanguage();
   const copy = getRoomCopy(language);
 
-  const [session, setSession] = useState<SessionDetail | null>(null);
+  useLeaveGuard(language, toast);
+  const { session, setSession, loadError } = useInterviewSession(id);
   const [currentQuestion, setCurrentQuestion] = useState(0);
   const [answer, setAnswer] = useState('');
   const [isRecording, setIsRecording] = useState(false);
 
-  // Force user to end the session, block browser back button & page unload
-  useEffect(() => {
-    window.history.pushState(null, '', window.location.href);
-
-    const handlePopState = (event: PopStateEvent) => {
-      window.history.pushState(null, '', window.location.href);
-      toast({
-        title: language === 'vi' ? 'Bắt buộc kết thúc phiên' : 'Session must be ended',
-        description: language === 'vi'
-          ? 'Bạn không thể quay lại. Vui lòng hoàn thành phỏng vấn hoặc bấm nút Kết thúc.'
-          : 'You cannot go back. Please complete the interview or click End.',
-        variant: 'destructive',
-      });
-    };
-
-    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = '';
-      return '';
-    };
-
-    window.addEventListener('popstate', handlePopState);
-    window.addEventListener('beforeunload', handleBeforeUnload);
-
-    return () => {
-      window.removeEventListener('popstate', handlePopState);
-      window.removeEventListener('beforeunload', handleBeforeUnload);
-    };
-  }, [language, toast]);
   const sessionLanguage: RoomLanguage = session?.language === 'en' ? 'en' : 'vi';
   const roomLanguage: RoomLanguage = session?.language === 'en' ? 'en' : language;
   const [recordingSeconds, setRecordingSeconds] = useState(0);
@@ -70,13 +44,7 @@ const InterviewRoom = () => {
   const [pendingQuestionId, setPendingQuestionId] = useState<number | null>(null);
   const [isSubmittingFollowUp, setIsSubmittingFollowUp] = useState(false);
   const [isCompleting, setIsCompleting] = useState(false);
-  const [loadError, setLoadError] = useState(false);
-  const [hasTimedOut, setHasTimedOut] = useState(false);
-  const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
-  const [questionTurnStartedAt, setQuestionTurnStartedAt] = useState<number | null>(null);
-  const [questionTurnType, setQuestionTurnType] = useState<'answer' | 'followup' | null>(null);
   const [endDialogOpen, setEndDialogOpen] = useState(false);
-  const timeoutHandledRef = useRef(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
@@ -111,92 +79,15 @@ const InterviewRoom = () => {
   }
 
 
-  // Load session from sessionStorage (set by NewSession after create)
-  useEffect(() => {
-    if (!id) return;
-    const cached = sessionStorage.getItem(`session_${id}`);
-    if (cached) {
-      try {
-        setSession(JSON.parse(cached));
-        return;
-      } catch {
-        // Ignore stale cached session JSON and fall back to the API.
-      }
-    }
-    // Fallback: fetch from API
-    sessionsApi.get(id).then(setSession).catch(() => {
-      setLoadError(true);
-    });
-  }, [id]);
-
-  useEffect(() => {
-    if (!session || session.status !== 'IN_PROGRESS') return;
-    setQuestionTurnType('answer');
-    setQuestionTurnStartedAt(Date.now());
-    setRemainingSeconds(QUESTION_TIME_LIMIT_SECONDS);
-    timeoutHandledRef.current = false;
-  }, [currentQuestion, session?.id, session?.status]);
-
-  useEffect(() => {
-    if (!currentAnswer?.follow_up_question_text || currentAnswer.follow_up_answer_text || !showFeedback) return;
-    if (questionTurnType === 'followup') return;
-
-    setQuestionTurnType('followup');
-    setQuestionTurnStartedAt(Date.now());
-    setRemainingSeconds(QUESTION_TIME_LIMIT_SECONDS);
-    timeoutHandledRef.current = false;
-  }, [
-    currentAnswer?.follow_up_answer_text,
-    currentAnswer?.follow_up_question_text,
-    questionTurnType,
-    showFeedback,
-  ]);
-
-  useEffect(() => {
-    if (session?.status !== 'IN_PROGRESS') {
-      setRemainingSeconds(null);
-      return;
-    }
-
-    if (questionTurnStartedAt == null || !questionTurnType) {
-      setRemainingSeconds(null);
-      return;
-    }
-
-    timeoutHandledRef.current = false;
-    const deadlineMs = questionTurnStartedAt + QUESTION_TIME_LIMIT_SECONDS * 1000;
-    const updateRemaining = () => {
-      const seconds = Math.max(0, Math.ceil((deadlineMs - Date.now()) / 1000));
-      setRemainingSeconds(seconds);
-    };
-
-    updateRemaining();
-    const intervalId = window.setInterval(updateRemaining, 1000);
-    return () => window.clearInterval(intervalId);
-  }, [questionTurnStartedAt, questionTurnType, session?.status]);
-
-  useEffect(() => {
-    if (!id || !session || session.status !== 'IN_PROGRESS') return;
-    if (remainingSeconds === null || remainingSeconds > 0 || timeoutHandledRef.current) return;
-    if (questionTurnType === null) return;
-
-    timeoutHandledRef.current = true;
-    setHasTimedOut(true);
-
-    if (questionTurnType === 'answer') {
-      void handleForceSubmitAnswer();
-      return;
-    }
-
-    void handleForceSubmitFollowUp();
-  }, [
-    handleForceSubmitAnswer,
-    handleForceSubmitFollowUp,
+  const timer = useQuestionTimer({
     id,
-    remainingSeconds,
     session,
-    questionTurnType,
-  ]);
+    currentQuestion,
+    currentAnswer,
+    showFeedback,
+    onTimeUp: (turn) => (turn === 'answer' ? handleForceSubmitAnswer() : handleForceSubmitFollowUp()),
+  });
+  const { remainingSeconds, questionTurnStartedAt, hasTimedOut, isTimeUp } = timer;
 
   useEffect(() => {
     return () => {
@@ -277,7 +168,6 @@ const InterviewRoom = () => {
   const questions: QuestionOut[] = session.questions || [];
   const totalQuestions = questions.length;
   const question = questions[currentQuestion];
-  const isTimeUp = questionTurnType !== null && remainingSeconds === 0;
   const recordingSecondsLeft = Math.max(0, RECORDING_LIMIT_SECONDS - recordingSeconds);
 
   const submitAnswerInternal = async () => {
@@ -294,9 +184,7 @@ const InterviewRoom = () => {
       setPendingQuestionId(result.question_id);
       setFollowUpAnswer('');
       setShowFeedback(true);
-      setQuestionTurnType(null);
-      setQuestionTurnStartedAt(null);
-      setRemainingSeconds(null);
+      timer.clearTurn();
     } catch (err) {
       toast({
         title: copy.submitError,
@@ -320,9 +208,7 @@ const InterviewRoom = () => {
       setFollowUpAnswer('');
       setPendingQuestionId(null);
       setShowFeedback(true);
-      setQuestionTurnType(null);
-      setQuestionTurnStartedAt(null);
-      setRemainingSeconds(null);
+      timer.clearTurn();
     } catch (err) {
       toast({
         title: copy.submitError,
@@ -471,7 +357,7 @@ const InterviewRoom = () => {
   };
 
   const handleNextQuestion = async () => {
-    setHasTimedOut(false);
+    timer.setHasTimedOut(false);
     if (currentQuestion < totalQuestions - 1) {
       setCurrentQuestion(currentQuestion + 1);
       setAnswer('');
@@ -480,10 +366,7 @@ const InterviewRoom = () => {
       setCurrentAnswer(null);
       setPendingQuestionId(null);
       setIsSubmittingFollowUp(false);
-      setQuestionTurnType('answer');
-      setQuestionTurnStartedAt(Date.now());
-      setRemainingSeconds(QUESTION_TIME_LIMIT_SECONDS);
-      timeoutHandledRef.current = false;
+      timer.startTurn('answer');
     } else {
       // Last question — complete the session
       setIsCompleting(true);
