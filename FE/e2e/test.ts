@@ -128,6 +128,21 @@ export async function axeProblems(page: Page, scope = "html") {
 export const settle = (page: Page) => page.waitForFunction(() => document.fonts.status === "loaded" && document.getAnimations()
   .every((animation) => animation.playState !== "running" || animation.effect?.getComputedTiming().iterations === Infinity));
 
+/** How much changed between two screenshots taken one after the other: 1 is one pixel going from black to white. */
+export async function pictureChange(page: Page) {
+  const shots = [await page.screenshot(), await page.screenshot()];
+  if (shots[0].equals(shots[1])) return 0;
+  return page.evaluate(async (pngs) => {
+    const [first, second] = await Promise.all(pngs.map(async (png) => {
+      const image = await createImageBitmap(new Blob([Uint8Array.from(atob(png), (char) => char.charCodeAt(0))]));
+      const context = new OffscreenCanvas(image.width, image.height).getContext("2d")!;
+      context.drawImage(image, 0, 0);
+      return context.getImageData(0, 0, image.width, image.height).data;
+    }));
+    return first.reduce((sum, value, index) => sum + Math.abs(value - second[index]), 0) / (3 * 255);
+  }, shots.map((shot) => shot.toString("base64")));
+}
+
 export const inEnglish = (page: Page) => page.addInitScript(() => localStorage.setItem("invera-language", "en"));
 
 /** Interface text with Vietnamese letters, hidden or not. Vietnamese words without accents pass. */
