@@ -45,7 +45,7 @@ const Contact = () => {
                 href={item.link.href}
                 target="_blank"
                 rel="noreferrer"
-                className="mt-3 inline-flex min-h-11 items-center font-semibold text-foreground underline underline-offset-4"
+                className="mt-3 inline-flex min-h-11 items-center font-semibold text-teal-800 underline underline-offset-4"
               >
                 {item.link.label}
               </a>

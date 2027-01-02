@@ -1,7 +1,7 @@
 import { Link, useLocation } from 'react-router-dom';
 import { 
   LayoutDashboard, 
-  Plus,
+  PlusCircle, 
   History, 
   ClipboardList,
   MessageSquareText,
@@ -48,33 +48,35 @@ export const AppSidebar = () => {
 
   useEffect(() => setMenuOpen(false), [location.key]);
 
-  // Practise, look back, account. The groups are told apart by space.
-  const menuGroups = [
-    [
-      { icon: LayoutDashboard, label: t('sidebar', 'dashboard'), path: '/app' },
-      { icon: Radio, label: 'Live session', path: '/app/live' },
-    ],
-    [
-      { icon: History, label: t('sidebar', 'sessions'), path: '/app/sessions' },
-      { icon: ClipboardList, label: language === 'vi' ? 'Lộ trình' : 'Plan', path: '/app/plan' },
-      { icon: MessageSquareText, label: t('sidebar', 'qna'), path: '/app/qna' },
-    ],
-    [
-      user?.is_admin
-        ? { icon: ShieldCheck, label: language === 'vi' ? 'Quay lại Admin' : 'Back to Admin', path: '/admin' }
-        : { icon: CreditCard, label: language === 'vi' ? 'Nâng cấp gói' : 'Upgrade plan', path: '/app/upgrade' },
-      { icon: User, label: t('sidebar', 'profile'), path: '/app/profile' },
-      { icon: Settings, label: t('sidebar', 'settings'), path: '/app/settings' },
-    ],
+  const menuItems = [
+    { icon: LayoutDashboard, label: t('sidebar', 'dashboard'), path: '/app' },
+    { icon: PlusCircle, label: t('sidebar', 'newSession'), path: '/app/new' },
+    { icon: Radio, label: language === 'vi' ? 'Live session' : 'Live session', path: '/app/live' },
+    { icon: History, label: t('sidebar', 'sessions'), path: '/app/sessions' },
+    { icon: ClipboardList, label: language === 'vi' ? 'Lộ trình' : 'Plan', path: '/app/plan' },
+    { icon: MessageSquareText, label: t('sidebar', 'qna'), path: '/app/qna' },
+    { icon: User, label: t('sidebar', 'profile'), path: '/app/profile' },
+    { icon: Settings, label: t('sidebar', 'settings'), path: '/app/settings' },
   ];
 
-  const isCurrent = (path: string) => location.pathname === path || (path !== '/app' && location.pathname.startsWith(path));
-  const focusRing = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar';
+  if (!user?.is_admin) {
+    menuItems.splice(4, 0, {
+      icon: CreditCard,
+      label: language === 'vi' ? 'Nâng cấp gói' : 'Upgrade plan',
+      path: '/app/upgrade',
+    });
+  } else {
+    menuItems.push({
+      icon: ShieldCheck,
+      label: language === 'vi' ? 'Quay lại Admin' : 'Back to Admin',
+      path: '/admin',
+    });
+  }
 
   const content = (
       <div className="flex flex-col h-full">
         {/* Logo */}
-        <div className="p-4 flex items-center justify-between">
+        <div className="p-4 flex items-center justify-between border-b border-sidebar-border">
           <Link to="/app" className="flex items-center gap-2.5">
             <BrandIcon className="w-9 h-9" />
             {!collapsed && (
@@ -94,37 +96,28 @@ export const AppSidebar = () => {
           </button>}
         </div>
 
-        <nav className="flex-1 overflow-y-auto p-3">
-          <Link
-            to="/app/new"
-            aria-current={isCurrent('/app/new') ? 'page' : undefined}
-            className={cn('flex min-h-11 items-center gap-3 rounded-lg bg-sidebar-primary px-3 font-semibold text-sidebar-primary-foreground transition-colors hover:bg-sidebar-primary/90', focusRing)}
-          >
-            <Plus className="h-5 w-5 shrink-0" aria-hidden />
-            <span className={collapsed ? 'sr-only' : undefined}>{t('sidebar', 'newSession')}</span>
-          </Link>
-          {menuGroups.map((group) => (
-            <ul key={group[0].path} className="mt-5 space-y-0.5">
-              {group.map(({ icon: Icon, label, path }) => (
-                <li key={path}>
-                  <Link
-                    to={path}
-                    aria-current={isCurrent(path) ? 'page' : undefined}
-                    className={cn(
-                      'flex min-h-11 items-center gap-3 rounded-lg px-3 font-medium transition-colors',
-                      isCurrent(path)
-                        ? 'bg-sidebar-accent text-sidebar-foreground [&>svg]:text-sidebar-primary'
-                        : 'text-sidebar-foreground/75 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground',
-                      focusRing,
-                    )}
-                  >
-                    <Icon className="h-5 w-5 shrink-0" aria-hidden />
-                    <span className={collapsed ? 'sr-only' : undefined}>{label}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ))}
+        {/* Navigation */}
+        <nav className="flex-1 p-3 space-y-1">
+          {menuItems.map((item) => {
+            const isActive = location.pathname === item.path || 
+              (item.path !== '/app' && location.pathname.startsWith(item.path));
+            
+            return (
+              <Link
+                key={item.path}
+                to={item.path}
+                className={cn(
+                  "flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200",
+                  isActive 
+                    ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-sm" 
+                    : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+                )}
+              >
+                <item.icon className="w-5 h-5 flex-shrink-0" />
+                <span className={collapsed ? "sr-only" : "font-medium"}>{item.label}</span>
+              </Link>
+            );
+          })}
         </nav>
 
         {/* User Section */}
@@ -139,7 +132,7 @@ export const AppSidebar = () => {
               </Avatar>
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium truncate">{user?.full_name || user?.email?.split('@')[0] || t('sidebar', 'user')}</p>
-                <p className="text-xs text-sidebar-foreground/75 truncate">{formatPlanLabel(user, language)}</p>
+                <p className="text-xs text-sidebar-foreground/60 truncate">{formatPlanLabel(user, language)}</p>
               </div>
             </div>
           )}

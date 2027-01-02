@@ -1,345 +1,750 @@
-import { useQuery } from '@tanstack/react-query';
-import { Loader2 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-
-import { SessionRows } from '@/components/sessions/SessionRows';
 import { Button } from '@/components/ui/button';
-import { useAuthContext } from '@/contexts/AuthContext';
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, LabelList, LineChart, Line, Label } from 'recharts';
+import { 
+  PlusCircle, 
+  Loader2, 
+  ChevronRight, 
+  Target, 
+  CheckCircle2, 
+  Clock3, 
+  BarChart3, 
+  Sparkles,
+  Info,
+  Camera,
+  Eye,
+  Activity,
+} from 'lucide-react';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { sessionsApi, type SessionOut, type TelemetrySessionOverviewOut } from '@/lib/api';
-import { buildTelemetryAnswerReplay } from '@/lib/interview-progress';
-import { roleLabelMap } from '@/lib/mock-data';
+import { useAuthContext } from '@/contexts/AuthContext';
+import { sessionsApi, SessionOut, TelemetrySessionOverviewOut } from '@/lib/api';
+import { useQuery } from '@tanstack/react-query';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { formatPlanLabel, formatPlanStatus } from '@/lib/plans';
-import { cn } from '@/lib/utils';
+import { roleLabelMap } from '@/lib/mock-data';
+import { prefersReducedMotion } from '@/lib/motion';
+import { buildTelemetryAnswerReplay, buildTelemetrySessionSeries } from '@/lib/interview-progress';
 
-type Days = 7 | 30;
+type TelemetryMetricAxis = 'percent' | 'detail';
+type TelemetryDeltaDirection = 'higher' | 'lower' | 'neutral';
 
-const RECENT_ROWS = 5;
-/** Above this many columns the figures on top of them would touch. */
-const MAX_LABELLED_COLUMNS = 12;
-
-const newestFirst = (left: { created_at: string }, right: { created_at: string }) => Date.parse(right.created_at) - Date.parse(left.created_at);
-
-const shortDate = (value: string) => {
-  const date = new Date(value);
-  return `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}`;
+type TelemetryMetricDefinition = {
+  key: 'gaze' | 'posture' | 'confidence' | 'blink' | 'tension' | 'wpm' | 'fillers';
+  label: string;
+  color: string;
+  axis: TelemetryMetricAxis;
+  betterDirection: TelemetryDeltaDirection;
 };
 
-const getCopy = (vi: boolean) => ({
-  greeting: (name: string) => (vi ? `Xin chào, ${name}` : `Hi, ${name}`),
-  resumeTitle: vi ? 'Bạn còn một buổi đang dở' : 'You have an unfinished session',
-  resume: vi ? 'Mở buổi đang dở' : 'Open unfinished session',
-  firstTitle: vi ? 'Nói câu trả lời đầu tiên' : 'Say your first answer',
-  nextTitle: vi ? 'Luyện thêm một buổi' : 'Practise one more session',
-  lastScore: (role: string, score: string) => (vi ? `Buổi có điểm gần nhất: ${role}, ${score}/10.` : `Your last scored session: ${role}, ${score}/10.`),
-  lastReview: vi ? 'Xem lại buổi đó' : 'Review that session',
-  noSessionsLeft: vi ? 'Bạn đã dùng hết số phiên phỏng vấn' : 'You have run out of sessions',
-  currentPlan: vi ? 'Gói hiện tại:' : 'Current plan:',
-  buyMore: vi ? 'Hãy mua thêm phiên hoặc nâng cấp gói để tiếp tục luyện tập.' : 'Buy more sessions or upgrade your plan to continue practising.',
-  upgrade: vi ? 'Nâng cấp gói' : 'Upgrade plan',
+type TelemetryTooltipProps = {
+  active?: boolean;
+  payload?: Array<{ dataKey?: string; value?: number | string }>;
+  label?: string;
+  metricMap: Map<string, TelemetryMetricDefinition>;
+};
 
-  results: vi ? 'Kết quả' : 'Results',
-  role: vi ? 'Vị trí' : 'Role',
-  range: vi ? 'Khoảng thời gian' : 'Period',
-  days: (days: number) => (vi ? `${days} ngày` : `${days} days`),
-  averageOf: (count: number) => (vi ? `Trung bình của ${count} buổi có điểm` : `Average of ${count} scored ${count === 1 ? 'session' : 'sessions'}`),
-  noAverage: vi ? 'Chưa có buổi nào có điểm' : 'No scored session yet',
-  totals: (sessions: number, finished: number, questions: number) => (vi
-    ? `${sessions} buổi, ${finished} buổi đã xong, ${questions} câu hỏi`
-    : `${sessions} ${sessions === 1 ? 'session' : 'sessions'}, ${finished} finished, ${questions} ${questions === 1 ? 'question' : 'questions'}`),
-  scoreBySession: vi ? 'Điểm từng buổi' : 'Score by session',
-  recent: vi ? 'Buổi gần đây' : 'Recent sessions',
-  viewAll: vi ? 'Xem tất cả' : 'View all',
-  emptyRange: vi ? 'Không có buổi nào trong khoảng này.' : 'No session in this period.',
+const formatTelemetryDelta = (value: number): string => {
+  if (value === 0) return '0';
+  return `${value > 0 ? '+' : ''}${value}`;
+};
 
-  delivery: vi ? 'Cách bạn nói và ngồi trước camera' : 'How you speak and sit on camera',
-  deliveryFrom: (date: string, answers: number) => (vi
-    ? `Buổi ngày ${date}, đo trên ${answers} câu trả lời.`
-    : `Session of ${date}, measured on ${answers} ${answers === 1 ? 'answer' : 'answers'}.`),
-  deliveryEmpty: vi ? 'Chưa có đủ dữ liệu camera để hiển thị phần này.' : 'There are no camera measurements for this selection yet.',
-  measure: vi ? 'Chỉ số' : 'Measure',
-  thisSession: vi ? 'Buổi này' : 'This session',
-  change: vi ? 'So với buổi trước' : 'Change since last session',
-  history: vi ? 'Qua các buổi' : 'Across sessions',
-  same: vi ? 'Không đổi' : 'No change',
-  better: vi ? 'tốt hơn' : 'better',
-  worse: vi ? 'kém hơn' : 'worse',
-  byAnswer: vi ? 'Từng câu trả lời' : 'Answer by answer',
-  answer: vi ? 'Câu' : 'Answer',
-  followUp: vi ? 'câu hỏi thêm' : 'follow-up',
-  score: vi ? 'Điểm' : 'Score',
-  notScored: vi ? 'Không có điểm' : 'Not scored',
-  notMeasured: vi ? 'Không đo' : 'Not measured',
-  eyeContact: vi ? 'Giao tiếp mắt' : 'Eye contact',
-  confidence: vi ? 'Độ tự tin' : 'Confidence',
-  measures: [
-    { key: 'gaze', label: vi ? 'Giao tiếp mắt' : 'Eye contact', unit: '%', better: 1 },
-    { key: 'posture', label: vi ? 'Tư thế' : 'Posture', unit: '%', better: 1 },
-    { key: 'confidence', label: vi ? 'Độ tự tin' : 'Confidence', unit: '%', better: 1 },
-    { key: 'blink', label: vi ? 'Chớp mắt' : 'Blink', unit: '%', better: -1 },
-    { key: 'tension', label: vi ? 'Căng thẳng' : 'Tension', unit: '%', better: -1 },
-    { key: 'wpm', label: vi ? 'Tốc độ nói' : 'Pace', unit: vi ? ' từ/phút' : ' words/min', better: 0 },
-    { key: 'fillers', label: vi ? 'Từ đệm' : 'Fillers', unit: vi ? ' từ' : ' words', better: -1 },
-  ] as const,
-});
+const getTelemetryDeltaTone = (delta: number, direction: TelemetryDeltaDirection): string => {
+  if (delta === 0 || direction === 'neutral') return 'text-slate-500';
+  const improved = direction === 'higher' ? delta > 0 : delta < 0;
+  return improved ? 'text-emerald-600' : 'text-rose-600';
+};
 
-type Copy = ReturnType<typeof getCopy>;
+function TelemetryTooltipContent({ active, payload, label, metricMap }: TelemetryTooltipProps) {
+  if (!active || !payload?.length) return null;
 
-const Heading = ({ children }: { children: string }) => (
-  <h2 className="font-display text-2xl font-bold tracking-tight text-foreground">{children}</h2>
-);
+  const rows = payload
+    .filter((entry) => typeof entry.dataKey === 'string' && metricMap.has(entry.dataKey))
+    .map((entry) => ({
+      metric: metricMap.get(entry.dataKey as string)!,
+      value: typeof entry.value === 'number' ? entry.value : Number(entry.value ?? 0),
+    }));
 
-function Choices<T extends string | number>({ label, options, value, onChange }: {
-  label: string;
-  options: [T, string][];
-  value: T;
-  onChange: (value: T) => void;
-}) {
-  return (
-    <div role="group" aria-label={label} className="flex flex-wrap gap-1">
-      {options.map(([option, text]) => (
-        <button
-          key={option}
-          type="button"
-          aria-pressed={option === value}
-          onClick={() => onChange(option)}
-          className={cn(
-            'min-h-10 rounded-lg px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-            option === value ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-          )}
-        >
-          {text}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** Oldest session on the left, the newest one dark. The label reads out the same figures. */
-function ScoreColumns({ sessions, label }: { sessions: SessionOut[]; label: string }) {
-  const labelled = sessions.length <= MAX_LABELLED_COLUMNS;
-  return (
-    <div
-      role="img"
-      aria-label={`${label}: ${sessions.map((session) => `${shortDate(session.created_at)} ${session.avg_score!.toFixed(1)}`).join(', ')}`}
-      className="flex h-44 min-w-0 items-end gap-1.5 sm:gap-3 lg:h-52 lg:flex-1"
-    >
-      {sessions.map((session, index) => (
-        <div key={session.id} data-testid="score-column" className="flex h-full min-w-0 max-w-28 flex-1 flex-col justify-end text-center">
-          {labelled && <span className="mb-1.5 text-sm font-semibold tabular-nums text-foreground">{session.avg_score!.toFixed(1)}</span>}
-          {/* 2% keeps a real zero visible. */}
-          <span className={cn('rounded-t-lg', index === sessions.length - 1 ? 'bg-foreground' : 'bg-foreground/20')} style={{ height: `${Math.max(2, session.avg_score! * 7.5)}%` }} />
-          {labelled && <span className="mt-2 truncate text-xs tabular-nums text-muted-foreground">{shortDate(session.created_at)}</span>}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function Sparkline({ values }: { values: number[] }) {
-  const low = Math.min(...values);
-  const span = Math.max(...values) - low || 1;
-  const points = values.map((value, index) => [4 + (index * 112) / (values.length - 1), 20 - ((value - low) / span) * 16]);
-  const [x, y] = points[points.length - 1];
-  return (
-    <svg aria-hidden viewBox="0 0 120 24" className="h-6 w-[120px] text-foreground">
-      <polyline points={points.map((point) => point.join()).join(' ')} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-      <circle cx={x} cy={y} r="3.5" className="fill-accent" />
-    </svg>
-  );
-}
-
-const cell = 'py-3 pr-4 text-left align-middle';
-
-function Delivery({ sessions, copy }: { sessions: TelemetrySessionOverviewOut[]; copy: Copy }) {
-  const [latest, previous] = sessions;
-  const oldestFirst = [...sessions].reverse();
-
-  const change = (now: number, before: number, better: number) => {
-    const delta = now - before;
-    if (delta === 0) return copy.same;
-    const signed = `${delta > 0 ? '+' : '−'}${Math.abs(delta)}`;
-    return better === 0 ? signed : `${signed}, ${delta * better > 0 ? copy.better : copy.worse}`;
-  };
+  if (!rows.length) return null;
 
   return (
-    <div className="grid gap-x-16 gap-y-10 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-      <table className="w-full self-start text-sm">
-        <thead className="text-muted-foreground">
-          <tr>
-            <th scope="col" className={cn(cell, 'font-normal')}>{copy.measure}</th>
-            <th scope="col" className={cn(cell, 'font-normal')}>{copy.thisSession}</th>
-            {previous && <th scope="col" className={cn(cell, 'font-normal')}>{copy.change}</th>}
-            {previous && <th scope="col" className={cn(cell, 'hidden font-normal sm:table-cell')}>{copy.history}</th>}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border border-y border-border text-foreground">
-          {copy.measures.map(({ key, label, unit, better }) => (
-            <tr key={key}>
-              <th scope="row" className={cn(cell, 'font-semibold')}>{label}</th>
-              <td className={cn(cell, 'whitespace-nowrap tabular-nums')}>
-                <span className="text-lg font-bold">{latest.summary[key]}</span>{unit}
-              </td>
-              {previous && <td className={cn(cell, 'tabular-nums')}>{change(latest.summary[key], previous.summary[key], better)}</td>}
-              {previous && <td className={cn(cell, 'hidden sm:table-cell')}><Sparkline values={oldestFirst.map(({ summary }) => summary[key])} /></td>}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-
-      <div>
-        <h3 className="font-semibold text-foreground">{copy.byAnswer}</h3>
-        <table className="mt-1 w-full text-sm">
-          <thead className="text-muted-foreground">
-            <tr>
-              {[copy.answer, copy.score, copy.eyeContact, copy.confidence].map((name) => <th key={name} scope="col" className={cn(cell, 'font-normal')}>{name}</th>)}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border border-y border-border text-foreground">
-            {buildTelemetryAnswerReplay(latest).map((point, index) => (
-              <tr key={`${point.label}-${index}`}>
-                <th scope="row" className={cn(cell, 'font-semibold')}>
-                  {point.label}
-                  {point.isFollowUp && <span className="block font-normal text-muted-foreground">{copy.followUp}</span>}
-                </th>
-                <td className={cn(cell, 'tabular-nums')}>{point.score === null ? copy.notScored : `${point.score.toFixed(1)}/10`}</td>
-                {point.isMeasured ? (
-                  <>
-                    <td className={cn(cell, 'tabular-nums')}>{point.gaze}%</td>
-                    <td className={cn(cell, 'tabular-nums')}>{point.confidence}%</td>
-                  </>
-                ) : (
-                  <td colSpan={2} className={cn(cell, 'text-muted-foreground')}>{copy.notMeasured}</td>
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <div className="min-w-[180px] rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-xl backdrop-blur">
+      <div className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">{label}</div>
+      <div className="mt-2 space-y-2">
+        {rows.map((row) => (
+          <div key={row.metric.key} className="flex items-center justify-between gap-4 text-sm">
+            <div className="inline-flex items-center gap-2 text-slate-700">
+              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: row.metric.color }} />
+              <span>{row.metric.label}</span>
+            </div>
+            <span className="font-semibold text-slate-900">{row.value}</span>
+          </div>
+        ))}
       </div>
     </div>
   );
 }
 
+const levelLabels: Record<string, { vi: string; en: string }> = {
+  intern: { vi: 'Intern', en: 'Intern' },
+  fresher: { vi: 'Fresher', en: 'Fresher' },
+  junior: { vi: 'Junior', en: 'Junior' },
+  mid: { vi: 'Mid-level', en: 'Mid-level' },
+  senior: { vi: 'Senior', en: 'Senior' },
+};
+
+type DemoRange = '7d' | '30d';
+
 const Dashboard = () => {
   const { t, language } = useLanguage();
   const { user } = useAuthContext();
-  const copy = getCopy(language === 'vi');
-  const roleName = (role: string) => roleLabelMap[role]?.[language] ?? role;
+  const animate = !prefersReducedMotion();
+  
+  const { data: sessions = [], isLoading } = useQuery<SessionOut[]>({
+    queryKey: ['sessions'],
+    queryFn: sessionsApi.list,
+  });
+  const { data: telemetryOverview } = useQuery({
+    queryKey: ['telemetry-overview'],
+    queryFn: sessionsApi.telemetryOverview,
+  });
 
-  const { data: unsorted = [], isLoading } = useQuery<SessionOut[]>({ queryKey: ['sessions'], queryFn: sessionsApi.list });
-  const { data: telemetryOverview } = useQuery({ queryKey: ['telemetry-overview'], queryFn: sessionsApi.telemetryOverview });
+  // Extract unique roles practiced by the user from real sessions. Fallback to default set if none.
+  const userRoles = useMemo(() => {
+    if (sessions.length === 0) {
+      return ['frontend', 'backend', 'product'];
+    }
+    const unique = Array.from(new Set(sessions.map(s => s.role)));
+    return unique.length > 0 ? unique : ['frontend', 'backend', 'product'];
+  }, [sessions]);
 
-  const sessions = [...unsorted].sort(newestFirst);
-  const roles = [...new Set(sessions.map(({ role }) => role))];
-  const [chosenRole, setRole] = useState<string | null>(null);
-  const [days, setDays] = useState<Days>(30);
-  const role = chosenRole ?? roles[0];
+  const [roleFilter, setRoleFilter] = useState<string>('frontend');
+  const [rangeFilter, setRangeFilter] = useState<DemoRange>('30d');
+  const [selectedTelemetrySessionId, setSelectedTelemetrySessionId] = useState<string | null>(null);
 
-  const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
-  const isShown = (session: { role: string; created_at: string }) => session.role === role && Date.parse(session.created_at) >= cutoff;
+  // Sync roleFilter to first user role once userRoles are loaded
+  useEffect(() => {
+    if (userRoles.length > 0 && !userRoles.includes(roleFilter)) {
+      setRoleFilter(userRoles[0]);
+    }
+  }, [userRoles, roleFilter]);
 
-  const shown = sessions.filter(isShown);
-  const finished = shown.filter(({ status }) => status === 'COMPLETED');
+  const firstName = user?.email?.split('@')[0] || '';
+  const canStartNewSession = user?.can_start_new_session ?? true;
+  const needsUpgrade = !user?.is_admin && !canStartNewSession;
+
+  const copy = {
+    currentPlanCta: language === 'vi' ? 'Nâng cấp gói' : 'Upgrade plan',
+    greeting: (name: string) => (language === 'vi' ? `Xin chào, ${name} 👋` : `Hi, ${name} 👋`),
+    welcomeText: language === 'vi' ? 'Chào mừng bạn quay lại với Invera. Hãy tiếp tục hành trình luyện tập của bạn.' : 'Welcome back to Invera. Let\'s continue your practice journey.',
+    currentPlanLead: language === 'vi' ? 'Gói hiện tại:' : 'Current plan:',
+    trialTitle: language === 'vi' ? 'Bạn đã dùng hết số phiên phỏng vấn' : 'You have run out of sessions',
+    trialBody: language === 'vi'
+      ? 'Hãy mua thêm phiên hoặc nâng cấp gói để tiếp tục luyện tập.'
+      : 'Please purchase more sessions or upgrade your plan to continue practicing.',
+    kpiTotalSessions: language === 'vi' ? 'Tổng số phiên' : 'Total sessions',
+    kpiAvgScore: language === 'vi' ? 'Điểm trung bình' : 'Average score',
+    kpiCompletedSessions: language === 'vi' ? 'Phiên hoàn thành' : 'Completed sessions',
+    kpiQuestionsAnswered: language === 'vi' ? 'Câu hỏi đã trả lời' : 'Questions answered',
+    chartTitle: language === 'vi' ? 'Tiến độ theo thời gian' : 'Progress over time',
+    chartBody: language === 'vi' ? 'Điểm trung bình của từng phiên đã hoàn thành.' : 'The average score of each completed session.',
+    strengthsTitle: language === 'vi' ? 'Phân tích kỹ năng' : 'Skill breakdown',
+    strengthsBody: language === 'vi' ? 'Giao tiếp mắt và độ tự tin lấy từ số đo camera trong các phiên đã hoàn thành.' : 'Eye contact and confidence now reflect your actual camera telemetry across completed sessions.',
+    sessionsTitle: language === 'vi' ? 'Các phiên phỏng vấn gần đây' : 'Recent mock sessions',
+    sessionsBody: language === 'vi' ? 'Danh sách các buổi phỏng vấn giả lập gần đây của bạn.' : 'Your most recent mock interview sessions.',
+    strong: language === 'vi' ? 'Tốt' : 'Strong',
+    mixed: language === 'vi' ? 'Cần cải thiện' : 'Needs work',
+    range7d: language === 'vi' ? '7 ngày' : '7 days',
+    range30d: language === 'vi' ? '30 ngày' : '30 days',
+    inProgress: language === 'vi' ? 'Đang thực hiện' : 'In progress',
+    completed: language === 'vi' ? 'Hoàn thành' : 'Completed',
+    notScored: language === 'vi' ? 'Không có điểm' : 'Not scored',
+    telemetryTitle: language === 'vi' ? 'Tiến bộ camera theo thời gian' : 'Camera progress over time',
+    telemetryBody: language === 'vi' ? 'Theo dõi giao tiếp mắt, tư thế, độ tự tin và các dấu hiệu căng thẳng qua nhiều buổi luyện tập.' : 'Track eye contact, posture, confidence, and stress signals across practice sessions.',
+    telemetryEmpty: language === 'vi' ? 'Chưa có đủ dữ liệu camera để hiển thị phần này.' : 'Not enough camera telemetry yet to build this dashboard.',
+    telemetryDrilldown: language === 'vi' ? 'Chi tiết từng câu trả lời' : 'Answer-level drill-down',
+    telemetryTrendLabel: language === 'vi' ? 'Giao tiếp mắt' : 'Eye contact',
+    telemetryConfidenceLabel: language === 'vi' ? 'Độ tự tin' : 'Confidence',
+    postureLabel: language === 'vi' ? 'Tư thế' : 'Posture',
+    wpmLabel: language === 'vi' ? 'Từ/phút' : 'WPM',
+    fillersLabel: language === 'vi' ? 'Từ đệm' : 'Fillers',
+    blinkLabel: language === 'vi' ? 'Chớp mắt' : 'Blink',
+    tensionLabel: language === 'vi' ? 'Căng thẳng' : 'Tension',
+    answerCountLabel: language === 'vi' ? 'câu trả lời có số đo' : 'telemetry points',
+    mainAnswer: language === 'vi' ? 'Câu chính' : 'Main answer',
+    followUp: language === 'vi' ? 'Câu hỏi thêm' : 'Follow-up',
+    progressYAxis: language === 'vi' ? 'Điểm' : 'Score',
+    progressXAxis: language === 'vi' ? 'Ngày' : 'Date',
+  };
+
+  const telemetryMetricConfig = useMemo<TelemetryMetricDefinition[]>(() => ([
+    { key: 'gaze', label: copy.telemetryTrendLabel, color: '#0f766e', axis: 'percent', betterDirection: 'higher' },
+    { key: 'posture', label: copy.postureLabel, color: '#2563eb', axis: 'percent', betterDirection: 'higher' },
+    { key: 'confidence', label: copy.telemetryConfidenceLabel, color: '#7c3aed', axis: 'percent', betterDirection: 'higher' },
+    { key: 'blink', label: copy.blinkLabel, color: '#f59e0b', axis: 'percent', betterDirection: 'lower' },
+    { key: 'tension', label: copy.tensionLabel, color: '#ef4444', axis: 'percent', betterDirection: 'lower' },
+    { key: 'wpm', label: copy.wpmLabel, color: '#1d4ed8', axis: 'detail', betterDirection: 'neutral' },
+    { key: 'fillers', label: copy.fillersLabel, color: '#475569', axis: 'detail', betterDirection: 'lower' },
+  ]), [copy.blinkLabel, copy.fillersLabel, copy.postureLabel, copy.telemetryConfidenceLabel, copy.telemetryTrendLabel, copy.tensionLabel, copy.wpmLabel]);
+
+  const [visibleTelemetryMetrics, setVisibleTelemetryMetrics] = useState<Array<TelemetryMetricDefinition['key']>>([
+    'gaze',
+    'posture',
+    'confidence',
+    'blink',
+    'tension',
+    'wpm',
+    'fillers',
+  ]);
+
+  const telemetryMetricMap = useMemo(
+    () => new Map(telemetryMetricConfig.map((metric) => [metric.key, metric])),
+    [telemetryMetricConfig],
+  );
+
+  // Filter sessions based on active role tab and range
+  const filteredSessions = useMemo(() => {
+    const now = new Date();
+    const days = rangeFilter === '7d' ? 7 : 30;
+    const cutoff = new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
+    
+    return sessions.filter(s => {
+      const isRoleMatch = s.role === roleFilter;
+      const date = new Date(s.created_at);
+      return isRoleMatch && date >= cutoff;
+    });
+  }, [sessions, roleFilter, rangeFilter]);
+
+  const completedSessions = useMemo(() => {
+    return filteredSessions.filter(s => s.status === 'COMPLETED');
+  }, [filteredSessions]);
+
+  const hasRealData = completedSessions.length > 0;
+
   // The average is null when no answer could be scored. That is not a 0, so these sessions stay out of every figure.
-  const scored = finished.filter(({ avg_score }) => avg_score != null);
-  const average = scored.length ? scored.reduce((sum, { avg_score }) => sum + avg_score!, 0) / scored.length : null;
-  const questions = shown.reduce((sum, { question_count }) => sum + (question_count ?? 0), 0);
-  // Without an answer that has camera numbers the summary is all zeros.
-  const measured = (telemetryOverview?.sessions ?? []).filter((session) => isShown(session) && session.summary.answer_count).sort(newestFirst);
+  const scoredSessions = useMemo(() => completedSessions.filter((s) => s.avg_score != null), [completedSessions]);
 
-  const name = user?.full_name || user?.email?.split('@')[0];
-  const canStart = user?.can_start_new_session ?? true;
-  const unfinished = sessions.find(({ status }) => status === 'IN_PROGRESS');
-  const lastScored = sessions.find(({ status, avg_score }) => status === 'COMPLETED' && avg_score != null);
+  // Real KPIs calculations
+  const totalSessionsCount = filteredSessions.length;
+  const completedCount = completedSessions.length;
+  
+  const avgScore = useMemo(() => {
+    if (scoredSessions.length === 0) return null;
+    return scoredSessions.reduce((acc, s) => acc + s.avg_score!, 0) / scoredSessions.length;
+  }, [scoredSessions]);
+
+  const questionsAnsweredCount = useMemo(() => {
+    return filteredSessions.reduce((sum, s) => sum + (s.question_count ?? 0), 0);
+  }, [filteredSessions]);
+
+  // Unified KPI structure supporting fallback
+  const kpis = useMemo(() => {
+    if (hasRealData) {
+      return {
+        totalSessions: totalSessionsCount,
+        avgScore: avgScore !== null ? `${avgScore.toFixed(1)}/10` : copy.notScored,
+        completedSessions: completedCount,
+        questionsAnswered: questionsAnsweredCount,
+      };
+    } else {
+      return {
+        totalSessions: 0,
+        avgScore: '0/10',
+        completedSessions: 0,
+        questionsAnswered: 0,
+      };
+    }
+  }, [hasRealData, totalSessionsCount, avgScore, completedCount, questionsAnsweredCount, copy.notScored]);
+
+  const telemetrySessions = useMemo(() => {
+    const days = rangeFilter === '7d' ? 7 : 30;
+    const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    return (telemetryOverview?.sessions ?? [])
+      .filter((session) => {
+        if (session.role !== roleFilter) return false;
+        if (!session.summary.answer_count) return false; // no answer has camera numbers: the summary is all zeros
+        const createdAt = new Date(session.created_at);
+        return createdAt >= cutoff;
+      })
+      .sort((left, right) => new Date(right.created_at).getTime() - new Date(left.created_at).getTime());
+  }, [telemetryOverview?.sessions, roleFilter, rangeFilter]);
+
+  // Skill breakdown vertical bars
+  const strengths = useMemo(() => {
+    if (telemetrySessions.length > 0) {
+      const latestSummary = telemetrySessions[0]?.summary;
+      return [
+        { skill: copy.telemetryTrendLabel, score: latestSummary?.gaze ?? 0 },
+        { skill: copy.telemetryConfidenceLabel, score: latestSummary?.confidence ?? 0 },
+        { skill: copy.postureLabel, score: latestSummary?.posture ?? 0 },
+        { skill: copy.fillersLabel, score: Math.max(0, 100 - Math.min((latestSummary?.fillers ?? 0) * 10, 100)) },
+      ];
+    }
+
+    return [];
+  }, [copy.fillersLabel, copy.postureLabel, copy.telemetryConfidenceLabel, copy.telemetryTrendLabel, telemetrySessions]);
+
+  // Progress chart data on scale [0, 10]
+  const trend = useMemo(() => {
+    if (!hasRealData) {
+      return [];
+    }
+
+    const sorted = [...scoredSessions].sort(
+      (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+    );
+
+    return sorted.map((s) => {
+      const dateObj = new Date(s.created_at);
+      const day = String(dateObj.getDate()).padStart(2, '0');
+      const month = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const label = `${day}/${month}`;
+      
+      const scoreVal = s.avg_score!;
+      return {
+        label,
+        score: Number(scoreVal.toFixed(1)),
+      };
+    });
+  }, [scoredSessions, hasRealData]);
+
+  const telemetrySeries = useMemo(
+    () => buildTelemetrySessionSeries(telemetrySessions),
+    [telemetrySessions],
+  );
+
+  useEffect(() => {
+    if (!telemetrySessions.length) {
+      setSelectedTelemetrySessionId(null);
+      return;
+    }
+    if (!selectedTelemetrySessionId || !telemetrySessions.some((session) => session.session_id === selectedTelemetrySessionId)) {
+      setSelectedTelemetrySessionId(telemetrySessions[0].session_id);
+    }
+  }, [telemetrySessions, selectedTelemetrySessionId]);
+
+  const selectedTelemetrySession = useMemo<TelemetrySessionOverviewOut | null>(
+    () => telemetrySessions.find((session) => session.session_id === selectedTelemetrySessionId) ?? null,
+    [telemetrySessions, selectedTelemetrySessionId],
+  );
+
+  const telemetryReplay = useMemo(
+    () => buildTelemetryAnswerReplay(selectedTelemetrySession),
+    [selectedTelemetrySession],
+  );
+
+  const previousTelemetrySession = useMemo(() => {
+    if (!selectedTelemetrySessionId) return null;
+    const selectedIndex = telemetrySessions.findIndex((session) => session.session_id === selectedTelemetrySessionId);
+    if (selectedIndex === -1 || selectedIndex === telemetrySessions.length - 1) return null;
+    return telemetrySessions[selectedIndex + 1];
+  }, [selectedTelemetrySessionId, telemetrySessions]);
+
+  const telemetryLegendData = useMemo(
+    () => telemetryMetricConfig.map((metric) => {
+      const currentValue = selectedTelemetrySession?.summary?.[metric.key] ?? 0;
+      const previousValue = previousTelemetrySession?.summary?.[metric.key] ?? null;
+      const delta = typeof previousValue === 'number' ? currentValue - previousValue : 0;
+      return {
+        ...metric,
+        currentValue,
+        delta,
+        isVisible: visibleTelemetryMetrics.includes(metric.key),
+      };
+    }),
+    [previousTelemetrySession, selectedTelemetrySession, telemetryMetricConfig, visibleTelemetryMetrics],
+  );
+
+  const toggleTelemetryMetric = (metricKey: TelemetryMetricDefinition['key']) => {
+    setVisibleTelemetryMetrics((current) => (
+      current.includes(metricKey)
+        ? current.filter((key) => key !== metricKey)
+        : [...current, metricKey]
+    ));
+  };
 
   return (
-    <div className="mx-auto max-w-[1400px] space-y-12">
-      <section className="rounded-3xl bg-secondary p-6 text-foreground sm:p-8 lg:p-10">
-        {name && <p className="font-medium">{copy.greeting(name)}</p>}
-        <h1 className="mt-1 text-balance font-display text-3xl font-bold tracking-[-0.025em] sm:text-4xl lg:text-5xl">
-          {isLoading ? t('dashboard', 'title') : unfinished ? copy.resumeTitle : sessions.length ? copy.nextTitle : copy.firstTitle}
-        </h1>
-        {!canStart && !user?.is_admin && (
-          <p className="mt-3 max-w-2xl text-pretty leading-7">
-            <strong>{copy.noSessionsLeft}.</strong> {copy.currentPlan} {formatPlanLabel(user, language)}, {formatPlanStatus(user, language)}. {copy.buyMore}
-          </p>
-        )}
-        {unfinished ? (
-          <p className="mt-3 leading-7">{roleName(unfinished.role)}, {shortDate(unfinished.created_at)}</p>
-        ) : lastScored && (
-          <p className="mt-3 leading-7">
-            {copy.lastScore(roleName(lastScored.role), lastScored.avg_score!.toFixed(1))}{' '}
-            <Link to={`/app/sessions/${lastScored.id}`} className="font-semibold underline underline-offset-4">{copy.lastReview}</Link>
-          </p>
-        )}
-        <div className="mt-6 flex flex-wrap gap-3">
-          {unfinished && (
-            <Button size="lg" asChild>
-              <Link to={`/app/sessions/${unfinished.id}`}>{copy.resume}</Link>
-            </Button>
-          )}
-          <Button
-            size="lg"
-            className={unfinished ? 'border border-foreground/30 bg-transparent text-foreground hover:bg-foreground/5' : undefined}
-            asChild
-          >
-            <Link to={canStart ? '/app/new' : '/app/upgrade'}>{canStart ? t('dashboard', 'newSession') : copy.upgrade}</Link>
-          </Button>
+    <div className="space-y-8 bg-slate-50/50 p-1 rounded-2xl">
+      {/* Header Banner */}
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight text-slate-900">
+            {firstName ? copy.greeting(firstName) : t('dashboard', 'title')}
+          </h1>
+          <p className="text-slate-500 mt-1">{copy.welcomeText}</p>
         </div>
-      </section>
+        <Button variant="accent" size="lg" asChild className="shadow-md hover:shadow-lg transition-all duration-200">
+          <Link to={canStartNewSession ? "/app/new" : "/app/upgrade"}>
+            <PlusCircle className="w-5 h-5 mr-1" />
+            {canStartNewSession ? t('dashboard', 'newSession') : copy.currentPlanCta}
+          </Link>
+        </Button>
+      </div>
+
+      {needsUpgrade && (
+        <Alert className="border-amber-200 bg-amber-50 text-amber-900 rounded-2xl shadow-sm">
+          <AlertTitle className="font-semibold">{copy.trialTitle}</AlertTitle>
+          <AlertDescription>
+            {copy.currentPlanLead} <strong>{formatPlanLabel(user, language)}</strong> · {formatPlanStatus(user, language)}.
+            {' '}{copy.trialBody}
+          </AlertDescription>
+        </Alert>
+      )}
+
+
+
+      {/* Role Filter Tabs (Dynamic) */}
+      <div className="flex flex-col gap-4 border-b border-slate-200 pb-5 md:flex-row md:items-center md:justify-between">
+        <div className="flex flex-wrap gap-2">
+          {userRoles.map((item) => {
+            const label = roleLabelMap[item]?.[language === 'vi' ? 'vi' : 'en'] || item;
+            return (
+              <button
+                key={item}
+                type="button"
+                onClick={() => setRoleFilter(item)}
+                className={`rounded-full px-5 py-2 text-sm font-semibold transition-all duration-200 ${
+                  roleFilter === item
+                    ? 'bg-slate-950 text-white shadow-lg shadow-slate-950/15'
+                    : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex gap-2 self-start rounded-full bg-white p-1 ring-1 ring-slate-200 shadow-sm">
+          {([
+            ['7d', copy.range7d],
+            ['30d', copy.range30d],
+          ] as Array<[DemoRange, string]>).map(([item, label]) => (
+            <button
+              key={item}
+              type="button"
+              onClick={() => setRangeFilter(item)}
+              className={`rounded-full px-4 py-1.5 text-xs md:text-sm font-semibold transition-all duration-200 ${
+                rangeFilter === item ? 'bg-teal-500 text-white shadow-sm' : 'text-slate-500 hover:text-slate-900'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
 
       {isLoading ? (
-        <div className="flex justify-center py-20">
-          <Loader2 className="h-8 w-8 text-foreground motion-safe:animate-spin" />
+        <div className="flex justify-center items-center py-20">
+          <Loader2 className="w-10 h-10 motion-safe:animate-spin text-teal-500" />
         </div>
-      ) : sessions.length === 0 ? (
-        <p className="text-muted-foreground">{t('dashboard', 'noSessions')}</p>
       ) : (
-        <>
-          <section>
-            <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
-              <Heading>{copy.results}</Heading>
-              <div className="flex flex-wrap gap-x-6 gap-y-2">
-                {roles.length > 1 && <Choices<string> label={copy.role} options={roles.map((item): [string, string] => [item, roleName(item)])} value={role} onChange={setRole} />}
-                <Choices<Days> label={copy.range} options={([7, 30] as Days[]).map((item): [Days, string] => [item, copy.days(item)])} value={days} onChange={setDays} />
+        <div className="grid gap-6">
+          {/* KPI Cards Grid */}
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+            {[
+              { label: copy.kpiTotalSessions, value: `${kpis.totalSessions}`, icon: Target },
+              { label: copy.kpiAvgScore, value: kpis.avgScore, icon: CheckCircle2 },
+              { label: copy.kpiCompletedSessions, value: `${kpis.completedSessions}`, icon: Clock3 },
+              { label: copy.kpiQuestionsAnswered, value: `${kpis.questionsAnswered}`, icon: BarChart3 },
+            ].map((item) => (
+              <div key={item.label} className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-slate-200 hover:shadow-md transition-shadow duration-200">
+                <div className="flex items-center justify-between">
+                  <div className="text-sm font-medium text-slate-500">{item.label}</div>
+                  <item.icon className="h-5 w-5 text-teal-500" />
+                </div>
+                <div className="mt-4 text-3xl font-bold tracking-tight text-slate-900">{item.value}</div>
+              </div>
+            ))}
+          </div>
+
+          <div className="rounded-[28px] bg-white p-5 shadow-sm ring-1 ring-slate-200">
+            <div className="flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
+              <div>
+                <div className="text-xl font-bold text-slate-900">{copy.telemetryTitle}</div>
+                <div className="mt-1 text-sm text-slate-500 leading-relaxed">{copy.telemetryBody}</div>
+              </div>
+              {selectedTelemetrySession && (
+                <div className="text-sm text-slate-500">
+                  {roleLabelMap[selectedTelemetrySession.role]?.[language === 'vi' ? 'vi' : 'en'] || selectedTelemetrySession.role}
+                  {' • '}
+                  {selectedTelemetrySession.summary.answer_count} {copy.answerCountLabel}
+                </div>
+              )}
+            </div>
+
+            {telemetrySeries.length === 0 ? (
+              <div className="mt-5 rounded-3xl border border-dashed border-slate-200 bg-slate-50 p-6 text-sm text-slate-500">
+                {copy.telemetryEmpty}
+              </div>
+            ) : (
+              <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1.15fr)_300px]">
+                <div className="space-y-4">
+                  <div className="h-[220px]">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart data={telemetrySeries} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                        <CartesianGrid stroke="#e2e8f0" vertical={false} strokeDasharray="4 4" />
+                        <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: '#64748b', fontSize: 12 }} />
+                        <YAxis yAxisId="percent" tickLine={false} axisLine={false} width={36} domain={[0, 100]} tick={{ fill: '#64748b', fontSize: 12 }} />
+                        <YAxis yAxisId="detail" orientation="right" tickLine={false} axisLine={false} width={44} tick={{ fill: '#94a3b8', fontSize: 12 }} />
+                        <Tooltip content={<TelemetryTooltipContent metricMap={telemetryMetricMap} />} />
+                        {telemetryMetricConfig.filter((metric) => visibleTelemetryMetrics.includes(metric.key)).map((metric) => (
+                          <Line
+                            key={metric.key}
+                            type="monotone"
+                            yAxisId={metric.axis}
+                            dataKey={metric.key}
+                            name={metric.label}
+                            stroke={metric.color}
+                            strokeWidth={metric.key === 'gaze' ? 3 : 2}
+                            dot={false}
+                            activeDot={{ r: metric.key === 'gaze' ? 5 : 4 }}
+                            isAnimationActive={animate}
+                          />
+                        ))}
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    {telemetryLegendData.map((metric) => (
+                      <button
+                        key={metric.key}
+                        type="button"
+                        aria-pressed={metric.isVisible}
+                        onClick={() => toggleTelemetryMetric(metric.key)}
+                        className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                          metric.isVisible
+                            ? 'border-slate-300 bg-slate-100 text-slate-900'
+                            : 'border-slate-200 bg-white text-slate-400'
+                        }`}
+                      >
+                        <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: metric.color }} />
+                        <span>{metric.label}</span>
+                        <span className={`font-semibold ${getTelemetryDeltaTone(metric.delta, metric.betterDirection)}`}>
+                          {formatTelemetryDelta(metric.delta)}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  {selectedTelemetrySession && [
+                    { label: copy.telemetryTrendLabel, value: `${selectedTelemetrySession.summary.gaze}%`, icon: Eye },
+                    { label: copy.postureLabel, value: `${selectedTelemetrySession.summary.posture}%`, icon: Activity },
+                    { label: copy.blinkLabel, value: `${selectedTelemetrySession.summary.blink}%`, icon: Camera },
+                    { label: copy.tensionLabel, value: `${selectedTelemetrySession.summary.tension}%`, icon: Sparkles },
+                  ].map((item) => (
+                    <div key={item.label} className="rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-200">
+                      <div className="flex items-center justify-between text-slate-500 text-sm">
+                        <span>{item.label}</span>
+                        <item.icon className="h-4 w-4" />
+                      </div>
+                      <div className="mt-2 text-xl font-bold text-slate-900">{item.value}</div>
+                    </div>
+                  ))}
+                  <div className="rounded-[24px] border border-slate-200 bg-slate-50 p-4">
+                    <div className="text-base font-bold text-slate-900">{copy.telemetryDrilldown}</div>
+                    <div className="mt-3 max-h-[260px] space-y-2 overflow-y-auto pr-1">
+                      {telemetryReplay.map((point) => (
+                        <div key={`${point.label}-${point.submittedAt ?? ''}`} className="rounded-2xl bg-white p-3 ring-1 ring-slate-200">
+                          <div className="flex items-center justify-between gap-3">
+                            <div>
+                              <div className="text-sm font-semibold text-slate-900">{point.label}</div>
+                              <div className="text-xs text-slate-500">
+                                {point.isFollowUp ? copy.followUp : copy.mainAnswer} · {point.score === null ? copy.notScored : `${point.score.toFixed(1)}/10`}
+                              </div>
+                            </div>
+                            {point.isMeasured && (
+                              <div className="text-right text-xs text-slate-500">
+                                <div>{copy.telemetryTrendLabel}: {point.gaze}%</div>
+                                <div>{copy.telemetryConfidenceLabel}: {point.confidence}%</div>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Main Visual Panels Grid */}
+          <div className="grid gap-6 xl:grid-cols-[minmax(0,1.1fr)_320px]">
+            {/* Chart Area */}
+            <div className="rounded-[28px] bg-white p-6 shadow-sm ring-1 ring-slate-200">
+              <div className="mb-6">
+                <div className="text-xl font-bold text-slate-900">{copy.chartTitle}</div>
+                <div className="mt-1 text-sm text-slate-500 leading-relaxed">{copy.chartBody}</div>
+              </div>
+              <div className="h-[250px] w-full">
+                {trend.length === 0 ? (
+                  <div className="flex h-full items-center justify-center rounded-3xl border border-dashed border-slate-200 bg-slate-50 p-6 text-sm text-slate-500">
+                    {hasRealData ? copy.notScored : language === 'vi' ? 'Chưa có dữ liệu tiến độ. Hãy thực hiện phỏng vấn để cập nhật.' : 'No progress data yet. Complete actual interviews to view.'}
+                  </div>
+                ) : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={trend} margin={{ top: 10, right: 10, left: 0, bottom: 16 }}>
+                      <defs>
+                        <linearGradient id="demoScoreGradient" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#14b8a6" stopOpacity={0.3} />
+                          <stop offset="100%" stopColor="#14b8a6" stopOpacity={0.02} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid stroke="#e2e8f0" vertical={false} strokeDasharray="4 4" />
+                      <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: '#64748b', fontSize: 12 }}>
+                        <Label value={copy.progressXAxis} position="insideBottom" offset={-8} />
+                      </XAxis>
+                      <YAxis tickLine={false} axisLine={false} width={48} domain={[0, 10]} ticks={[0, 2, 4, 6, 8, 10]} tick={{ fill: '#64748b', fontSize: 12 }}>
+                        <Label value={copy.progressYAxis} angle={-90} position="insideLeft" style={{ textAnchor: 'middle' }} />
+                      </YAxis>
+                      <Tooltip 
+                        animationDuration={150}
+                        contentStyle={{
+                          backgroundColor: '#ffffff',
+                          border: '1px solid #e2e8f0',
+                          borderRadius: '16px',
+                          boxShadow: '0 4px 12px rgba(0,0,0,0.05)'
+                        }}
+                      />
+                      <Area
+                        type="monotone"
+                        dataKey="score"
+                        name={copy.kpiAvgScore}
+                        stroke="#0f172a"
+                        strokeWidth={3}
+                        fill="url(#demoScoreGradient)"
+                        activeDot={{ r: 6, fill: '#14b8a6' }}
+                        isAnimationActive={animate}
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                )}
               </div>
             </div>
 
-            {shown.length === 0 ? (
-              <p className="mt-6 text-muted-foreground">{copy.emptyRange}</p>
-            ) : (
-              <>
-                <div className="mt-8 flex flex-col gap-10 lg:flex-row lg:items-end lg:gap-16">
-                  <div className="lg:w-72">
-                    {average !== null && (
-                      <p className="font-display text-7xl font-semibold leading-none tracking-tight tabular-nums text-foreground">
-                        {average.toFixed(1)}<span className="text-3xl">/10</span>
-                      </p>
-                    )}
-                    <p className="mt-4 font-medium text-foreground">{average === null ? copy.noAverage : copy.averageOf(scored.length)}</p>
-                    <p className="mt-1 text-sm text-muted-foreground">{copy.totals(shown.length, finished.length, questions)}</p>
-                  </div>
-                  {scored.length > 0 && <ScoreColumns sessions={[...scored].reverse()} label={copy.scoreBySession} />}
+            {/* Sidebar Cards */}
+            <div className="grid gap-6">
+              {/* Skill Breakdown */}
+              <div className="rounded-[28px] bg-white p-6 shadow-sm ring-1 ring-slate-200">
+                <div className="text-xl font-bold text-slate-900">{copy.strengthsTitle}</div>
+                <div className="mt-1 text-sm text-slate-500 leading-relaxed">{copy.strengthsBody}</div>
+                <div className="mt-6 h-[220px]">
+                  {strengths.length === 0 ? (
+                    <div className="flex h-full items-center justify-center rounded-3xl border border-dashed border-slate-200 bg-slate-50 p-6 text-sm text-slate-500">
+                      {copy.telemetryEmpty}
+                    </div>
+                  ) : (
+                  <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={strengths} layout="vertical" barCategoryGap={12} margin={{ left: -10, right: 30 }}>
+                      <XAxis type="number" hide domain={[0, 100]} />
+                      <YAxis
+                        type="category"
+                        dataKey="skill"
+                        axisLine={false}
+                        tickLine={false}
+                        width={110}
+                        tick={{ fill: '#475569', fontSize: 11 }}
+                      />
+                      <Tooltip 
+                        cursor={{ fill: 'rgba(0,0,0,0.02)' }}
+                        contentStyle={{
+                          backgroundColor: '#1e293b',
+                          color: '#ffffff',
+                          border: 'none',
+                          borderRadius: '8px',
+                          padding: '4px 8px',
+                          fontSize: '11px'
+                        }}
+                        itemStyle={{ color: '#ffffff', padding: 0 }}
+                        labelStyle={{ display: 'none' }}
+                      />
+                      <Bar dataKey="score" fill="#14b8a6" radius={[0, 8, 8, 0]} barSize={12} isAnimationActive={animate}>
+                        <LabelList 
+                          dataKey="score" 
+                          position="right" 
+                          formatter={(val: number) => `${val}%`}
+                          style={{ fill: '#475569', fontSize: 10, fontWeight: 'bold' }} 
+                        />
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                  )}
                 </div>
+              </div>
 
-                <div className="mb-3 mt-12 flex items-baseline justify-between gap-4">
-                  <h3 className="text-lg font-semibold text-foreground">{copy.recent}</h3>
-                  <Link to="/app/sessions" className="py-2 text-sm font-semibold text-foreground underline underline-offset-4">{copy.viewAll}</Link>
+              {/* Recent Sessions list (dark theme) */}
+              <div className="rounded-[28px] bg-slate-950 p-6 text-white shadow-lg shadow-slate-950/10">
+                <div className="flex items-center justify-between">
+                  <div className="text-xl font-bold">{copy.sessionsTitle}</div>
+                  {hasRealData && (
+                    <Button variant="link" size="sm" asChild className="text-teal-400 hover:text-teal-300 p-0 h-auto">
+                      <Link to="/app/sessions" className="flex items-center text-sm font-semibold">
+                        {language === 'vi' ? 'Xem tất cả' : 'View all'}
+                        <ChevronRight className="w-4 h-4 ml-0.5" />
+                      </Link>
+                    </Button>
+                  )}
                 </div>
-                <SessionRows sessions={shown.slice(0, RECENT_ROWS)} />
-              </>
-            )}
-          </section>
+                <div className="mt-1.5 text-sm text-slate-400 leading-relaxed">{copy.sessionsBody}</div>
+                
+                <div className="mt-6 space-y-3">
+                  {hasRealData ? (
+                    filteredSessions.slice(0, 3).map((session) => (
+                      <Link
+                        key={session.id}
+                        to={`/app/sessions/${session.id}`}
+                        className="block rounded-2xl border border-white/10 bg-white/5 p-4 hover:bg-white/10 hover:border-white/20 transition-all duration-200"
+                      >
+                        <div className="flex items-start justify-between gap-4">
+                          <div>
+                            <div className="font-semibold text-white group-hover:text-teal-300 transition-colors">
+                              {roleLabelMap[session.role]?.[language === 'vi' ? 'vi' : 'en'] || session.role}
+                            </div>
+                            <div className="mt-1 text-xs text-white/50 capitalize">
+                              {levelLabels[session.level]?.[language === 'vi' ? 'vi' : 'en'] || session.level} • {session.question_count ?? 0} {t('dashboard', 'questions')}
+                            </div>
+                            <div className="mt-1.5 text-sm text-teal-300 font-medium">
+                              {session.avg_score != null 
+                                ? `${session.avg_score.toFixed(1)}/10 ${language === 'vi' ? 'điểm' : 'score'}`
+                                : (session.status === 'COMPLETED' ? copy.notScored : copy.inProgress)}
+                            </div>
+                          </div>
+                          <div
+                            className={`rounded-full px-2.5 py-0.5 text-2xs md:text-xs font-semibold ${
+                              session.status === 'COMPLETED' && session.avg_score != null
+                                ? session.evaluation_report
+                                  ? session.avg_score >= 7
+                                    ? 'bg-teal-400/20 text-teal-200'
+                                    : 'bg-amber-300/15 text-amber-100'
+                                  : 'bg-blue-400/20 text-blue-200'
+                                : 'bg-blue-400/20 text-blue-200'
+                            }`}
+                          >
+                            {session.status !== 'COMPLETED'
+                              ? copy.inProgress
+                              : session.avg_score == null
+                                ? copy.completed
+                                : session.evaluation_report
+                                  ? (session.avg_score >= 7 ? copy.strong : copy.mixed)
+                                  : (language === 'vi' ? 'Đợi AI chấm điểm' : 'Waiting for AI grading')}
+                          </div>
+                        </div>
+                      </Link>
+                    ))
+                  ) : (
+                    <div className="rounded-2xl border border-dashed border-white/10 bg-white/5 p-6 text-center text-sm text-slate-400">
+                      {t('dashboard', 'noSessions')}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
 
-          <section>
-            <Heading>{copy.delivery}</Heading>
-            <p className="mb-6 mt-2 text-muted-foreground">
-              {measured.length ? copy.deliveryFrom(shortDate(measured[0].created_at), measured[0].summary.answer_count) : copy.deliveryEmpty}
-            </p>
-            {measured.length > 0 && <Delivery sessions={measured} copy={copy} />}
-          </section>
-        </>
+        </div>
       )}
     </div>
   );

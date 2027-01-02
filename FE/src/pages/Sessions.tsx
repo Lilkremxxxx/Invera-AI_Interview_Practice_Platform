@@ -1,15 +1,27 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { SessionRows } from '@/components/sessions/SessionRows';
-import { Download, Loader2, Search } from 'lucide-react';
+import { 
+  Search, 
+  Calendar, 
+  Target, 
+  ChevronRight,
+  Download,
+  Radio,
+  Type,
+  Video,
+  Loader2
+} from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useAuthContext } from '@/contexts/AuthContext';
 import { sessionsApi, SessionOut } from '@/lib/api';
 import { useQuery } from '@tanstack/react-query';
 import { roleLabelMap } from '@/lib/mock-data';
 import { canExportSessions } from '@/lib/plans';
+import { formatScore, getScoreTextClass } from '@/lib/score';
 import { useToast } from '@/hooks/use-toast';
 import {
   clearPendingSessionCompletion,
@@ -17,14 +29,26 @@ import {
   type PendingSessionCompletion,
 } from '@/lib/session-completion';
 
+const levelLabels: Record<string, { vi: string; en: string }> = {
+  intern: { vi: 'Intern', en: 'Intern' },
+  fresher: { vi: 'Fresher', en: 'Fresher' },
+  junior: { vi: 'Junior', en: 'Junior' },
+  mid: { vi: 'Mid-level', en: 'Mid-level' },
+  senior: { vi: 'Senior', en: 'Senior' },
+};
+
 const Sessions = () => {
   const { user } = useAuthContext();
   const { t, language } = useLanguage();
   const { toast } = useToast();
   const copy = {
     loadError: language === 'vi' ? 'Không thể tải danh sách phiên. Vui lòng thử lại.' : 'Unable to load sessions. Please try again.',
+    completed: language === 'vi' ? 'Hoàn thành' : 'Completed',
+    inProgress: language === 'vi' ? 'Đang thực hiện' : 'In progress',
+    notScored: language === 'vi' ? 'Không có điểm' : 'Not scored',
     exportFailed: language === 'vi' ? 'Không thể xuất thông tin các phiên luyện tập lúc này.' : 'Unable to export all sessions right now.',
     exportingAll: language === 'vi' ? 'Đang xuất...' : 'Exporting...',
+    locale: language === 'vi' ? 'vi-VN' : 'en-US',
   };
   const [searchQuery, setSearchQuery] = useState('');
   const [filterMode, setFilterMode] = useState<string | null>(null);
@@ -62,11 +86,21 @@ const Sessions = () => {
     if (!readPendingSessionCompletion()) setPendingCompletion(null);
   }, [pendingCompletion, sessions, dataUpdatedAt]);
 
-  const query = searchQuery.trim().toLowerCase();
-  const filteredSessions = sessions.filter((session) => {
-    const names = Object.values(roleLabelMap[session.role] ?? { en: session.role });
-    return names.some((name) => name.toLowerCase().includes(query)) && (!filterMode || session.mode === filterMode);
+  const filteredSessions = sessions.filter(session => {
+    const roleLabel = roleLabelMap[session.role]?.en?.toLowerCase() || session.role;
+    const matchesSearch = roleLabel.includes(searchQuery.toLowerCase());
+    const matchesMode = !filterMode || 
+      session.mode === filterMode;
+    return matchesSearch && matchesMode;
   });
+
+  const getModeIcon = (mode: string) => {
+    switch (mode) {
+      case 'live': return <Radio className="w-4 h-4" />;
+      case 'camera': return <Video className="w-4 h-4" />;
+      default: return <Type className="w-4 h-4" />;
+    }
+  };
 
   const handleExportAll = async () => {
     setIsExportingAll(true);
@@ -92,7 +126,7 @@ const Sessions = () => {
   };
 
   return (
-    <div className="mx-auto max-w-[1400px] space-y-8">
+    <div className="space-y-8">
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold text-foreground">{t('sessions', 'title')}</h1>
@@ -125,52 +159,123 @@ const Sessions = () => {
         )}
       </div>
 
-      <div>
-        <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" aria-hidden />
-            <Input
-              placeholder={t('sessions', 'searchPlaceholder')}
-              aria-label={t('sessions', 'searchPlaceholder')}
-              className="h-11 pl-10"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-          </div>
-          <div className="flex gap-1">
-            {([[null, t('sessions', 'all')], ['camera', 'Camera'], ['live', 'Live session']] as [string | null, string][]).map(([mode, label]) => (
-              <Button
-                key={label}
-                variant={filterMode === mode ? 'default' : 'ghost'}
-                aria-pressed={filterMode === mode}
-                onClick={() => setFilterMode(mode)}
-              >
-                {label}
+      {/* Filters */}
+      <Card>
+        <CardContent className="p-4">
+          <div className="flex flex-col sm:flex-row gap-4">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+              <Input
+                placeholder={t('sessions', 'searchPlaceholder')}
+                className="pl-10"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </div>
+            <div className="flex gap-2">
+              <Button variant={filterMode === null ? "secondary" : "ghost"} size="sm" onClick={() => setFilterMode(null)}>
+                {t('sessions', 'all')}
               </Button>
-            ))}
+              <Button variant={filterMode === 'camera' ? "secondary" : "ghost"} size="sm" onClick={() => setFilterMode('camera')}>
+                <Video className="w-4 h-4" />Camera
+              </Button>
+              <Button variant={filterMode === 'live' ? "secondary" : "ghost"} size="sm" onClick={() => setFilterMode('live')}>
+                <Radio className="w-4 h-4" />Live session
+              </Button>
+            </div>
           </div>
-        </div>
+        </CardContent>
+      </Card>
 
-        {isLoading ? (
-          <div className="flex justify-center py-12">
-            <Loader2 className="h-8 w-8 text-foreground motion-safe:animate-spin" />
-          </div>
-        ) : error ? (
-          <p className="py-12 text-destructive">{copy.loadError}</p>
-        ) : filteredSessions.length === 0 ? (
-          <div className="py-12">
-            <h2 className="text-lg font-semibold text-foreground">{t('sessions', 'noFound')}</h2>
-            <p className="mb-5 mt-1 text-muted-foreground">
-              {searchQuery || filterMode ? t('sessions', 'adjustFilter') : t('sessions', 'getStarted')}
-            </p>
-            <Button variant="accent" asChild>
-              <Link to="/app/new">{t('sessions', 'newSession')}</Link>
-            </Button>
-          </div>
-        ) : (
-          <SessionRows sessions={filteredSessions} />
-        )}
-      </div>
+      {/* Sessions List */}
+      <Card>
+        <CardHeader>
+          <CardTitle>{t('sessions', 'historyTitle')}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {isLoading ? (
+            <div className="flex justify-center py-12">
+              <Loader2 className="w-8 h-8 motion-safe:animate-spin text-accent" />
+            </div>
+          ) : error ? (
+            <div className="text-center py-12 text-destructive">{copy.loadError}</div>
+          ) : filteredSessions.length === 0 ? (
+            <div className="text-center py-12">
+              <div className="w-16 h-16 rounded-2xl bg-muted flex items-center justify-center mx-auto mb-4">
+                <Target className="w-8 h-8 text-muted-foreground" />
+              </div>
+              <h3 className="font-semibold text-foreground mb-2">{t('sessions', 'noFound')}</h3>
+              <p className="text-muted-foreground mb-4">
+                {searchQuery || filterMode ? t('sessions', 'adjustFilter') : t('sessions', 'getStarted')}
+              </p>
+              <Button variant="accent" asChild>
+                <Link to="/app/new">{t('sessions', 'newSession')}</Link>
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {filteredSessions.map((session) => (
+                <Link
+                  key={session.id}
+                  to={`/app/sessions/${session.id}`}
+                  className="flex items-center justify-between p-4 rounded-xl bg-muted/50 hover:bg-muted transition-colors group"
+                >
+                  <div className="flex items-center gap-4">
+                    <div className="w-12 h-12 rounded-xl bg-accent/10 flex items-center justify-center">
+                      <Target className="w-6 h-6 text-accent" />
+                    </div>
+                    <div>
+                      <h4 className="font-medium text-foreground group-hover:text-accent transition-colors">
+                        {roleLabelMap[session.role]?.en || session.role}
+                      </h4>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+                        <span>{levelLabels[session.level]?.en || session.level}</span>
+                        <span>•</span>
+                        <span>{session.question_count ?? 0} {t('sessions', 'questions')}</span>
+                        <span>•</span>
+                        <span className="flex items-center gap-1 capitalize">
+                          {getModeIcon(session.mode)}
+                          {session.mode === 'live' ? 'Live session' : session.mode === 'camera' ? 'Camera' : t('sessions', session.mode)}
+                        </span>
+                        <span>•</span>
+                        <span className={cn(
+                          'font-medium text-xs px-1.5 py-0.5 rounded',
+                          session.status === 'COMPLETED'
+                            ? session.evaluation_report || session.avg_score == null
+                              ? 'bg-success/20 text-emerald-800 dark:text-success'
+                              : 'bg-blue-500/10 text-blue-700 dark:text-blue-400'
+                            : 'bg-warning/20 text-amber-800 dark:text-warning'
+                        )}>
+                          {session.status === 'COMPLETED'
+                            ? session.evaluation_report || session.avg_score == null
+                              ? copy.completed
+                              : (language === 'vi' ? 'Đợi AI chấm điểm' : 'Waiting for AI grading')
+                            : copy.inProgress}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-6">
+                    <div className="text-right">
+                      <div className={cn(
+                        "text-lg font-semibold",
+                        getScoreTextClass(session.avg_score)
+                      )}>
+                        {session.status === 'COMPLETED' && session.avg_score == null ? copy.notScored : formatScore(session.avg_score)}
+                      </div>
+                      <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                        <Calendar className="w-3 h-3" />
+                        {new Date(session.created_at).toLocaleDateString(copy.locale)}
+                      </div>
+                    </div>
+                    <ChevronRight className="w-5 h-5 text-muted-foreground group-hover:text-accent transition-colors" />
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 };

@@ -152,8 +152,8 @@ const comparisonRows: ComparisonRow[] = [
 
 const columnGlow: Record<PricingPlanId, string> = {
   free: 'bg-background',
-  basic: '',
-  pro: 'bg-muted',
+  basic: 'bg-emerald-50/80 dark:bg-emerald-950/25',
+  pro: 'bg-sky-50/80 dark:bg-sky-950/25',
 };
 
 export function PricingComparisonSheet({
@@ -200,7 +200,7 @@ export function PricingComparisonSheet({
 
   return (
     <div
-      className="overflow-hidden rounded-[32px] border border-border bg-card"
+      className="overflow-hidden rounded-[32px] border border-border bg-card shadow-[0_24px_80px_-40px_rgba(15,23,42,0.35)]"
       data-mode={mode}
     >
       <div className="grid gap-3 p-2 sm:p-3 md:hidden">
@@ -217,7 +217,7 @@ export function PricingComparisonSheet({
               className={cn(
                 'overflow-hidden rounded-[24px] border border-border shadow-sm',
                 columnGlow[plan.id as PricingPlanId],
-                plan.id === 'pro' && 'ring-2 ring-foreground',
+                plan.id === 'pro' && 'ring-2 ring-sky-500/60',
               )}
             >
               <div className="sticky top-0 z-10 border-b border-border/70 bg-background/92 px-3 py-3 backdrop-blur">
@@ -287,7 +287,7 @@ export function PricingComparisonSheet({
                         className={cn(
                           'inline-flex items-center justify-between gap-3 rounded-2xl border px-3 py-2 text-[11px] leading-5',
                           value === '✓'
-                            ? 'border-border bg-foreground/[0.07] text-foreground'
+                            ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                             : 'border-border bg-background text-foreground/80',
                         )}
                       >
@@ -356,7 +356,7 @@ export function PricingComparisonSheet({
                     className={cn(
                       'border-b border-border px-4 py-5 text-left transition-colors',
                       columnGlow[plan.id as PricingPlanId],
-                      plan.id === 'pro' && 'ring-inset ring-2 ring-foreground',
+                      plan.id === 'pro' && 'ring-inset ring-2 ring-sky-500/60',
                     )}
                   >
                     <div className="space-y-3">
@@ -407,7 +407,7 @@ export function PricingComparisonSheet({
                       <span
                         className={cn(
                           'inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm',
-                          isFeature && 'font-semibold text-foreground',
+                          isFeature && 'bg-emerald-500/10 font-semibold text-emerald-700 dark:text-emerald-300',
                           isMissing && 'text-muted-foreground',
                         )}
                       >

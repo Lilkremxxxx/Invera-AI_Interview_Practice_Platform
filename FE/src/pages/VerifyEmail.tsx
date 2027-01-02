@@ -9,7 +9,6 @@ import { InputOTP, InputOTPGroup, InputOTPSlot } from '@/components/ui/input-otp
 import { useLanguage } from '@/contexts/LanguageContext';
 import { ApiError, authApi } from '@/lib/api';
 import { useAuth } from '@/hooks/use-auth';
-import { AuthAside } from '@/components/layout/AuthAside';
 import { BrandIcon } from '@/components/layout/BrandIcon';
 
 type VerifyEmailLocationState = {
@@ -124,7 +123,29 @@ export function VerifyEmail() {
 
   return (
     <div className="min-h-screen flex bg-background">
-      <AuthAside title={t('verifyEmail', 'panelTitle')} body={t('verifyEmail', 'panelSubtitle')} />
+      <div className="hidden lg:flex flex-1 relative overflow-hidden">
+        <div className="absolute inset-0 bg-gradient-to-br from-primary via-primary/95 to-primary/90" />
+        <div className="absolute inset-0 overflow-hidden opacity-20">
+          <div className="absolute top-1/4 -right-32 w-96 h-96 bg-accent rounded-full blur-3xl" />
+          <div className="absolute bottom-1/4 -left-32 w-96 h-96 bg-accent rounded-full blur-3xl" />
+        </div>
+
+        <div className="relative z-10 flex items-center justify-center p-12 lg:p-16">
+          <div className="max-w-md">
+            <Link to="/" className="inline-flex items-center gap-2.5 mb-12 group">
+              <BrandIcon className="w-10 h-10 shadow-lg transition-transform group-hover:-translate-y-0.5" />
+              <span className="font-bold text-2xl text-white">invera</span>
+            </Link>
+
+            <h2 className="text-4xl font-bold text-white mb-6 leading-tight">
+              {t('verifyEmail', 'panelTitle')}
+            </h2>
+            <p className="text-white/90 text-lg leading-relaxed">
+              {t('verifyEmail', 'panelSubtitle')}
+            </p>
+          </div>
+        </div>
+      </div>
 
       <div className="flex-1 flex items-center justify-center p-6 sm:p-8 lg:p-12">
         <div className="w-full max-w-md">

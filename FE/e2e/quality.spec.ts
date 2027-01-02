@@ -53,7 +53,7 @@ const screens: Screen[] = [
     prepare: fillForm,
 
   },
-  { name: "sessions", path: "/app/sessions", ready: (page) => page.getByText(/Đợi AI chấm điểm|Waiting for AI grading/).filter({ visible: true }).first() },
+  { name: "sessions", path: "/app/sessions", ready: text(/Đợi AI chấm điểm|Waiting for AI grading/) },
   {
     name: "sessions, one being finished",
     path: "/app/sessions",
@@ -220,7 +220,7 @@ test.describe("keyboard only", () => {
 
   test("from the sessions list to a quote in its answer", async ({ page }) => {
     await page.goto("/app/sessions");
-    const scored = page.getByRole("main").getByRole("link", { name: /Lập trình viên Frontend/ }).first();
+    const scored = page.getByRole("main").getByRole("link", { name: /Frontend Developer/ }).first();
     await expect(scored).toBeVisible();
     await tabTo(page, scored);
     await page.keyboard.press("Enter");

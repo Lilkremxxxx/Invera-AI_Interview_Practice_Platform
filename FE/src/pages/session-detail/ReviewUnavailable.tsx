@@ -14,7 +14,7 @@ export function ReviewUnavailable({ state, copy, onRetry }: {
       <h1 className="text-2xl font-bold text-foreground">{isError ? copy.errorTitle : copy.notFoundTitle}</h1>
       <p className="mt-3 text-muted-foreground">{isError ? copy.errorBody : copy.notFoundBody}</p>
       <div className="mt-6 flex flex-wrap justify-center gap-3">
-        {isError && <Button variant="accent" className="h-11" onClick={onRetry}>{copy.retry}</Button>}
+        {isError && <Button variant="accent" className="h-11 text-sidebar" onClick={onRetry}>{copy.retry}</Button>}
         <Button variant="outline" className="h-11 hover:text-foreground" asChild>
           <Link to="/app/sessions">{copy.back}</Link>
         </Button>

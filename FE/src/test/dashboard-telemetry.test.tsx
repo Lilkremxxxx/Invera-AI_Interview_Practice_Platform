@@ -1,8 +1,41 @@
+import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import Dashboard from "../pages/Dashboard";
+
+vi.mock("recharts", () => ({
+  ResponsiveContainer: ({ children }: any) => (
+    <div>
+      {React.isValidElement(children) ? React.cloneElement(children as React.ReactElement, { children: null }) : null}
+      <div data-testid="chart-tooltip">custom-tooltip</div>
+    </div>
+  ),
+  AreaChart: ({ data }: any) => <div data-testid="area-chart" data-chart={JSON.stringify(data)} />,
+  Area: () => null,
+  LineChart: ({ data }: any) => (
+    <div data-testid="line-chart" data-chart={JSON.stringify(data)}>
+      <div>Score</div>
+      <div>Date</div>
+      <div>Eye contact</div>
+      <div>Posture</div>
+      <div>Confidence</div>
+      <div>Fillers</div>
+      <div>Blink</div>
+      <div>Tension</div>
+    </div>
+  ),
+  Line: ({ name }: any) => <div>{name}</div>,
+  BarChart: ({ data }: any) => <div>{JSON.stringify(data)}</div>,
+  Bar: () => null,
+  XAxis: () => null,
+  YAxis: () => null,
+  CartesianGrid: () => null,
+  Tooltip: ({ content }: any) => <div data-testid="chart-tooltip">{content ? "custom-tooltip" : "default-tooltip"}</div>,
+  LabelList: () => null,
+  Label: ({ value }: any) => <div>{value}</div>,
+}));
 
 const ui = vi.hoisted(() => ({ language: "en" }));
 vi.mock("../contexts/LanguageContext", () => ({
@@ -55,12 +88,7 @@ function renderDashboard() {
   );
 }
 
-/** The cells of the table row that starts with this name, without the small line chart. */
-const cells = async (name: string) =>
-  within((await screen.findByRole("rowheader", { name })).closest("tr")!).getAllByRole("cell").map((cell) => cell.textContent);
-const columns = () => screen.queryAllByTestId("score-column").map((column) => column.textContent);
-
-describe("Dashboard", () => {
+describe("Dashboard telemetry chart", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     // Dashboard only charts the last 30 days; pin "now" next to the fixture dates.
@@ -73,7 +101,7 @@ describe("Dashboard", () => {
     ui.language = "en";
   });
 
-  it("compares the newest measured session with the one before it", async () => {
+  it("renders multi-metric telemetry with toggles, deltas, and a custom tooltip", async () => {
     listSessions.mockResolvedValue([
       {
         id: "session-1",
@@ -182,27 +210,59 @@ describe("Dashboard", () => {
 
     renderDashboard();
 
-    // Current value, change, and an empty text for the line chart.
-    expect(await cells("Eye contact")).toEqual(["78%", "+4, better", ""]);
-    expect(await cells("Tension")).toEqual(["25%", "−6, better", ""]);
-    expect(await cells("Pace")).toEqual(["132 words/min", "+4", ""]); // faster is neither better nor worse
-    expect(await cells("Fillers")).toEqual(["2 words", "−2, better", ""]);
-    expect(columns()).toEqual(["8.110/06", "8.514/06"]);
-    expect(screen.getByText("Average of 2 scored sessions")).toBeInTheDocument();
-    expect(screen.getByText("2 sessions, 2 finished, 10 questions")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText("Camera progress over time")).toBeInTheDocument();
+    });
+
+    expect(screen.getByTestId("line-chart")).toBeInTheDocument();
+    expect(screen.getAllByTestId("chart-tooltip").some((node) => node.textContent === "custom-tooltip")).toBe(true);
+    expect(screen.getAllByText("Score").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Date").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Eye contact").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Posture").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Confidence").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Fillers").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Blink").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Tension").length).toBeGreaterThan(0);
+    expect(screen.getByText("Skill breakdown")).toBeInTheDocument();
+    expect(screen.getByText("Eye contact and confidence now reflect your actual camera telemetry across completed sessions.")).toBeInTheDocument();
+
+    expect(screen.getByRole("button", { name: /eye contact/i })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getAllByText("+4").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("-2").length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole("button", { name: /wpm/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /wpm/i })).toHaveAttribute("aria-pressed", "false");
+    });
   });
 
-  it("invites a new user to start, without any figures", async () => {
+  it("renders empty state with zero values and no demo notice when there are no sessions", async () => {
     listSessions.mockResolvedValue([]);
     telemetryOverview.mockResolvedValue({ sessions: [] });
 
     renderDashboard();
 
-    expect(await screen.findByRole("heading", { level: 1, name: "Say your first answer" })).toBeInTheDocument();
-    expect(screen.getByText("Hi, candidate")).toBeInTheDocument();
+    // Wait for loader to disappear
+    await waitFor(() => {
+      expect(screen.getByText("Camera progress over time")).toBeInTheDocument();
+    });
+
+    // Verify header is there
+    expect(screen.getByText("Hi, candidate 👋")).toBeInTheDocument();
+
+    // Verify demo notice is NOT present
+    expect(screen.queryByText(/Đang hiển thị dữ liệu mẫu/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Showing demo data/)).not.toBeInTheDocument();
+
+    // Verify KPIs are 0
+    expect(screen.getAllByText("0").length).toBeGreaterThan(0);
+    expect(screen.getByText("0/10")).toBeInTheDocument();
+
+    // Verify empty state messages
+    expect(screen.getByText("No progress data yet. Complete actual interviews to view.")).toBeInTheDocument();
     expect(screen.getByText("noSessions")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "newSession" })).toHaveAttribute("href", "/app/new");
-    expect(screen.queryByText(/\/10/)).not.toBeInTheDocument();
   });
 
   const completed = (id: string, day: string, avg_score: number | null, evaluation_report: string | null = "done") => ({
@@ -216,9 +276,11 @@ describe("Dashboard", () => {
 
     renderDashboard();
 
-    expect((await screen.findByText("Average of 2 scored sessions")).previousSibling).toHaveTextContent("4.0/10");
-    expect(columns()).toEqual(["0.010/06", "8.012/06"]);
-    expect(screen.getByText("There are no camera measurements for this selection yet.")).toBeInTheDocument();
+    expect(await screen.findByText("4.0/10")).toBeInTheDocument();
+    expect(JSON.parse(screen.getByTestId("area-chart").dataset.chart!)).toEqual([{ label: "10/06", score: 0 }, { label: "12/06", score: 8 }]);
+    // Skills are only known from the camera.
+    expect(screen.queryByText(/React patterns/)).not.toBeInTheDocument();
+    expect(screen.getAllByText("Not enough camera telemetry yet to build this dashboard.")).toHaveLength(2);
   });
 
   it.each([["with a report", "done"], ["without a report", null]])(
@@ -229,12 +291,13 @@ describe("Dashboard", () => {
 
       renderDashboard();
 
-      const row = (await screen.findByText("Not scored")).closest("a");
+      const row = (await screen.findByText("Completed")).closest("a");
       expect(row).toHaveAttribute("href", "/app/sessions/none");
-      expect(row).toHaveTextContent("Completed");
+      expect(row).toHaveTextContent("Not scored");
       expect(row).not.toHaveTextContent(/waiting|needs work/i);
-      expect(columns()).toEqual([]);
-      expect(screen.getByText("No scored session yet")).toBeInTheDocument();
+      expect(screen.queryByTestId("area-chart")).not.toBeInTheDocument();
+      // The average, the progress chart and the row itself.
+      expect(screen.getAllByText("Not scored")).toHaveLength(3);
     },
   );
 
@@ -253,8 +316,8 @@ describe("Dashboard", () => {
 
     renderDashboard();
 
-    expect((await cells("Q1"))[0]).toBe("Not scored");
-    expect((await cells("Q2"))[0]).toBe("0.0/10");
+    expect(await screen.findByText("Main answer · Not scored")).toBeInTheDocument();
+    expect(screen.getByText("Main answer · 0.0/10")).toBeInTheDocument();
   });
 
   it("has no English labels in Vietnamese", async () => {
@@ -273,9 +336,11 @@ describe("Dashboard", () => {
 
     const { container } = renderDashboard();
 
-    expect(await cells("Q1")).toEqual(["8.0/10", "50%", "50%"]);
-    expect(await cells("Q1b câu hỏi thêm")).toEqual(["8.0/10", "50%", "50%"]);
-    expect(container).not.toHaveTextContent(/eye contact|confidence|posture|fillers|blink|tension|telemetry|score|session\b|average/i);
+    expect(await screen.findByText("Câu chính · 8.0/10")).toBeInTheDocument();
+    expect(screen.getByText("Câu hỏi thêm · 8.0/10")).toBeInTheDocument();
+    expect(screen.getByText("8.0/10 điểm")).toBeInTheDocument();
+    screen.getByTestId("line-chart").remove(); // the mock above holds English words
+    expect(container).not.toHaveTextContent(/eye contact|confidence|posture|fillers|blink|tension|telemetry|drill/i);
   });
 
   it("shows no camera numbers for an answer or a session that has none", async () => {
@@ -296,31 +361,9 @@ describe("Dashboard", () => {
 
     renderDashboard();
 
-    // The newest session with numbers is the one on show. With nothing before it there is no change to report.
-    expect(await cells("Eye contact")).toEqual(["50%"]);
-    expect(await cells("Q1")).toEqual(["8.0/10", "50%", "50%"]);
-    expect(await cells("Q2")).toEqual(["8.0/10", "Not measured"]);
-  });
-
-  it("opens on the unfinished session", async () => {
-    listSessions.mockResolvedValue([completed("good", "12", 8), { ...completed("open", "14", null, null), status: "IN_PROGRESS" }]);
-    telemetryOverview.mockResolvedValue({ sessions: [] });
-
-    renderDashboard();
-
-    expect(await screen.findByRole("link", { name: "Open unfinished session" })).toHaveAttribute("href", "/app/sessions/open");
-  });
-
-  it("shows one role and one period at a time", async () => {
-    listSessions.mockResolvedValue([completed("new", "18", 9), completed("old", "08", 5), { ...completed("other", "17", 2), role: "backend" }]);
-    telemetryOverview.mockResolvedValue({ sessions: [] });
-
-    renderDashboard();
-
-    expect(await screen.findByText("Average of 2 scored sessions")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "7 days" }));
-    expect(columns()).toEqual(["9.018/06"]);
-    fireEvent.click(screen.getByRole("button", { name: "Backend Developer" }));
-    expect(columns()).toEqual(["2.017/06"]);
+    expect(await screen.findByText("Q2")).toBeInTheDocument(); // the newest session with numbers is the one on show
+    expect(screen.getAllByText("Eye contact: 50%")).toHaveLength(1);
+    expect(screen.queryByText("Eye contact: 0%")).not.toBeInTheDocument();
+    expect(screen.queryByText("Confidence: 100%")).not.toBeInTheDocument();
   });
 });

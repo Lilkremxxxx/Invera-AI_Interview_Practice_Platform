@@ -12,15 +12,15 @@ test("landing page, sign in, dashboard, sessions, review, sign out", async ({ pa
   await page.getByLabel("Mật khẩu", { exact: true }).fill("mat-khau-gia");
   await page.getByRole("button", { name: "Đăng nhập" }).click();
 
-  await expect(page.getByText("Xin chào, Ứng Viên Mẫu")).toBeVisible();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Bạn còn một buổi đang dở");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Xin chào, ung.vien");
   expect(Object.fromEntries(api.credentials!)).toEqual({ username: "ung.vien@example.com", password: "mat-khau-gia" });
-  await expect(page.getByText(/^5 buổi, 4 buổi đã xong/)).toBeVisible();
+  await expect(page.getByText("Tổng số phiên").locator("../..")).toContainText("5");
+  await expect(page.getByText("Phiên hoàn thành").locator("../..")).toContainText("4");
 
   await openMenu(page);
   await page.getByRole("link", { name: "Phiên", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Lịch sử");
-  const rows = page.getByRole("main").getByRole("link", { name: /Lập trình viên Frontend/ });
+  const rows = page.getByRole("main").getByRole("link", { name: /Frontend Developer/ });
   await expect(rows).toHaveCount(5);
   await expect(rows.filter({ hasText: "Đợi AI chấm điểm" })).toHaveCount(1);
   await expect(rows.filter({ hasText: "Đang thực hiện" })).toHaveCount(1);

@@ -264,7 +264,7 @@ const NewSession = () => {
                   className={cn(
                     "w-10 h-10 rounded-full flex items-center justify-center font-semibold transition-all",
                     step === s 
-                      ? "bg-accent text-accent-foreground" 
+                      ? "gradient-accent text-accent-foreground shadow-glow" 
                       : isCompleted
                         ? "bg-accent/20 text-accent"
                         : "bg-muted text-muted-foreground"
@@ -353,7 +353,7 @@ const NewSession = () => {
                             <span className="font-medium text-foreground">
                               {item === 'vi' ? copy.vietnamese : copy.english}
                             </span>
-                            <span className="text-xs font-semibold text-foreground bg-accent/10 px-2 py-0.5 rounded-full">
+                            <span className="text-xs font-semibold text-teal-800 dark:text-accent bg-accent/10 px-2 py-0.5 rounded-full">
                               {item.toUpperCase()}
                             </span>
                           </div>
@@ -384,7 +384,7 @@ const NewSession = () => {
                           <p className="font-medium text-foreground flex justify-between items-center gap-2">
                             <span>{major.name['en']}</span>
                             {getMajorTotalQuestions(major.id) > 0 && (
-                              <span className="text-xs font-semibold text-foreground bg-accent/10 px-2 py-0.5 rounded-full shrink-0">
+                              <span className="text-xs font-semibold text-teal-800 dark:text-accent bg-accent/10 px-2 py-0.5 rounded-full shrink-0">
                                 {getMajorTotalQuestions(major.id)}
                               </span>
                             )}
@@ -416,6 +416,7 @@ const NewSession = () => {
                           )}
                       >
                         <div className="flex items-center gap-3">
+                          <span className="text-2xl">{role.icon}</span>
                           <div>
                             <p className="font-medium text-foreground">{role.name['en']}</p>
                             {catalogByRole.has(`${role.major}:${role.id}`) && (
@@ -506,7 +507,7 @@ const NewSession = () => {
                     <p className="text-sm text-muted-foreground">{copy.fixedTimeLimitBody}</p>
                     <div className="mt-3 flex items-center justify-between rounded-lg border bg-background px-4 py-3">
                       <span className="text-sm font-medium text-foreground">{copy.minutesPerQuestion}</span>
-                      <span className="text-sm font-semibold text-foreground">{language === 'vi' ? '5 phút' : '5 min'}</span>
+                      <span className="text-sm font-semibold text-teal-800 dark:text-accent">{language === 'vi' ? '5 phút' : '5 min'}</span>
                     </div>
                   </div>
 
@@ -535,6 +536,7 @@ const NewSession = () => {
                             isLockedLive && "opacity-70",
                           )}
                         >
+                          <span className="text-2xl block mb-1">{mode.icon}</span>
                           <p className="font-medium text-foreground">{mode.name[language]}</p>
                           <p className="text-xs text-muted-foreground">
                             {mode.description[language]}

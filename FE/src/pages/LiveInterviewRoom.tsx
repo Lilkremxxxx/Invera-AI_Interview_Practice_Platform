@@ -388,7 +388,7 @@ const LiveInterviewRoom = () => {
   }
 
   return (
-    <div className="min-h-screen bg-background p-4 md:p-6">
+    <div className="min-h-screen bg-[radial-gradient(circle_at_top,#e7f4ff,transparent_38%),linear-gradient(180deg,#fbfdff_0%,#f2f6fb_100%)] p-4 md:p-6">
       <AlertDialog open={endDialogOpen} onOpenChange={setEndDialogOpen}>
         <AlertDialogContent className="sm:max-w-md">
           <AlertDialogHeader>
@@ -412,15 +412,15 @@ const LiveInterviewRoom = () => {
       </AlertDialog>
 
       <div className="mx-auto flex max-w-7xl flex-col gap-4 lg:flex-row">
-        <Card className="w-full overflow-hidden dark border-transparent bg-ink text-white lg:w-1/2">
+        <Card className="w-full overflow-hidden border-slate-200 bg-slate-950 text-white lg:w-1/2">
           <CardHeader className="border-b border-white/10">
             <div className="flex items-center justify-between gap-4">
               <div>
                 <CardTitle className="text-xl">{roomLanguage === 'vi' ? 'HR Live Agent' : 'Live HR Agent'}</CardTitle>
-                <p className="text-sm text-white/75">{roleLabel} · {session.level}</p>
+                <p className="text-sm text-slate-300">{roleLabel} · {session.level}</p>
               </div>
               <div className="flex items-center gap-2">
-                <div className="rounded-full border border-white/15 px-3 py-1 text-xs uppercase tracking-[0.2em] text-white/75">
+                <div className="rounded-full border border-white/15 px-3 py-1 text-xs uppercase tracking-[0.2em] text-slate-300">
                   {questionLabel}/{totalQuestions}
                 </div>
                 <div
@@ -429,14 +429,14 @@ const LiveInterviewRoom = () => {
                     livePhase === 'presenting'
                       ? 'bg-emerald-400/15 text-emerald-200'
                       : livePhase === 'listening'
-                        ? 'bg-white/10 text-white'
+                        ? 'bg-violet-400/15 text-violet-200'
                         : livePhase === 'probing'
                           ? 'bg-amber-400/15 text-amber-100'
                           : livePhase === 'transitioning'
-                            ? 'bg-white/10 text-white'
+                            ? 'bg-sky-400/15 text-sky-100'
                             : livePhase === 'error'
                               ? 'bg-rose-400/15 text-rose-200'
-                              : 'bg-white/10 text-white',
+                              : 'bg-cyan-400/15 text-cyan-200',
                   )}
                 >
                   {currentPhaseCopy.label}
@@ -447,10 +447,10 @@ const LiveInterviewRoom = () => {
                     socketState === 'ready'
                       ? 'bg-emerald-400/15 text-emerald-200'
                       : socketState === 'connecting'
-                        ? 'bg-white/10 text-white'
+                        ? 'bg-cyan-400/15 text-cyan-200'
                         : socketState === 'error'
                           ? 'bg-rose-400/15 text-rose-200'
-                          : 'bg-white/10 text-white/75',
+                          : 'bg-white/10 text-slate-300',
                   )}
                 >
                   {socketState === 'ready'
@@ -470,23 +470,23 @@ const LiveInterviewRoom = () => {
                 <div
                   className={cn(
                     'absolute inset-[-14px] rounded-full transition-all duration-150',
-                    agentStatus === 'speaking' ? 'bg-white/25' : 'bg-black/50',
+                    agentStatus === 'speaking' ? 'bg-emerald-400/25 shadow-[0_0_70px_rgba(74,222,128,0.7)]' : 'bg-black/50',
                   )}
                 />
-                <div className="relative flex h-36 w-36 items-center justify-center rounded-full border border-white/10 bg-black/40">
-                  <Bot className="h-16 w-16 text-white" />
+                <div className="relative flex h-36 w-36 items-center justify-center rounded-full border border-white/10 bg-slate-900">
+                  <Bot className="h-16 w-16 text-cyan-300" />
                 </div>
               </div>
               <div className="space-y-2 text-center">
-                <p className="text-sm uppercase tracking-[0.3em] text-white/75">{currentPhaseCopy.label}</p>
-                <p className="mx-auto max-w-xl text-base text-white/90" data-testid="live-agent-phase-copy">
+                <p className="text-sm uppercase tracking-[0.3em] text-slate-400">{currentPhaseCopy.label}</p>
+                <p className="mx-auto max-w-xl text-base text-slate-200" data-testid="live-agent-phase-copy">
                   {phaseMessage}
                 </p>
               </div>
             </div>
 
-            <div className="rounded-3xl border border-white/10 bg-white/5 p-5">
-              <div className="mb-2 flex items-center gap-2 text-xs uppercase tracking-[0.2em] text-white/75">
+            <div className="rounded-3xl border border-cyan-400/20 bg-white/5 p-5 backdrop-blur">
+              <div className="mb-2 flex items-center gap-2 text-xs uppercase tracking-[0.2em] text-cyan-200">
                 <Play className="h-4 w-4" />
                 {roomLanguage === 'vi' ? 'Câu hỏi hiện tại' : 'Current question'}
               </div>
@@ -519,18 +519,18 @@ const LiveInterviewRoom = () => {
           </CardContent>
         </Card>
 
-        <Card className="w-full lg:w-1/2">
+        <Card className="w-full border-slate-200 bg-white/90 shadow-lg lg:w-1/2">
           <CardHeader className="border-b">
             <div className="flex items-center justify-between gap-4">
               <div>
-                <CardTitle className="text-xl text-foreground">{roomLanguage === 'vi' ? 'Ứng viên' : 'Candidate'}</CardTitle>
-                <p className="text-sm text-muted-foreground">
+                <CardTitle className="text-xl text-slate-900">{roomLanguage === 'vi' ? 'Ứng viên' : 'Candidate'}</CardTitle>
+                <p className="text-sm text-slate-500">
                   {roomLanguage === 'vi'
                     ? 'Trả lời bằng camera. Khi dừng, hệ thống sẽ tự upload và chuyển câu tiếp theo.'
                     : 'Answer on camera. When you stop, the answer uploads in the background and the room advances.'}
                 </p>
               </div>
-              <div className="rounded-full bg-muted px-3 py-1 text-xs font-medium text-muted-foreground">
+              <div className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
                 <Video className="mr-1 inline h-3.5 w-3.5" />
                 {roomLanguage === 'vi' ? 'Chế độ camera' : 'Camera mode'}
               </div>
