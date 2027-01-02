@@ -6,7 +6,7 @@ import type { CameraStatus } from '@/components/interview/telemetry/types';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useToast } from '@/hooks/use-toast';
 import { useSpeechModel } from '@/lib/speech/on-device';
-import { getRoomCopy, type RoomLanguage } from './interview-room/copy';
+import { getLevelLabel, getRoleLabel, getRoomCopy, type RoomLanguage } from './interview-room/copy';
 import { EndSessionDialog } from './interview-room/EndSessionDialog';
 import { getRoomPhase } from './interview-room/room-state';
 import { RoomMessage } from './interview-room/RoomMessage';
@@ -105,6 +105,7 @@ const InterviewRoom = () => {
           sessionId={session.id}
           phase={phase}
           mode={session.mode}
+          roleLine={`${getRoleLabel(session)} • ${getLevelLabel(session)}`}
           question={question}
           questionNumber={currentQuestion + 1}
           isLast={currentQuestion >= totalQuestions - 1}

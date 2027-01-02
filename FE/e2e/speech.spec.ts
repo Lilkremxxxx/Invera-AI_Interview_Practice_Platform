@@ -11,9 +11,14 @@ test.use({
   },
 });
 
-test("interview room: speech becomes text in the browser, and the recording stays there", async ({ page, api }) => {
+test("voice session on a computer without a camera: speech becomes text in the browser, and the recording stays there", async ({ page, api }) => {
   test.slow();
-  api.sessions = [unfinished("room", "microphone")];
+  api.sessions = [unfinished("room", "voice")];
+  await page.addInitScript(() => {
+    const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = (wanted) =>
+      wanted?.video ? Promise.reject(new DOMException("Requested device not found", "NotFoundError")) : open(wanted);
+  });
   await page.goto("/app/interview/room");
   await expect(page.getByText(/Giọng nói được chuyển thành chữ ngay trên máy này/)).toBeVisible({ timeout: 45_000 });
 

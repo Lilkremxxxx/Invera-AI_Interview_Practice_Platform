@@ -3,6 +3,7 @@ import sys
 import uuid
 from datetime import datetime, timezone
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -67,7 +68,8 @@ def _build_user() -> UserOut:
     )
 
 
-def test_create_session_forces_five_minutes_per_question_and_accepts_camera_mode(monkeypatch):
+@pytest.mark.parametrize("mode", ["voice", "camera"])
+def test_create_session_forces_five_minutes_per_question_and_accepts_voice_and_camera(monkeypatch, mode):
     app = FastAPI()
     app.include_router(sessions_router, prefix="/api/sessions")
 
@@ -139,15 +141,15 @@ def test_create_session_forces_five_minutes_per_question_and_accepts_camera_mode
             "major": "technology",
             "role": "frontend",
             "level": "junior",
-            "mode": "camera",
+            "mode": mode,
             "question_count": 10,
             "time_limit_minutes": 999,
         },
     )
 
     assert response.status_code == 200
-    assert response.json()["mode"] == "camera"
-    assert fake_db.insert_params[1][4] == "camera"
+    assert response.json()["mode"] == mode
+    assert fake_db.insert_params[1][4] == mode
     assert fake_db.insert_params[1][6] is None
 
 

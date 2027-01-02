@@ -21,18 +21,20 @@ import { useToast } from '@/hooks/use-toast';
 import { useAuthContext } from '@/contexts/AuthContext';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
+type AnswerMode = 'voice' | 'camera' | 'live';
+
 type SessionConfig = {
   major: string;
   role: string;
   level: string;
   language: 'vi' | 'en';
   questionCount: number | null;
-  answerMode: 'camera' | 'live';
+  answerMode: AnswerMode;
   difficulty: string;
 };
 
-function normalizeAnswerMode(mode: unknown): 'camera' | 'live' {
-  return mode === 'live' ? 'live' : 'camera';
+function normalizeAnswerMode(mode: unknown): AnswerMode {
+  return mode === 'live' || mode === 'voice' ? mode : 'camera';
 }
 
 const NewSession = () => {
@@ -514,7 +516,7 @@ const NewSession = () => {
                   {/* Answer Mode */}
                   <div>
                     <Label className="mb-3 block">{t('newSession', 'answerMode')}</Label>
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                       {(isLiveSetup ? [liveModeOption] : answerModes).map((mode) => {
                         const isLockedLive = mode.id === 'live' && !canUseLiveSession;
                         return (
@@ -526,7 +528,7 @@ const NewSession = () => {
                               navigate('/app/upgrade');
                               return;
                             }
-                            setConfig({ ...config, answerMode: mode.id as 'camera' | 'live' });
+                            setConfig({ ...config, answerMode: mode.id as AnswerMode });
                           }}
                           className={cn(
                             "relative p-4 rounded-lg border text-center transition-all",

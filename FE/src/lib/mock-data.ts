@@ -61,6 +61,7 @@ export const roleLabelMap = Object.fromEntries(
 ) as Record<string, { vi: string; en: string }>;
 
 export const answerModes = [
+  { id: 'voice', name: { vi: 'Giọng nói', en: 'Voice' }, icon: '🎤', description: { vi: 'Chỉ cần micro, không cần camera', en: 'Microphone only, no camera needed' } },
   { id: 'camera', name: { vi: 'Camera', en: 'Camera' }, icon: '📹', description: { vi: 'Ghi hình câu trả lời của bạn', en: 'Record your answer on camera' } },
   { id: 'live', name: { vi: 'Live session', en: 'Live session' }, icon: '🟢', description: { vi: 'HR agent hỏi trực tiếp, bạn trả lời bằng camera.', en: 'A live HR agent asks the question while you answer on camera.' } },
 ];

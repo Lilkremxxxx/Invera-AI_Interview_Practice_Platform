@@ -60,7 +60,7 @@ const comparisonRows: ComparisonRow[] = [
   },
   {
     key: 'camera',
-    label: { vi: 'Luyện phỏng vấn có camera và micro', en: 'Interview practice with camera and microphone' },
+    label: { vi: 'Luyện phỏng vấn bằng giọng nói, có hoặc không camera', en: 'Spoken interview practice, with or without a camera' },
     values: {
       free: { vi: '✓', en: '✓' },
       basic: { vi: '✓', en: '✓' },
@@ -233,7 +233,7 @@ export function PricingComparisonSheet({
                   </div>
                   <div className="flex flex-col items-end gap-2">
                     {plan.popular && (
-                      <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-accent">
+                      <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-teal-800">
                         {language === 'vi' ? 'Phổ biến' : 'Popular'}
                       </span>
                     )}
@@ -301,7 +301,7 @@ export function PricingComparisonSheet({
 
               <div className="mt-3 border-t border-border/70 bg-background/80 px-3 py-3">
                 <Button
-                  className="w-full"
+                  className={cn('w-full', plan.id === 'pro' && 'text-sidebar')}
                   variant={plan.id === 'pro' ? 'accent' : 'outline'}
                   disabled={Boolean(onSelectPlan) && loadingPlanId !== null && loadingPlanId !== plan.id}
                   onClick={() => {
@@ -368,7 +368,7 @@ export function PricingComparisonSheet({
                           </div>
                         </div>
                         {plan.popular && (
-                          <span className="rounded-full bg-accent/15 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-accent">
+                          <span className="rounded-full bg-accent/15 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-teal-800">
                             {language === 'vi' ? 'Phổ biến' : 'Popular'}
                           </span>
                         )}
@@ -452,7 +452,7 @@ export function PricingComparisonSheet({
                     )}
                   >
                     <Button
-                      className="w-full"
+                      className={cn('w-full', plan.id === 'pro' && 'text-sidebar')}
                       variant={plan.id === 'pro' ? 'accent' : 'outline'}
                       disabled={Boolean(onSelectPlan) && loadingPlanId !== null && loadingPlanId !== plan.id}
                       onClick={() => {

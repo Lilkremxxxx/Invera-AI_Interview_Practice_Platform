@@ -12,7 +12,8 @@ import {
   Radio,
   Type,
   Video,
-  Loader2
+  Loader2,
+  Mic,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -94,9 +95,11 @@ const Sessions = () => {
     return matchesSearch && matchesMode;
   });
 
+  const voiceLabel = language === 'vi' ? 'Giọng nói' : 'Voice';
   const getModeIcon = (mode: string) => {
     switch (mode) {
       case 'live': return <Radio className="w-4 h-4" />;
+      case 'voice': return <Mic className="w-4 h-4" />;
       case 'camera': return <Video className="w-4 h-4" />;
       default: return <Type className="w-4 h-4" />;
     }
@@ -172,9 +175,12 @@ const Sessions = () => {
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button variant={filterMode === null ? "secondary" : "ghost"} size="sm" onClick={() => setFilterMode(null)}>
                 {t('sessions', 'all')}
+              </Button>
+              <Button variant={filterMode === 'voice' ? "secondary" : "ghost"} size="sm" onClick={() => setFilterMode('voice')}>
+                <Mic className="w-4 h-4" />{voiceLabel}
               </Button>
               <Button variant={filterMode === 'camera' ? "secondary" : "ghost"} size="sm" onClick={() => setFilterMode('camera')}>
                 <Video className="w-4 h-4" />Camera
@@ -235,7 +241,7 @@ const Sessions = () => {
                         <span>•</span>
                         <span className="flex items-center gap-1 capitalize">
                           {getModeIcon(session.mode)}
-                          {session.mode === 'live' ? 'Live session' : session.mode === 'camera' ? 'Camera' : t('sessions', session.mode)}
+                          {session.mode === 'live' ? 'Live session' : session.mode === 'camera' ? 'Camera' : session.mode === 'voice' ? voiceLabel : t('sessions', session.mode)}
                         </span>
                         <span>•</span>
                         <span className={cn(

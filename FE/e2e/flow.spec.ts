@@ -4,7 +4,7 @@ import { expect, openMenu, signOutButton, test } from "./test";
 test("landing page, sign in, dashboard, sessions, review, sign out", async ({ page, api }) => {
   api.signedIn = false;
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Tập nói trước khi phỏng vấn thật");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Chinh phục buổi phỏng vấn tiếp theo với công nghệ AI tiên tiến");
   await openMenu(page);
   await page.getByRole("navigation").getByRole("link", { name: "Đăng nhập" }).click();
 
@@ -33,7 +33,7 @@ test("landing page, sign in, dashboard, sessions, review, sign out", async ({ pa
 
   await openMenu(page);
   await signOutButton(page).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Tập nói trước khi phỏng vấn thật");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Chinh phục buổi phỏng vấn tiếp theo với công nghệ AI tiên tiến");
   expect(api.calls).toEqual(["POST /auth/login", "POST /auth/logout"]);
   await page.goto("/app");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Chào mừng trở lại");
@@ -130,8 +130,8 @@ test("switching the language, and keeping it after a reload", async ({ page, api
   await openMenu(page);
   await page.getByRole("button", { name: /VI.*EN|Chuyển sang English/ }).click();
   const heading = page.getByRole("heading", { level: 1 });
-  await expect(heading).toHaveText("Say it out loud before the real interview");
+  await expect(heading).toHaveText("Ace your next interview with AI technology that works");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await page.reload();
-  await expect(heading).toHaveText("Say it out loud before the real interview");
+  await expect(heading).toHaveText("Ace your next interview with AI technology that works");
 });
