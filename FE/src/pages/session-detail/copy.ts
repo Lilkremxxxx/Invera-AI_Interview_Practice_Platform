@@ -30,6 +30,7 @@ export const getReviewCopy = (language: ReviewLanguage) => {
     answered: vi ? 'Câu đã trả lời' : 'Answered',
     scored: vi ? 'Câu đã chấm' : 'Scored',
     mode: vi ? 'Chế độ' : 'Mode',
+    voice: vi ? 'Giọng nói' : 'Voice',
 
     emptyTitle: vi ? 'Chưa có câu trả lời nào' : 'No answers yet',
     emptyBody: vi ? 'Trả lời ít nhất một câu thì trang này mới có điểm và nhận xét.' : 'Scores and comments appear here after you answer at least one question.',

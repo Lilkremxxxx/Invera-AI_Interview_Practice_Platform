@@ -59,6 +59,7 @@ export const getRoomCopy = (language: RoomLanguage) => {
     recordingEnding: vi ? 'Bản ghi sắp tự dừng.' : 'The recording is about to stop by itself.',
     recordingLimitReached: vi ? 'Đã đủ 2 phút, bản ghi tự dừng.' : 'The recording stopped after 2 minutes.',
     answerBeingSent: vi ? 'Câu trả lời đang được gửi.' : 'Your answer is being sent.',
+    interviewer: vi ? 'Người phỏng vấn AI' : 'AI interviewer',
     cameraFirst: vi ? 'Vui lòng bật camera trước khi ghi âm.' : 'Please turn on your camera before recording.',
     cameraNote: vi
       ? 'Chỉ giọng nói được ghi lại. Hình từ camera không được gửi đi, chỉ gửi các số đo như ánh mắt và tư thế.'
@@ -127,8 +128,8 @@ export const getRoomCopy = (language: RoomLanguage) => {
           return {
             title: vi ? `Không mở được ${device}.` : `Unable to access the ${device}.`,
             body: vi
-              ? 'Kiểm tra thiết bị đã được cắm và không bị ứng dụng khác dùng, rồi thử lại.'
-              : 'Check that it is plugged in and that no other app is using it, then try again.',
+              ? `Kiểm tra thiết bị đã được cắm và không bị ứng dụng khác dùng, rồi thử lại.${camera ? ' Nếu máy không có camera, hãy tạo phiên mới ở chế độ Giọng nói.' : ''}`
+              : `Check that it is plugged in and that no other app is using it, then try again.${camera ? ' Without a camera, create a new session in Voice mode.' : ''}`,
           };
         case 'unsupported':
           return {

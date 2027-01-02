@@ -112,7 +112,7 @@ export function StructuredFeedback({ feedback, hideCriteria = false, className }
       {!hideCriteria && parsed.criteria.length > 0 && (
         <div className="rounded-2xl border bg-card/80 p-4 md:p-5">
           <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-foreground">
-            <Target className="h-4 w-4 text-foreground" />
+            <Target className="h-4 w-4 text-teal-800 dark:text-accent" />
             <span>{parsed.language === 'vi' ? 'Tiêu chí chấm' : 'Scoring criteria'}</span>
           </div>
           <div className="grid gap-3">
@@ -158,7 +158,7 @@ export function StructuredFeedback({ feedback, hideCriteria = false, className }
         <FeedbackListCard
           title={copy.improvements}
           items={parsed.improvements}
-          icon={<TrendingUp className="h-4 w-4 text-foreground" />}
+          icon={<TrendingUp className="h-4 w-4 text-teal-800 dark:text-accent" />}
         />
         <FeedbackListCard
           title={copy.outline}

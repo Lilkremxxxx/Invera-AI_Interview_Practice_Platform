@@ -103,7 +103,7 @@ describe("NewSession configuration", () => {
     });
   });
 
-  it("shows camera and live session only and calculates five minutes per question", async () => {
+  it.each([["voice", /🎤/], ["camera", /📹/]])("starts a %s session with five minutes per question", async (mode, option) => {
     mockUser = {
       can_start_new_session: true,
       plan_tier: "pro",
@@ -134,13 +134,12 @@ describe("NewSession configuration", () => {
     fireEvent.click(screen.getByText(/junior/i));
     fireEvent.click(button(/next/i));
 
-    expect(buttons(/camera/i)[0]).toBeInTheDocument();
     expect(buttons(/live session/i)[0]).toBeInTheDocument();
     expect(screen.getAllByText(/5 min\s*\/\s*question/i).length).toBeGreaterThan(0);
 
     fireEvent.click(button(/^10$/));
     fireEvent.click(button(/easy/i));
-    fireEvent.click(buttons(/camera/i)[0]);
+    fireEvent.click(button(option));
 
     fireEvent.click(buttons(/startInterview/i)[1]);
 
@@ -151,7 +150,7 @@ describe("NewSession configuration", () => {
             major: "technology",
             role: "frontend",
             level: "junior",
-            mode: "camera",
+            mode,
             language: "en",
             question_count: 10,
           }),

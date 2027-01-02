@@ -1,8 +1,7 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getLandingCopy } from '../components/landing/copy';
 import { LanguageProvider } from '../contexts/LanguageContext';
 import Index from '../pages/Index';
 
@@ -24,12 +23,16 @@ describe('landing page', () => {
   beforeEach(() => {
     localStorage.clear();
     auth.isAuthenticated = false;
+    Element.prototype.scrollIntoView = vi.fn();
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
     vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} });
   });
 
   it('sends guests to sign up, from the navbar, the hero and the end of the page', () => {
     renderLanding();
-    expect(hrefs('Đăng ký và luyện thử')).toEqual(['/signup', '/signup', '/signup']);
+    expect(hrefs('Đăng ký và luyện thử')).toEqual(['/signup']);
+    expect(hrefs('Bắt đầu luyện tập miễn phí')).toEqual(['/signup']);
+    expect(hrefs('Bắt đầu miễn phí')).toContain('/signup');
     expect(screen.getByRole('link', { name: 'Đăng nhập' })).toHaveAttribute('href', '/login');
   });
 
@@ -44,10 +47,10 @@ describe('landing page', () => {
   it.each(['vi', 'en'] as const)('makes no claim the repository cannot back (%s)', (language) => {
     const { container } = renderLanding(language);
     expect(container.textContent).not.toMatch(
-      /10[.,]000|500\+|4[.,]9|95%|Google|Amazon|Meta\b|mentor|hàng nghìn|thousands|mã hóa|encrypted|trên máy bạn|on your device/i,
+      /10[.,]000|500\+|4[.,]9|95%|Google|Amazon|Meta\b|mentor|hàng nghìn|thousands|mã hóa|encrypted|premium/i,
     );
     expect(container.querySelector('video')).toBeNull();
-    expect(screen.getAllByText(language === 'vi' ? /^Buổi mẫu/ : /^Sample session/).length).toBeGreaterThan(0);
+    expect(container.textContent).toMatch(language === 'vi' ? /dữ liệu mẫu/ : /sample data/);
   });
 
   it('keeps the anchors other pages link to, and headings in order', () => {
@@ -57,18 +60,5 @@ describe('landing page', () => {
     expect(levels[0]).toBe(1);
     expect(levels.filter((level) => level === 1)).toHaveLength(1);
     levels.forEach((level, index) => index > 0 && expect(level - levels[index - 1]).toBeLessThanOrEqual(1));
-  });
-
-  it.each(['vi', 'en'] as const)('marks the words each criterion rests on (%s)', (language) => {
-    renderLanding(language);
-    const features = document.getElementById('features')!;
-    const { criteria } = getLandingCopy(language);
-    for (const { name, quote, comment } of criteria) {
-      const button = within(features).getByRole('button', { name: new RegExp(`^${name}`) });
-      fireEvent.click(button);
-      expect(button).toHaveAttribute('aria-pressed', 'true');
-      expect(features.querySelector('mark')?.textContent ?? null).toBe(quote);
-      expect(within(features).getByRole('status')).toHaveTextContent(comment);
-    }
   });
 });

@@ -35,9 +35,9 @@ export function RoomMessage({ state, copy, onRetry }: RoomMessageProps) {
         <p className="mt-3 text-muted-foreground">{isNetwork ? copy.loadErrorBody : copy.sessionNotFoundBody}</p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           {isNetwork ? (
-            <Button variant="accent" className="h-11" onClick={onRetry}>{copy.tryAgain}</Button>
+            <Button variant="accent" className="h-11 text-sidebar" onClick={onRetry}>{copy.tryAgain}</Button>
           ) : (
-            <Button variant="accent" className="h-11" asChild>
+            <Button variant="accent" className="h-11 text-sidebar" asChild>
               <Link to="/app/new">{copy.newSession}</Link>
             </Button>
           )}

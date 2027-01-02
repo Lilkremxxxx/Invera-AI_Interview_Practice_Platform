@@ -62,7 +62,7 @@ const renderMarkdown = (text: string | null | undefined) => {
       if (inList) inList = false;
       elements.push(
         <h4 key={idx} className="text-base font-bold mt-5 mb-2 text-foreground flex items-center gap-2">
-          <Sparkles className="w-4 h-4 text-foreground shrink-0" />
+          <Sparkles className="w-4 h-4 text-cyan-500 shrink-0" />
           {parseBold(cleanLine.substring(4))}
         </h4>
       );
@@ -241,7 +241,7 @@ export default function Plan() {
     return (
       <div className="min-h-[70vh] flex items-center justify-center">
         <div className="max-w-md w-full rounded-[28px] border border-dashed border-border bg-card/60 p-8 text-center shadow-lg backdrop-blur-sm">
-          <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-[20px] bg-primary text-primary-foreground">
+          <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-[20px] bg-gradient-to-br from-cyan-500 to-blue-600 text-white shadow-md shadow-cyan-500/25">
             <ClipboardList className="h-8 w-8" />
           </div>
           <h3 className="text-xl font-bold text-foreground mb-3">{copy.noSessionsTitle}</h3>
@@ -462,9 +462,9 @@ export default function Plan() {
               </Card>
               
               {/* Interactive Tip Card */}
-              <Card className="rounded-[28px] border border-border bg-foreground/[0.04] shadow-sm p-6 space-y-4">
+              <Card className="rounded-[28px] border border-cyan-500/10 bg-cyan-500/5 dark:bg-cyan-500/5 shadow-sm p-6 space-y-4">
                 <div className="flex items-center gap-2">
-                  <div className="p-1.5 rounded-lg bg-foreground/[0.07] text-foreground">
+                  <div className="p-1.5 rounded-lg bg-cyan-500/10 text-cyan-600 dark:text-cyan-400">
                     <Sparkles className="w-4.5 h-4.5" />
                   </div>
                   <h4 className="font-bold text-sm text-foreground">

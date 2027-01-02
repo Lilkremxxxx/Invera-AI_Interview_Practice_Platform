@@ -63,6 +63,20 @@ export interface TelemetryImprovementSummary {
   confidenceDelta: number;
 }
 
+export interface TelemetrySessionSeriesPoint {
+  sessionId: string;
+  label: string;
+  avgScore: number | null;
+  gaze: number;
+  posture: number;
+  wpm: number;
+  confidence: number;
+  fillers: number;
+  blink: number;
+  tension: number;
+  answerCount: number;
+}
+
 export interface TelemetryAnswerReplayPoint extends TelemetryProgressPoint {
   isFollowUp: boolean;
   /** false: the answer has no camera numbers, and the ones here are only defaults. */
@@ -142,6 +156,28 @@ export function buildTelemetryImprovementSummary(points: TelemetryProgressPoint[
     fillersDelta: last.fillers - first.fillers,
     confidenceDelta: last.confidence - first.confidence,
   };
+}
+
+export function buildTelemetrySessionSeries(sessions: TelemetryHistorySession[]): TelemetrySessionSeriesPoint[] {
+  return sessions.map((session, index) => {
+    const date = new Date(session.created_at);
+    const day = String(date.getDate()).padStart(2, "0");
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+
+    return {
+      sessionId: session.session_id,
+      label: Number.isNaN(date.getTime()) ? `S${index + 1}` : `${day}/${month}`,
+      avgScore: typeof session.avg_score === "number" ? Number(session.avg_score.toFixed(1)) : null,
+      gaze: session.summary.gaze,
+      posture: session.summary.posture,
+      wpm: session.summary.wpm,
+      confidence: session.summary.confidence,
+      fillers: session.summary.fillers,
+      blink: session.summary.blink,
+      tension: session.summary.tension,
+      answerCount: session.summary.answer_count,
+    };
+  }).reverse();
 }
 
 export function buildTelemetryAnswerReplay(session: TelemetryHistorySession | null | undefined): TelemetryAnswerReplayPoint[] {

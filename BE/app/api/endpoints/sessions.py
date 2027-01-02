@@ -92,10 +92,11 @@ LEVEL_LABELS = {
 MODE_LABELS = {
     "text": {"vi": "Văn bản", "en": "Text"},
     "video": {"vi": "Video", "en": "Video"},
+    "voice": {"vi": "Giọng nói", "en": "Voice"},
     "camera": {"vi": "Camera", "en": "Camera"},
     "live": {"vi": "Live session", "en": "Live session"},
 }
-ALLOWED_SESSION_MODES = {"camera", "live"}
+ALLOWED_SESSION_MODES = {"voice", "camera", "live"}
 # Held around the recogniser only, so slow scoring never delays the next transcription.
 STT_SEMAPHORE = asyncio.Semaphore(max(1, settings.interview_stt_concurrency))
 TTS_SEMAPHORE = asyncio.Semaphore(max(1, settings.interview_tts_concurrency))
@@ -815,9 +816,9 @@ async def create_session(
     mode = body.mode.strip().lower()
     if mode not in ALLOWED_SESSION_MODES:
         detail = (
-            "Mode trả lời không hợp lệ. Chỉ hỗ trợ Camera hoặc Live session."
+            "Mode trả lời không hợp lệ. Chỉ hỗ trợ Giọng nói, Camera hoặc Live session."
             if ui_language == "vi"
-            else "Invalid answer mode. Only Camera or Live session are supported."
+            else "Invalid answer mode. Only Voice, Camera or Live session are supported."
         )
         raise HTTPException(status_code=400, detail=detail)
     if session_language not in {"vi", "en"}:

@@ -520,7 +520,7 @@ export interface SessionCreate {
   major: string;
   role: string;
   level: string;
-  mode?: 'camera' | 'live';
+  mode?: 'voice' | 'camera' | 'live';
   language: 'vi' | 'en';
   question_count?: number;
 }

@@ -4,7 +4,7 @@ import { Camera, Check, ChevronRight, CircleAlert, CloudUpload, Mic, Square, Vol
 import { InterviewerOrb } from '@/components/orb/InterviewerOrb';
 import { Button } from '@/components/ui/button';
 import { getLocalizedQuestionCategory, getLocalizedQuestionText, type QuestionOut } from '@/lib/api';
-import { motionTokens, shouldAnimate, usePrefersReducedMotion } from '@/lib/motion';
+import { motionTokens, shouldAnimate } from '@/lib/motion';
 import type { SpeechModelState } from '@/lib/speech/on-device';
 import { cn } from '@/lib/utils';
 import { formatCountdown, type RoomCopy, type RoomLanguage } from './copy';
@@ -18,6 +18,7 @@ interface RoomStageProps {
   sessionId: string;
   phase: RoomPhase;
   mode: string;
+  roleLine: string;
   question: QuestionOut | undefined;
   questionNumber: number;
   isLast: boolean;
@@ -32,15 +33,14 @@ interface RoomStageProps {
 }
 
 const RECORDING_ENDS_SOON_SECONDS = 10;
-const primaryButton = 'w-full sm:w-auto sm:min-w-64';
+const primaryButton = 'w-full text-sidebar';
 
 export function RoomStage({
-  copy, sessionId, phase, mode, question, questionNumber, isLast, sessionLanguage, isLastMinute, capture, speechModel,
+  copy, sessionId, phase, mode, roleLine, question, questionNumber, isLast, sessionLanguage, isLastMinute, capture, speechModel,
   onStartCamera, onNext, preview,
 }: RoomStageProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const shownQuestionRef = useRef(question?.id);
-  const reduced = usePrefersReducedMotion();
   const [level] = useState(() => createMicLevel(capture.streamRef));
   useEffect(() => level.release, [level]);
 
@@ -74,27 +74,33 @@ export function RoomStage({
   const isWaiting = phase === 'loading' || phase === 'opening';
 
   return (
-    <section
-      className={cn(
-        'dark grid min-h-[calc(100svh-6rem-1px)] grid-rows-[auto_auto_1fr_auto] items-center gap-x-4 gap-y-6 rounded-2xl border border-sidebar-border bg-sidebar px-4 pt-6 text-center text-sidebar-foreground',
-        'sm:px-8 lg:min-h-[min(44rem,calc(100svh-7rem))] lg:pt-10',
-        hasCamera ? 'grid-cols-[auto_minmax(0,1fr)] lg:grid-cols-[3fr_2fr] lg:gap-x-12' : 'grid-cols-1',
-      )}
-    >
-      <div className="col-span-full lg:col-span-1">
-        {question && <p className="text-sm">{getLocalizedQuestionCategory(question, sessionLanguage)}</p>}
-        <h1
-          ref={headingRef}
-          tabIndex={-1}
-          lang={sessionLanguage}
-          className="mx-auto mt-2 max-w-2xl scroll-mt-24 text-balance break-words text-xl font-semibold leading-8 text-white outline-none focus-visible:rounded-lg focus-visible:ring-2 focus-visible:ring-sidebar-foreground sm:text-2xl sm:leading-9"
-        >
-          {questionText}
-        </h1>
+    <section className="grid items-start gap-4 lg:grid-cols-[minmax(18rem,1fr)_2fr] lg:gap-6">
+      <div className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
+        <div className="flex items-center gap-4">
+          <div aria-hidden className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-accent text-3xl sm:h-16 sm:w-16">
+            🤖
+            <span className="absolute -bottom-1 -right-1 h-4 w-4 rounded-full border-2 border-card bg-success" />
+          </div>
+          <div>
+            <p className="font-semibold text-foreground">{copy.interviewer}</p>
+            <p className="text-sm text-muted-foreground">{roleLine}</p>
+          </div>
+        </div>
+        <div className="mt-5 rounded-xl bg-muted/50 p-4">
+          {question && <p className="text-sm text-muted-foreground">{getLocalizedQuestionCategory(question, sessionLanguage)}</p>}
+          <h1
+            ref={headingRef}
+            tabIndex={-1}
+            lang={sessionLanguage}
+            className="mt-2 scroll-mt-24 text-pretty break-words text-lg font-medium leading-7 text-foreground outline-none focus-visible:rounded-lg focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {questionText}
+          </h1>
+        </div>
         {/* Off from the moment Record is pressed, or the microphone would hear it. */}
         <Button
           variant="outline"
-          className="mt-3 h-11 border-sidebar-foreground/60 bg-transparent hover:bg-sidebar-accent hover:text-sidebar-foreground"
+          className="mt-4 h-11"
           disabled={!question || isRecording || isFinishing || phase === 'opening'}
           onClick={isReading ? reader.stop : () => void reader.play()}
         >
@@ -104,56 +110,50 @@ export function RoomStage({
         <div aria-live="polite">{reader.status === 'unavailable' && <p className="mt-2 text-sm">{copy.cannotRead}</p>}</div>
       </div>
 
-      <div className="flex justify-center">
-        <InterviewerOrb
-          state={getOrbState(phase, reader.status === 'playing')}
-          level={level}
-          size={hasCamera ? 128 : 176}
-          tier={hasCamera && !reduced ? 'css' : undefined}
-        />
+      <div className="rounded-2xl border border-border bg-card p-3 shadow-md sm:p-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+        {hasCamera ? preview : (
+          <div className="dark flex min-h-56 items-center justify-center rounded-xl bg-sidebar p-6 text-sidebar-foreground lg:min-h-[30rem]">
+            <InterviewerOrb state={getOrbState(phase, reader.status === 'playing')} level={level} size={208} />
+          </div>
+        )}
       </div>
 
-      {hasCamera && (
-        <div className="mx-auto w-full max-w-sm lg:col-start-2 lg:row-span-4 lg:row-start-1 lg:max-w-none">{preview}</div>
-      )}
-
-      <div className="col-span-full self-start lg:col-span-1">
+      <div className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
         {/* Only what changed is read out, and never a countdown. */}
-        <div role="status" aria-atomic="false" className="mx-auto max-w-xl space-y-1">
-          <p className="text-lg font-semibold text-white">{status.title}</p>
-          {status.body && <p className="text-pretty">{status.body}</p>}
+        <div role="status" aria-atomic="false" className="space-y-1">
+          <p className="text-lg font-semibold text-foreground">{status.title}</p>
+          {status.body && <p className="text-pretty text-muted-foreground">{status.body}</p>}
           {status.steps && (
-            <ol className="mx-auto w-fit list-decimal space-y-1 pl-5 pt-1 text-left">
+            <ol className="list-decimal space-y-1 pl-5 pt-1">
               {status.steps.map((step) => <li key={step}>{step}</li>)}
             </ol>
           )}
-          {isLastMinute && !isFinishing && <p className="font-medium text-white">{copy.lastMinute}</p>}
+          {isLastMinute && !isFinishing && <p className="font-medium text-foreground">{copy.lastMinute}</p>}
           {isRecording && capture.recordingSecondsLeft <= RECORDING_ENDS_SOON_SECONDS && (
-            <p className="font-medium text-white">{copy.recordingEnding}</p>
+            <p className="font-medium text-foreground">{copy.recordingEnding}</p>
           )}
         </div>
         {(isRecording || phase === 'ready') && (
-          <p className="mt-2 text-sm tabular-nums">
+          <p className="mt-2 text-sm tabular-nums text-foreground">
             {isRecording ? copy.recordingLimit : copy.recordingMax} {formatCountdown(capture.recordingSecondsLeft)}
           </p>
         )}
-        {hasCamera && phase === 'ready' && <p className="mx-auto mt-3 max-w-xl text-pretty text-sm">{copy.cameraNote}</p>}
-        <p className="mx-auto mt-3 max-w-xl text-pretty text-sm tabular-nums">
+        {hasCamera && phase === 'ready' && <p className="mt-3 text-pretty text-sm text-muted-foreground">{copy.cameraNote}</p>}
+        <p className="mt-3 text-pretty text-sm tabular-nums text-muted-foreground">
           {speechModel.status === 'loading' && `${copy.speechLoading} ${speechModel.percent}%`}
           {speechModel.status === 'ready' && copy.speechReady}
           {speechModel.status === 'off' && copy.speechOff}
         </p>
         <UploadList copy={copy} uploads={capture.uploads} />
-      </div>
 
-      <div className="sticky bottom-0 z-10 col-span-full -mx-4 flex flex-col-reverse items-center justify-center gap-3 rounded-b-2xl bg-sidebar p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:-mx-8 sm:flex-row sm:pb-8 lg:col-span-1 lg:mx-0">
+        <div className="sticky bottom-0 z-10 -mx-5 -mb-5 rounded-b-2xl bg-card p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:-mb-6 sm:p-6">
         {phase === 'timeUp' ? (
           <Button variant="accent" size="xl" className={primaryButton} onClick={onNext}>
             {isLast ? copy.finish : copy.nextQuestion}
             {isLast ? <Check aria-hidden /> : <ChevronRight aria-hidden />}
           </Button>
         ) : isRecording ? (
-          <Button size="xl" className="w-full bg-red-100 text-red-800 hover:bg-red-200 sm:w-auto sm:min-w-64" onClick={capture.stop}>
+          <Button size="xl" className="w-full bg-red-100 text-red-800 hover:bg-red-200" onClick={capture.stop}>
             <Square className="fill-current" aria-hidden />
             {copy.stop}
           </Button>
@@ -179,6 +179,7 @@ export function RoomStage({
             {copy.record}
           </Button>
         )}
+        </div>
       </div>
     </section>
   );
@@ -192,9 +193,9 @@ function UploadList({ copy, uploads }: { copy: RoomCopy; uploads: Record<number,
     lost: copy.uploadFailed,
   };
   return (
-    <ul className="mx-auto mt-3 min-h-6 max-w-xl space-y-1 text-sm">
+    <ul className="mt-3 min-h-6 space-y-1 text-sm">
       {Object.entries(uploads).map(([number, status]) => (
-        <li key={number} className={cn('flex items-start justify-center gap-2', status === 'lost' && 'font-medium text-red-200')}>
+        <li key={number} className={cn('flex items-start gap-2', status === 'lost' && 'font-medium text-red-700')}>
           {status === 'lost'
             ? <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
             : <CloudUpload className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />}

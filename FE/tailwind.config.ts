@@ -14,10 +14,6 @@ export default {
     },
     extend: {
       colors: {
-        /** Highlighter: marks the words a score rests on. Always with dark text. */
-        // The one colour of the brand: it marks words in an answer, and nothing else. Ink is the text on it, in light and dark.
-        marker: "#ffdf5c",
-        ink: "#1d1d1f",
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
@@ -81,9 +77,9 @@ export default {
       },
       fontFamily: {
         sans: ['Inter', 'system-ui', 'sans-serif'],
-        display: ['Archivo', 'Inter', 'sans-serif'],
       },
       boxShadow: {
+        'glow': 'var(--shadow-glow)',
         'soft': '0 2px 8px -2px rgb(0 0 0 / 0.1)',
         'elevated': '0 8px 30px -10px rgb(0 0 0 / 0.15)',
       },

@@ -29,7 +29,7 @@ const fillForm = async (page: Page) => {
 };
 
 const screens: Screen[] = [
-  { name: "landing", path: "/", ready: heading(/Tập nói trước khi phỏng vấn thật|Say it out loud before the real interview/), signedOut: true },
+  { name: "landing", path: "/", ready: heading(/Chinh phục buổi phỏng vấn tiếp theo với công nghệ AI tiên tiến|Ace your next interview with AI technology that works/), signedOut: true },
   { name: "login", path: "/login", ready: heading(/Chào mừng trở lại|Welcome back/), signedOut: true },
   {
     name: "login, refused",
@@ -53,7 +53,7 @@ const screens: Screen[] = [
     prepare: fillForm,
 
   },
-  { name: "sessions", path: "/app/sessions", ready: (page) => page.getByText(/Đợi AI chấm điểm|Waiting for AI grading/).filter({ visible: true }).first() },
+  { name: "sessions", path: "/app/sessions", ready: text(/Đợi AI chấm điểm|Waiting for AI grading/) },
   {
     name: "sessions, one being finished",
     path: "/app/sessions",
@@ -172,7 +172,7 @@ test.describe("keyboard only", () => {
   test("landing page to sign-up", async ({ page, api }) => {
     api.signedIn = false;
     await page.goto("/");
-    await tabTo(page, page.getByRole("main").getByRole("link", { name: "Đăng ký và luyện thử" }).first());
+    await tabTo(page, page.getByRole("main").getByRole("link", { name: "Bắt đầu luyện tập miễn phí" }));
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL("/signup");
   });
@@ -220,7 +220,7 @@ test.describe("keyboard only", () => {
 
   test("from the sessions list to a quote in its answer", async ({ page }) => {
     await page.goto("/app/sessions");
-    const scored = page.getByRole("main").getByRole("link", { name: /Lập trình viên Frontend/ }).first();
+    const scored = page.getByRole("main").getByRole("link", { name: /Frontend Developer/ }).first();
     await expect(scored).toBeVisible();
     await tabTo(page, scored);
     await page.keyboard.press("Enter");

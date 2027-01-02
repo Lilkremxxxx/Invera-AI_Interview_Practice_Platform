@@ -12,6 +12,197 @@ export const translations = {
     login:       { vi: 'Đăng nhập',           en: 'Log in' },
   },
 
+  // ── Hero ────────────────────────────────────────────────────────────────
+  hero: {
+    badge:       { vi: 'Luyện tập phỏng vấn với AI', en: 'AI-Powered Interview Practice' },
+    headline1:   { vi: 'Chinh phục buổi phỏng vấn', en: 'Ace your next' },
+    headline2:   { vi: 'tiếp theo với', en: 'interview with' },
+    headline3:   { vi: 'công nghệ AI', en: 'AI technology' },
+    headline4:   { vi: 'tiên tiến', en: 'that works' },
+    description: {
+      vi: 'Nhận phản hồi cá nhân hóa, theo dõi tiến độ và xây dựng sự tự tin với các buổi phỏng vấn mô phỏng thực tế phù hợp với vị trí mục tiêu của bạn.',
+      en: 'Get personalized feedback, track your progress, and build confidence with realistic mock interviews tailored to your target role.',
+    },
+    ctaPrimary:  { vi: 'Bắt đầu luyện tập miễn phí', en: 'Start practicing for free' },
+    ctaDemo:     { vi: 'Xem demo', en: 'Watch demo' },
+    stat1:       { vi: '18 vị trí công việc', en: '18 job roles' },
+    stat2:       { vi: '5 cấp độ kinh nghiệm', en: '5 experience levels' },
+    stat3:       { vi: 'Tiếng Việt và tiếng Anh', en: 'Vietnamese and English' },
+    mockRole:    { vi: 'Người phỏng vấn AI', en: 'AI Interviewer' },
+    mockType:    { vi: 'Phỏng vấn kỹ thuật', en: 'Technical Interview' },
+    mockQ:       {
+      vi: '"Bạn có thể giải thích sự khác biệt giữa REST và GraphQL API không? Khi nào bạn sẽ chọn cái này thay vì cái kia?"',
+      en: '"Can you explain the difference between REST and GraphQL APIs? When would you choose one over the other?"',
+    },
+    mockAnswer:  { vi: 'Câu trả lời của bạn', en: 'Your answer' },
+    mockCount:   { vi: 'Câu hỏi 3/10', en: 'Question 3/10' },
+    mockPlaceholder: { vi: 'Nói câu trả lời của bạn...', en: 'Speak your answer...' },
+    mockSubmit:  { vi: 'Gửi câu trả lời', en: 'Submit answer' },
+  },
+
+  // ── PainPoints ──────────────────────────────────────────────────────────
+  pain: {
+    sectionTitle: { vi: 'Tại sao luyện tập phỏng vấn quan trọng', en: 'Why interview practice matters' },
+    sectionDesc:  {
+      vi: 'Thị trường việc làm rất cạnh tranh. Đừng để việc thiếu chuẩn bị cản trở bạn.',
+      en: 'The job market is competitive. Don\'t let lack of preparation hold you back.',
+    },
+    items: [
+      {
+        title: { vi: 'Chưa chuẩn bị cho câu hỏi khó', en: 'Unprepared for tough questions' },
+        desc:  {
+          vi: 'Phỏng vấn thực tế luôn có những câu hỏi bất ngờ. Không có sự luyện tập, ngay cả ứng viên giỏi cũng có thể vấp ngã.',
+          en: 'Real interviews always have unexpected questions. Without practice, even strong candidates can stumble.',
+        },
+      },
+      {
+        title: { vi: 'Không có thời gian cho phỏng vấn thử', en: 'No time for mock interviews' },
+        desc:  {
+          vi: 'Việc sắp xếp phỏng vấn thử với bạn bè hoặc người hướng dẫn rất khó. Bạn cần luyện tập phù hợp với lịch trình của mình.',
+          en: 'Scheduling mock interviews with friends or coaches is difficult. You need practice that fits your schedule.',
+        },
+      },
+      {
+        title: { vi: 'Không có phản hồi', en: 'No structured feedback' },
+        desc:  {
+          vi: 'Làm sao bạn biết mình đang tiến bộ? Không có phản hồi có cấu trúc, bạn đang luyện tập mù quáng.',
+          en: 'How do you know you\'re improving? Without structured feedback, you\'re practicing blind.',
+        },
+      },
+    ],
+  },
+
+  // ── HowItWorks ──────────────────────────────────────────────────────────
+  how: {
+    badge:  { vi: 'Quy trình đơn giản', en: 'Simple process' },
+    title:  { vi: 'Cách thức hoạt động', en: 'How it works' },
+    desc:   { vi: 'Bắt đầu trong vài phút. Luyện tập nhiều như bạn cần để cảm thấy tự tin.', en: 'Get started in minutes. Practice as much as you need to feel confident.' },
+    steps: [
+      {
+        title: { vi: 'Chọn vị trí của bạn', en: 'Choose your role' },
+        desc:  { vi: 'Chọn từ 18 vị trí công việc và cấp độ kinh nghiệm. Nhận câu hỏi phù hợp với vị trí mục tiêu của bạn.', en: 'Select from 18 job roles and experience levels. Get questions tailored to your target position.' },
+      },
+      {
+        title: { vi: 'Luyện tập trả lời', en: 'Practice answering' },
+        desc:  { vi: 'Trả lời bằng giọng nói, có hoặc không bật camera. Người phỏng vấn AI hỏi từng câu như buổi thật.', en: 'Answer out loud, with or without a camera. The AI interviewer asks one question at a time, like the real thing.' },
+      },
+      {
+        title: { vi: 'Nhận phản hồi & Cải thiện', en: 'Get feedback & improve' },
+        desc:  { vi: 'Nhận phản hồi có cấu trúc cho từng câu. Theo dõi tiến độ theo thời gian và thấy sự cải thiện.', en: 'Get structured feedback on every answer. Track progress over time and see real improvement.' },
+      },
+    ],
+  },
+
+  // ── Features ────────────────────────────────────────────────────────────
+  features: {
+    badge:  { vi: 'Tính năng', en: 'Features' },
+    title:  { vi: 'Mọi thứ bạn cần để chuẩn bị', en: 'Everything you need to prepare' },
+    desc:   { vi: 'Công cụ và tính năng toàn diện để giúp bạn thành công trong các cuộc phỏng vấn.', en: 'Comprehensive tools and features designed to help you succeed in interviews.' },
+    optional: { vi: 'Tùy chọn', en: 'Optional' },
+    items: [
+      {
+        title: { vi: 'Câu hỏi theo vị trí', en: 'Role-specific questions' },
+        desc:  { vi: 'Bộ câu hỏi được tuyển chọn cho Frontend, Backend, Data Science, Product, Marketing, Tài chính và Kinh doanh.', en: 'Curated question sets for Frontend, Backend, Data Science, Product, Marketing, Finance and Business.' },
+        highlights: [
+          { vi: '18 vị trí công việc', en: '18 job roles' },
+          { vi: 'Nhiều cấp độ kinh nghiệm', en: 'Multiple experience levels' },
+          { vi: 'Chuyên biệt theo ngành', en: 'Industry-specific' },
+        ],
+      },
+      {
+        title: { vi: 'Nhiều chế độ trả lời', en: 'Multiple answer modes' },
+        desc:  { vi: 'Luyện tập theo cách của bạn: chỉ dùng giọng nói, bật camera hoặc vào Live session.', en: 'Practice your way: voice only, with the camera on, or in a Live session.' },
+        highlights: [
+          { vi: 'Chỉ giọng nói', en: 'Voice only' },
+          { vi: 'Dùng camera', en: 'Camera mode' },
+          { vi: 'Live session (gói Pro)', en: 'Live session (Pro plan)' },
+        ],
+      },
+      {
+        title: { vi: 'Phản hồi có cấu trúc', en: 'Structured feedback' },
+        desc:  { vi: 'Mỗi câu có điểm trên 10 và mức đánh giá theo sáu tiêu chí, từ hiểu vấn đề đến giao tiếp.', en: 'Each answer gets a score out of 10 and a level on six criteria, from understanding the problem to communication.' },
+        highlights: [
+          { vi: 'Phân tích điểm số', en: 'Score breakdown' },
+          { vi: 'Xác định điểm mạnh', en: 'Strength identification' },
+          { vi: 'Gợi ý cải thiện', en: 'Improvement tips' },
+        ],
+      },
+      {
+        title: { vi: 'Theo dõi tiến độ', en: 'Progress tracking' },
+        desc:  { vi: 'Xem sự cải thiện của bạn theo thời gian với phân tích chi tiết và lịch sử phiên.', en: 'See your improvement over time with detailed analytics and session history.' },
+        highlights: [
+          { vi: 'Biểu đồ trực quan', en: 'Visual charts' },
+          { vi: 'Lịch sử phiên', en: 'Session history' },
+          { vi: 'So sánh giữa các buổi', en: 'Session comparison' },
+        ],
+      },
+      {
+        title: { vi: 'Giọng nói thành văn bản', en: 'Speech to text' },
+        desc: { vi: 'Câu trả lời được chuyển thành chữ ngay trên máy của bạn, rồi bạn đọc lại lời mình.', en: 'Your answer is turned into text on your own device, and you can read back what you said.' },
+        highlights: [
+          { vi: 'Chạy trong trình duyệt', en: 'Runs in your browser' },
+          { vi: 'Tiếng Việt và tiếng Anh', en: 'Vietnamese and English' },
+          { vi: 'Nghe câu hỏi được đọc to', en: 'Questions read aloud' },
+        ],
+      },
+      {
+        title: { vi: 'Phân tích biểu cảm', en: 'Expression analysis' },
+        desc:  { vi: 'Nhận thông tin chi tiết về giao tiếp phi ngôn ngữ của bạn khi bạn bật camera. Hình được phân tích ngay trong trình duyệt và không gửi đi.', en: 'Get insights into your non-verbal communication when your camera is on. The picture is analysed in your browser and is not sent.' },
+        highlights: [
+          { vi: 'Giao tiếp bằng mắt', en: 'Eye contact' },
+          { vi: 'Biểu cảm khuôn mặt', en: 'Facial expressions' },
+          { vi: 'Tư thế', en: 'Posture' },
+        ],
+        optional: true,
+      },
+    ],
+  },
+
+  // ── FAQ ─────────────────────────────────────────────────────────────────
+  faq: {
+    badge:  { vi: 'Câu hỏi thường gặp', en: 'FAQ' },
+    title:  { vi: 'Câu hỏi thường gặp', en: 'Frequently Asked Questions' },
+    desc:   { vi: 'Có câu hỏi? Chúng tôi có câu trả lời.', en: 'Have questions? We have answers.' },
+    items: [
+      {
+        q: { vi: 'Phản hồi AI hoạt động như thế nào?', en: 'How does the AI feedback work?' },
+        a: {
+          vi: 'Một mô hình AI đọc phần chữ của câu trả lời và đánh giá theo sáu tiêu chí, từ hiểu vấn đề đến giao tiếp. Mỗi câu có điểm trên 10. Điểm giúp bạn biết nên tập gì tiếp, không dự đoán kết quả tuyển dụng.',
+          en: 'An AI model reads the text of your answer and rates it on six criteria, from understanding the problem to communication. Each answer gets a score out of 10. The score tells you what to practise next. It does not predict a hiring decision.',
+        },
+      },
+      {
+        q: { vi: 'Tôi không có camera, có luyện được không?', en: 'Can I practise without a camera?' },
+        a: {
+          vi: 'Được. Khi tạo phiên, chọn chế độ Giọng nói. Bạn chỉ cần micro, và Invera không xin quyền dùng camera.',
+          en: 'Yes. Choose Voice when you create a session. You only need a microphone, and Invera does not ask for the camera.',
+        },
+      },
+      {
+        q: { vi: 'Giọng nói và video của tôi đi đâu?', en: 'Where do my voice and video go?' },
+        a: {
+          vi: 'Hình từ camera được phân tích ngay trong trình duyệt và không gửi đi. Giọng nói được chuyển thành chữ trên máy của bạn; chỉ khi máy không nghe ra hoặc chưa tải xong công cụ nhận dạng, bản ghi mới được gửi tới máy chủ Invera. Phần chữ được lưu trong tài khoản của bạn và gửi tới một dịch vụ AI bên ngoài để chấm điểm.',
+          en: 'The camera picture is analysed in your browser and is not sent. Your voice is turned into text on your device; the recording is sent to the Invera server only when your device cannot make out the words or is still downloading the speech model. The text is stored in your account and sent to an outside AI service for scoring.',
+        },
+      },
+      {
+        q: { vi: 'Tôi có thể luyện bằng tiếng Anh không?', en: 'Can I practise in English?' },
+        a: {
+          vi: 'Có. Bạn chọn tiếng Việt hoặc tiếng Anh khi tạo phiên.',
+          en: 'Yes. You choose Vietnamese or English when you create a session.',
+        },
+      },
+    ],
+  },
+
+  // ── CTA ─────────────────────────────────────────────────────────────────
+  cta: {
+    badge:  { vi: 'Bắt đầu hành trình của bạn hôm nay', en: 'Start your journey today' },
+    title:  { vi: 'Sẵn sàng chinh phục buổi phỏng vấn tiếp theo?', en: 'Ready to ace your next interview?' },
+    desc: { vi: 'Tài khoản mới có một buổi dùng thử miễn phí.', en: 'A new account comes with one free trial session.' },
+    button: { vi: 'Bắt đầu miễn phí', en: 'Start for free' },
+  },
+
   // ── Footer ──────────────────────────────────────────────────────────────
   footer: {
     tagline:  { vi: 'Luyện trả lời phỏng vấn bằng giọng nói, rồi xem lại từng câu.', en: 'Practise interview answers out loud, then review each one.' },
