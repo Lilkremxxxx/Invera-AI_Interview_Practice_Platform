@@ -44,7 +44,7 @@ export function AdminRedeemCodes() {
     return language === 'vi'
       ? {
           title: 'Redeem code',
-          subtitle: 'Sinh mã UUID cho Basic, Pro hoặc Premium. Mỗi mã chỉ dùng được một lần và có thể hết hạn theo thời gian.',
+          subtitle: 'Sinh mã UUID cho Basic hoặc Pro. Mỗi mã chỉ dùng được một lần và có thể hết hạn theo thời gian.',
           generatorTitle: 'Tạo redeem code',
           generatorDescription: 'Chọn gói, chọn thời hạn rồi bấm generate. Code mới sẽ xuất hiện ngay bên dưới.',
           planLabel: 'Chọn gói',
@@ -67,7 +67,7 @@ export function AdminRedeemCodes() {
         }
       : {
           title: 'Redeem Codes',
-          subtitle: 'Generate UUID codes for Basic, Pro, or Premium. Each code can only be redeemed once and can expire over time.',
+          subtitle: 'Generate UUID codes for Basic or Pro. Each code can only be redeemed once and can expire over time.',
           generatorTitle: 'Generate redeem code',
           generatorDescription: 'Pick a plan, choose an expiry rule, then generate. The new code will appear below immediately.',
           planLabel: 'Choose plan',
@@ -181,7 +181,7 @@ export function AdminRedeemCodes() {
             <div className="space-y-3">
               <div className="text-sm font-medium">{copy.planLabel}</div>
               <div className="grid grid-cols-3 gap-2">
-                {(['basic', 'pro', 'premium'] as PlanTier[]).map((tier) => (
+                {(['basic', 'pro'] as PlanTier[]).map((tier) => (
                   <Button
                     key={tier}
                     variant={planTier === tier ? 'default' : 'outline'}

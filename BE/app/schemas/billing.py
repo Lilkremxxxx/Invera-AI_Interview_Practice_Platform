@@ -12,7 +12,8 @@ BillingPeriod = Literal["month", "year"]
 
 
 class CheckoutRequest(BaseModel):
-    plan_tier: Literal["basic", "pro", "premium"]
+    # Premium is no longer sold. Everything else still knows it, for past orders and for accounts that have it.
+    plan_tier: Literal["basic", "pro"]
     billing_period: BillingPeriod
 
 

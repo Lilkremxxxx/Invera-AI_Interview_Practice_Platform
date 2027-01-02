@@ -5,6 +5,7 @@ import { InterviewerOrb } from '@/components/orb/InterviewerOrb';
 import { Button } from '@/components/ui/button';
 import { getLocalizedQuestionCategory, getLocalizedQuestionText, type QuestionOut } from '@/lib/api';
 import { motionTokens, shouldAnimate, usePrefersReducedMotion } from '@/lib/motion';
+import type { SpeechModelState } from '@/lib/speech/on-device';
 import { cn } from '@/lib/utils';
 import { formatCountdown, type RoomCopy, type RoomLanguage } from './copy';
 import { createMicLevel } from './mic-level';
@@ -23,6 +24,7 @@ interface RoomStageProps {
   sessionLanguage: RoomLanguage;
   isLastMinute: boolean;
   capture: Pick<SpeechCapture, 'recordingSecondsLeft' | 'streamRef' | 'uploads' | 'start' | 'stop'>;
+  speechModel: SpeechModelState;
   onStartCamera: () => void;
   onNext: () => void;
   /** The camera preview, in camera sessions. */
@@ -33,7 +35,7 @@ const RECORDING_ENDS_SOON_SECONDS = 10;
 const primaryButton = 'w-full sm:w-auto sm:min-w-64';
 
 export function RoomStage({
-  copy, sessionId, phase, mode, question, questionNumber, isLast, sessionLanguage, isLastMinute, capture,
+  copy, sessionId, phase, mode, question, questionNumber, isLast, sessionLanguage, isLastMinute, capture, speechModel,
   onStartCamera, onNext, preview,
 }: RoomStageProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -136,6 +138,11 @@ export function RoomStage({
           </p>
         )}
         {hasCamera && phase === 'ready' && <p className="mx-auto mt-3 max-w-xl text-pretty text-sm">{copy.cameraNote}</p>}
+        <p className="mx-auto mt-3 max-w-xl text-pretty text-sm tabular-nums">
+          {speechModel.status === 'loading' && `${copy.speechLoading} ${speechModel.percent}%`}
+          {speechModel.status === 'ready' && copy.speechReady}
+          {speechModel.status === 'off' && copy.speechOff}
+        </p>
         <UploadList copy={copy} uploads={capture.uploads} />
       </div>
 

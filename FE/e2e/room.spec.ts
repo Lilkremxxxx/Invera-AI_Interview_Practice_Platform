@@ -68,7 +68,7 @@ test("interview room, camera: no Vietnamese in English", async ({ page, api }) =
 test("interview room, camera: models that never arrive do not keep the answer from being recorded", async ({ page, api }) => {
   test.slow();
   api.sessions = [unfinished("room", "camera")];
-  await page.route(/\.(task|wasm)$/, () => {});
+  await page.route(/\.(task|wasm|bin)$/, () => {});
   await page.goto("/app/interview/room");
 
   const record = page.getByRole("button", { name: "Ghi âm" });

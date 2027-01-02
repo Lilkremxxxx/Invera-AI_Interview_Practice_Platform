@@ -54,6 +54,7 @@ class MockApi {
     const session = this.session(id);
     if (method === "GET" && !action) return session ?? null;
     if (method === "POST" && ["stt", "answer-video"].includes(action)) return { text: "Đang xử lý..." };
+    if (method === "POST" && action === "answers") return { id: "new", feedback: "PENDING" };
     if (method === "PUT" && action === "complete" && session) return summary(Object.assign(session, { status: "COMPLETED" }));
     return undefined;
   }

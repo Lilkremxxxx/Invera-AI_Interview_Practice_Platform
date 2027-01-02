@@ -36,15 +36,15 @@ const About = () => {
     todayItems: vi
       ? [
           'Luyện phỏng vấn bằng tiếng Việt hoặc tiếng Anh, có camera và micro',
-          'Chuyển giọng nói thành chữ trên máy chủ của Invera',
+          'Chuyển giọng nói thành chữ ngay trên máy của bạn',
           'Điểm, nhận xét và tiến độ qua các buổi luyện',
-          'Phỏng vấn trực tiếp với giọng nói AI và xuất PDF, DOCX ở gói Pro và Premium',
+          'Phỏng vấn trực tiếp với giọng nói AI và xuất PDF, DOCX ở gói Pro',
         ]
       : [
           'Interview practice in Vietnamese or English, with a camera and a microphone',
-          'Speech turned into text on the Invera server',
+          'Speech turned into text on your own device',
           'Scores, comments and progress across your sessions',
-          'Live interviews with an AI voice, and PDF and DOCX export, on Pro and Premium',
+          'Live interviews with an AI voice, and PDF and DOCX export, on Pro',
         ],
   };
 

@@ -1,8 +1,11 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { sessionsApi } from "@/lib/api";
 import { uploadAudioAnswer, uploadCameraAnswer } from "@/pages/interview-room/answer-upload";
 import { formatCountdown } from "@/pages/interview-room/copy";
+
+const speech = vi.hoisted(() => ({ recogniseOnDevice: vi.fn() }));
+vi.mock("@/lib/speech/on-device", () => speech);
 
 describe("formatCountdown", () => {
   it.each([[0, "00:00"], [59, "00:59"], [61, "01:01"], [300, "05:00"]])("formats %i as %s", (seconds, expected) => {
@@ -29,11 +32,54 @@ describe("answer upload", () => {
     };
   };
 
+  // Most tests are about the recording, which is what a device without speech recognition sends.
+  beforeEach(() => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    speech.recogniseOnDevice.mockRejectedValue(new Error("off"));
+  });
+
   afterEach(() => {
     vi.useRealTimers();
     vi.clearAllMocks();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it.each([["camera", telemetry], ["microphone", undefined]])("posts only the words of a %s answer once the device has recognised them", async (_, numbers) => {
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    speech.recogniseOnDevice.mockResolvedValue("Em dùng React.");
+
+    await (numbers ? uploadCameraAnswer(recording, numbers, feedback) : uploadAudioAnswer(recording, feedback));
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toMatch(/\/sessions\/s1\/answers$/);
+    expect(JSON.parse(init.body as string)).toEqual({
+      question_id: 7, answer_text: "Em dùng React.", spoken_language: "vi", ...(numbers && { telemetry_data: numbers }),
+    });
+  });
+
+  it("posts the recording when the device heard no words in it", async () => {
+    const request = captureRequest();
+    speech.recogniseOnDevice.mockResolvedValue(" ");
+
+    await uploadAudioAnswer(recording, feedback);
+
+    expect(request().path).toBe("/sessions/s1/stt");
+  });
+
+  it("recognises the words once, however often the request is repeated", async () => {
+    vi.useFakeTimers();
+    speech.recogniseOnDevice.mockClear().mockResolvedValue("Em dùng React.");
+    const submit = vi.spyOn(sessionsApi, "submitAnswer").mockRejectedValueOnce(refusal(503)).mockResolvedValue({} as never);
+
+    const upload = uploadAudioAnswer(recording, feedback);
+    await vi.advanceTimersByTimeAsync(5_000);
+    await upload;
+
+    expect(submit).toHaveBeenCalledTimes(2);
+    expect(speech.recogniseOnDevice).toHaveBeenCalledTimes(1);
   });
 
   it("posts the audio of a camera answer with its telemetry", async () => {

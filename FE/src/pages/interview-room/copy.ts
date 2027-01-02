@@ -67,7 +67,16 @@ export const getRoomCopy = (language: RoomLanguage) => {
     submitError: vi ? 'Lỗi nộp bài' : 'Unable to submit answer',
     completeError: vi ? 'Không thể hoàn thành session.' : 'Unable to complete the session.',
     retry: vi ? 'Vui lòng thử lại.' : 'Please try again.',
-    uploadSending: vi ? 'đang gửi câu trả lời' : 'sending your answer',
+    speechLoading: vi
+      ? 'Đang tải bộ nhận dạng giọng nói về máy, chỉ tải một lần. Bạn cứ trả lời bình thường.'
+      : 'Downloading speech recognition to this device, once only. You can answer as usual.',
+    speechReady: vi
+      ? 'Giọng nói được chuyển thành chữ ngay trên máy này. Bản ghi âm chỉ được gửi đi khi máy không nghe ra.'
+      : 'Your speech is turned into text on this device. The recording is sent only when this device cannot make out the words.',
+    speechOff: vi
+      ? 'Máy này không chạy được nhận dạng giọng nói, nên bản ghi âm được gửi tới máy chủ để chuyển thành chữ.'
+      : 'This device cannot run speech recognition, so the recording is sent to the server to be turned into text.',
+    uploadSending: vi ? 'đang xử lý và gửi câu trả lời' : 'processing and sending your answer',
     uploadRetrying: vi ? 'chưa gửi được câu trả lời' : 'answer not sent yet',
     uploadRetryingBody: vi
       ? 'Đang tự động gửi lại. Vui lòng giữ trang này mở.'

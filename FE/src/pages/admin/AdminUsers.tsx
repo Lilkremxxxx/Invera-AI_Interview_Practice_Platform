@@ -426,7 +426,7 @@ export default function AdminUsers() {
                             <option value="free_trial">Free</option>
                             <option value="basic">Basic</option>
                             <option value="pro">Pro</option>
-                            <option value="premium">Premium</option>
+                            {managedUser.plan_tier === 'premium' && <option value="premium">Premium</option>}
                           </select>
                           <select
                             className="h-10 rounded-md border border-input bg-background px-3 text-sm w-full lg:w-28"

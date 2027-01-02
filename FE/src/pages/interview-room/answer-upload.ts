@@ -1,6 +1,7 @@
 import { toAudioFile } from '@/components/interview/telemetry/audio-recording';
 import type { TelemetryData } from '@/components/interview/telemetry/types';
 import { sessionsApi } from '@/lib/api';
+import { recogniseOnDevice } from '@/lib/speech/on-device';
 import type { RoomLanguage } from './copy';
 
 interface AnswerRecording {
@@ -43,27 +44,38 @@ const deliver = (send: () => Promise<unknown>, { onRetry, onFailed }: UploadFeed
     onFailed(error);
   });
 
-const toAnswerFile = ({ sessionId, questionId, blob }: AnswerRecording) =>
-  toAudioFile(blob, `session-${sessionId}-${questionId}`);
-
 /**
- * Sends the audio of a camera answer with its telemetry. Never rejects.
- * The "answer-video" endpoint takes audio too, and is the only one that stores telemetry.
+ * Turns a recording into the request that hands the answer in: its words when this device can recognise them,
+ * otherwise the audio. Recognising happens here, once, and not again when the request is repeated.
  */
-export const uploadCameraAnswer = (recording: AnswerRecording, telemetry: TelemetryData, feedback: UploadFeedback) =>
-  deliver(() => sessionsApi.submitVideoAnswer(
-    recording.sessionId,
-    toAnswerFile(recording),
-    telemetry,
-    recording.language,
-    recording.questionId,
-  ), feedback);
+export async function prepareAnswer(
+  { sessionId, questionId, language, blob }: AnswerRecording,
+  telemetry?: TelemetryData,
+): Promise<() => Promise<unknown>> {
+  const text = await recogniseOnDevice(blob, language).catch((error) => {
+    console.warn('Sending the recording instead of its text:', error);
+    return '';
+  });
+  if (text.trim()) {
+    return () => sessionsApi.submitAnswer(sessionId, {
+      question_id: questionId,
+      answer_text: text,
+      telemetry_data: telemetry,
+      spoken_language: language,
+    });
+  }
 
-/** Sends a microphone answer. Never rejects. */
-export const uploadAudioAnswer = (recording: AnswerRecording, feedback: UploadFeedback) =>
-  deliver(() => sessionsApi.transcribeAnswer(
-    recording.sessionId,
-    toAnswerFile(recording),
-    recording.language,
-    recording.questionId,
-  ), feedback);
+  const file = toAudioFile(blob, `session-${sessionId}-${questionId}`);
+  // The "answer-video" endpoint takes audio too, and is the only one of the two that stores telemetry.
+  return telemetry
+    ? () => sessionsApi.submitVideoAnswer(sessionId, file, telemetry, language, questionId)
+    : () => sessionsApi.transcribeAnswer(sessionId, file, language, questionId);
+}
+
+/** Hands in a camera answer with its telemetry. Never rejects. */
+export const uploadCameraAnswer = async (recording: AnswerRecording, telemetry: TelemetryData, feedback: UploadFeedback) =>
+  deliver(await prepareAnswer(recording, telemetry), feedback);
+
+/** Hands in a microphone answer. Never rejects. */
+export const uploadAudioAnswer = async (recording: AnswerRecording, feedback: UploadFeedback) =>
+  deliver(await prepareAnswer(recording), feedback);

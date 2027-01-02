@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
 import { verifyModels } from "./pinned-models";
+import { fetchSpeechModels } from "./speech-models";
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
@@ -16,6 +17,7 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
     { name: "pinned-models", buildStart: () => verifyModels() },
+    { name: "speech-models", apply: "build" as const, buildStart: () => fetchSpeechModels() },
     mode === "development" && componentTagger(),
   ].filter(Boolean),
   resolve: {

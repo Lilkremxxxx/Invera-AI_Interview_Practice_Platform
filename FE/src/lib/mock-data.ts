@@ -168,13 +168,5 @@ export const pricingPlans = [
     sessionsPerMonth: 8,
     popular: true,
   },
-  {
-    id: 'premium',
-    name: 'Premium',
-    priceMonth: 299000,
-    priceYear: 2799000,
-    sessionsPerMonth: 12,
-    popular: false,
-  },
 ];
 

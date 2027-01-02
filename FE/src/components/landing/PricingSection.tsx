@@ -16,7 +16,7 @@ export const PricingSection = () => {
       <div className="container mx-auto px-4 sm:px-6 lg:px-8">
       <h2 className="font-display text-4xl font-bold tracking-[-0.025em] text-foreground lg:text-6xl">{copy.pricing}</h2>
       <p className="mt-3 text-muted-foreground">{copy.pricingBody}</p>
-      <ul className="mt-12 grid gap-x-10 gap-y-14 sm:grid-cols-2 lg:grid-cols-4">
+      <ul className="mt-12 grid gap-x-10 gap-y-14 md:grid-cols-3">
         {pricingPlans.map((plan) => (
           <li key={plan.id}>
             {/* One bar for each session. */}

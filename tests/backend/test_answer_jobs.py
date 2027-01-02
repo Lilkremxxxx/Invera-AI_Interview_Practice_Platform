@@ -248,6 +248,37 @@ def test_a_text_answer_is_scored_from_the_stored_text_without_a_follow_up(db, se
     assert (services["stt"], services["follow_up"]) == (0, 0)
 
 
+def test_words_recognised_in_the_browser_are_treated_like_a_recording(client, db, services, monkeypatch):
+    async def cleanup(*, transcript, language, **kwargs):
+        return f"{transcript} ({language})"
+
+    monkeypatch.setattr(sessions, "_cleanup_transcript_for_question", cleanup)
+    telemetry = {"recordingDurationSec": 60, "speakingPace": 1}
+
+    response = client.post(
+        f"/api/sessions/{SESSION_ID}/answers",
+        json={"question_id": 1, "answer_text": "em dùng reac", "spoken_language": "vi", "telemetry_data": telemetry},
+    )
+    [answer_id] = db.answers
+    _run(db, answer_id)
+
+    answer = db.answers[answer_id]
+    assert response.status_code == 200
+    assert (answer["answer_text"], answer["feedback"]) == ("em dùng reac (vi)", "Good")
+    assert json.loads(answer["telemetry_data"])["speakingPace"] == 4
+    assert (services["stt"], services["follow_up"]) == (0, 1)
+    assert services["score"][0].preferred_language == "vi" and services["score"][0].force_language
+
+
+def test_written_answers_count_towards_the_limit_per_user(client, db, monkeypatch):
+    monkeypatch.setattr(sessions, "STT_UPLOADS_PER_USER", 2)
+
+    assert [_post_voice(client).status_code, _post_text(client).status_code] == [200, 200]
+    blocked = _post_text(client, "one more")
+
+    assert blocked.status_code == 429 and int(blocked.headers["Retry-After"]) > 0
+
+
 def test_a_rerun_after_the_score_was_stored_only_adds_the_missing_follow_up(db, services):
     answer_id = _add_recording(db, answer={"feedback": "Good", "score": 7.0, "answer_text": "kept", "score_source": "fallback"})
 

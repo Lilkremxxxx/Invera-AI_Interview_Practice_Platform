@@ -9,7 +9,7 @@ import { pricingPlanContent } from '@/lib/pricing-content';
 
 type PricingLanguage = 'vi' | 'en';
 type BillingPeriod = 'month' | 'year';
-type PricingPlanId = 'free' | 'basic' | 'pro' | 'premium';
+type PricingPlanId = 'free' | 'basic' | 'pro';
 
 type PricingComparisonSheetProps = {
   language: PricingLanguage;
@@ -37,7 +37,6 @@ const comparisonRows: ComparisonRow[] = [
       free: { vi: '0đ', en: '0đ' },
       basic: { vi: '99.000đ', en: '99,000 VND' },
       pro: { vi: '199.000đ', en: '199,000 VND' },
-      premium: { vi: '299.000đ', en: '299,000 VND' },
     },
     emphasized: true,
   },
@@ -48,7 +47,6 @@ const comparisonRows: ComparisonRow[] = [
       free: { vi: '1 phiên, một lần', en: '1 session, once' },
       basic: { vi: '5 phiên', en: '5 sessions' },
       pro: { vi: '8 phiên', en: '8 sessions' },
-      premium: { vi: '12 phiên', en: '12 sessions' },
     },
   },
   {
@@ -58,7 +56,6 @@ const comparisonRows: ComparisonRow[] = [
       free: { vi: '35.000đ/phiên', en: '35,000 VND/session' },
       basic: { vi: '35.000đ/phiên', en: '35,000 VND/session' },
       pro: { vi: '30.000đ/phiên', en: '30,000 VND/session' },
-      premium: { vi: '28.000đ/phiên', en: '28,000 VND/session' },
     },
   },
   {
@@ -68,7 +65,6 @@ const comparisonRows: ComparisonRow[] = [
       free: { vi: '✓', en: '✓' },
       basic: { vi: '✓', en: '✓' },
       pro: { vi: '✓', en: '✓' },
-      premium: { vi: '✓', en: '✓' },
     },
   },
   {
@@ -78,7 +74,6 @@ const comparisonRows: ComparisonRow[] = [
       free: { vi: '✓', en: '✓' },
       basic: { vi: '✓', en: '✓' },
       pro: { vi: '✓', en: '✓' },
-      premium: { vi: '✓', en: '✓' },
     },
   },
   {
@@ -88,7 +83,6 @@ const comparisonRows: ComparisonRow[] = [
       free: { vi: '✓', en: '✓' },
       basic: { vi: '✓', en: '✓' },
       pro: { vi: '✓', en: '✓' },
-      premium: { vi: '✓', en: '✓' },
     },
   },
   {
@@ -98,7 +92,6 @@ const comparisonRows: ComparisonRow[] = [
       free: { vi: '✓', en: '✓' },
       basic: { vi: '✓', en: '✓' },
       pro: { vi: '✓', en: '✓' },
-      premium: { vi: '✓', en: '✓' },
     },
   },
   {
@@ -108,7 +101,6 @@ const comparisonRows: ComparisonRow[] = [
       free: { vi: '✓', en: '✓' },
       basic: { vi: '✓', en: '✓' },
       pro: { vi: '✓', en: '✓' },
-      premium: { vi: '✓', en: '✓' },
     },
   },
   {
@@ -118,7 +110,6 @@ const comparisonRows: ComparisonRow[] = [
       free: { vi: '—', en: '—' },
       basic: { vi: '✓', en: '✓' },
       pro: { vi: '✓', en: '✓' },
-      premium: { vi: '✓', en: '✓' },
     },
   },
   {
@@ -128,7 +119,6 @@ const comparisonRows: ComparisonRow[] = [
       free: { vi: '—', en: '—' },
       basic: { vi: '✓', en: '✓' },
       pro: { vi: '✓', en: '✓' },
-      premium: { vi: '✓', en: '✓' },
     },
   },
   {
@@ -138,7 +128,6 @@ const comparisonRows: ComparisonRow[] = [
       free: { vi: '—', en: '—' },
       basic: { vi: '—', en: '—' },
       pro: { vi: '✓', en: '✓' },
-      premium: { vi: '✓', en: '✓' },
     },
   },
   {
@@ -148,7 +137,6 @@ const comparisonRows: ComparisonRow[] = [
       free: { vi: '—', en: '—' },
       basic: { vi: '—', en: '—' },
       pro: { vi: '✓', en: '✓' },
-      premium: { vi: '✓', en: '✓' },
     },
   },
   {
@@ -158,7 +146,6 @@ const comparisonRows: ComparisonRow[] = [
       free: { vi: '—', en: '—' },
       basic: { vi: '—', en: '—' },
       pro: { vi: '✓', en: '✓' },
-      premium: { vi: '✓', en: '✓' },
     },
   },
 ];
@@ -167,7 +154,6 @@ const columnGlow: Record<PricingPlanId, string> = {
   free: 'bg-background',
   basic: '',
   pro: 'bg-muted',
-  premium: '',
 };
 
 export function PricingComparisonSheet({
@@ -200,10 +186,6 @@ export function PricingComparisonSheet({
           pro: {
             vi: billingPeriod === 'year' ? '1.799.000đ' : '199.000đ',
             en: billingPeriod === 'year' ? '1,799,000 VND' : '199,000 VND',
-          },
-          premium: {
-            vi: billingPeriod === 'year' ? '2.799.000đ' : '299.000đ',
-            en: billingPeriod === 'year' ? '2,799,000 VND' : '299,000 VND',
           },
         },
       } as ComparisonRow;
@@ -360,7 +342,7 @@ export function PricingComparisonSheet({
       </div>
 
       <div className="hidden overflow-x-auto md:block">
-        <table className="min-w-[980px] w-full border-separate border-spacing-0">
+        <table className="min-w-[780px] w-full border-separate border-spacing-0">
           <thead>
             <tr className="bg-muted/60">
               <th className="sticky left-0 z-20 w-[280px] border-b border-border bg-muted/95 px-5 py-4 text-left text-sm font-semibold uppercase tracking-[0.18em] text-muted-foreground backdrop-blur">

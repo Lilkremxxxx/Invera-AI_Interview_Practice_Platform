@@ -18,7 +18,7 @@ describe("PricingComparisonSheet", () => {
     expect(screen.getAllByText("Free").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Basic").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Pro").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Premium").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Premium")).toBeNull();
     expect(screen.getAllByText("Price / month").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Sessions every 30 days").length).toBeGreaterThan(0);
     expect(screen.getAllByRole("button", { name: /choose pro/i }).length).toBeGreaterThan(0);
@@ -37,7 +37,7 @@ describe("PricingComparisonSheet", () => {
     expect(screen.queryByText("Free")).toBeNull();
     expect(screen.getAllByText("Basic").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Pro").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Premium").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Premium")).toBeNull();
   });
 
   it.each(["vi", "en"] as const)("sells only what the backend provides (%s)", (language) => {
@@ -52,7 +52,13 @@ describe("PricingComparisonSheet", () => {
       unmount();
       return text;
     };
-    expect(prices("month")).toContain("35,000 VND/session35,000 VND/session30,000 VND/session28,000 VND/session");
+    expect(prices("month")).toContain("35,000 VND/session35,000 VND/session30,000 VND/session");
     expect(prices("year")).toBe(prices("month"));
+  });
+
+  it("still opens for an account that holds Premium, which is no longer sold", () => {
+    render(<PricingComparisonSheet language="en" mode="upgrade" currentPlanTier={"premium" as never} billingPeriod="month" onSelectPlan={() => undefined} />);
+    expect(screen.getAllByText("Pro").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Premium")).toBeNull();
   });
 });
