@@ -26,7 +26,7 @@ for (const [mode, upload] of Object.entries(uploads)) {
 
     await expect(page).toHaveURL("/app/sessions");
     expect(api.calls).toEqual([upload, upload, "PUT /sessions/room/complete"]);
-    await expect(page.getByRole("main").getByRole("link", { name: /Frontend Developer/ })).toContainText("Hoàn thành");
+    await expect(page.getByRole("main").getByRole("link", { name: /Lập trình viên Frontend/ })).toContainText("Hoàn thành");
   });
 }
 

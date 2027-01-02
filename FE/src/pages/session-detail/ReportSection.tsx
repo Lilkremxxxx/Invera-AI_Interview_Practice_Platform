@@ -12,7 +12,7 @@ export function ReportSection({ session, copy }: { session: SessionDetail; copy:
   const planLink = session.evaluation_report && session.practice_plan && (
     <Link
       to={`/app/plan?session_id=${session.id}`}
-      className="inline-flex min-h-11 items-center gap-1 rounded-md font-medium text-teal-800 underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-accent"
+      className="inline-flex min-h-11 items-center gap-1 rounded-md font-medium text-foreground underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {copy.viewPlan}
       <ChevronRight className="h-4 w-4" aria-hidden />

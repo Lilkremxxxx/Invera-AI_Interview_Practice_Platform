@@ -1,73 +1,43 @@
-import { RotateCcw } from 'lucide-react';
-import { useState, type CSSProperties } from 'react';
-
 import { useLanguage } from '@/contexts/LanguageContext';
 import { locateQuote } from '@/lib/quote';
 import { getLandingCopy } from './copy';
 import { PrimaryCta } from './PrimaryCta';
-import { SampleTag } from './SampleTag';
-import { SpokenAnswer } from './SpokenAnswer';
 
+/** One detail of a review, seen from very close: the sentence and the score it earned. The section below shows the whole answer. */
 export const HeroSection = () => {
   const { language } = useLanguage();
   const copy = getLandingCopy(language);
-  const [plays, setPlays] = useState(0);
-  const quote = locateQuote(copy.quote, copy.answer);
-  const timing = {
-    '--words': copy.answer.split(' ').length,
-    '--quote-start': copy.answer.slice(0, quote?.[0] ?? 0).split(' ').length - 1,
-  } as CSSProperties;
+  const [start, end] = locateQuote(copy.quote, copy.answer)!;
 
   return (
-    // The last stripe of the section has the colour of the next one, so the panel hangs over the edge.
-    <section className="bg-[linear-gradient(to_bottom,hsl(172_66%_45%)_calc(100%-7rem),hsl(var(--background))_calc(100%-7rem))] pt-24 text-sidebar lg:pt-28">
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-        {/* No entrance animation here: this text is the largest paint of the page. */}
-        <div className="grid items-end gap-x-12 gap-y-6 lg:grid-cols-[1fr_23rem]">
-          <h1 className="text-balance font-display text-[clamp(2.75rem,7vw,6.5rem)] font-extrabold leading-[1.08] tracking-[-0.03em] [font-stretch:112%]">
-            {copy.headline}
-          </h1>
-          <div className="lg:pb-3">
-            <p className="mb-6 max-w-xl text-pretty text-lg leading-7">{copy.lead}</p>
-            <PrimaryCta />
-          </div>
+    <section className="pt-28 text-foreground lg:pt-36">
+      {/* No entrance animation here: this text is the largest paint of the page. */}
+      <div className="container mx-auto px-4 text-center sm:px-6 lg:px-8">
+        <h1 className="mx-auto max-w-5xl text-balance font-display text-[clamp(2.5rem,6vw,5.5rem)] font-bold leading-[1.08] tracking-[-0.03em]">
+          {copy.headline}
+        </h1>
+        <p className="mx-auto mt-6 max-w-2xl text-pretty text-lg leading-8 text-muted-foreground">{copy.lead}</p>
+        <div className="mt-8">
+          <PrimaryCta />
         </div>
-
-        <figure aria-label={copy.room} className="mt-10 rounded-3xl bg-sidebar p-5 text-sidebar-foreground sm:p-8 lg:mt-12 lg:p-10">
-          <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-3">
-            <p className="max-w-3xl text-pretty text-lg leading-7 sm:pt-2">
-              <span className="mr-3 tabular-nums text-accent">{copy.roomProgress}</span>
-              {copy.roomQuestion}
-            </p>
-            <div className="-mr-3 flex items-center gap-2">
-              <SampleTag>{copy.sample}</SampleTag>
-              <button
-                type="button"
-                onClick={() => setPlays(plays + 1)}
-                className="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marker motion-reduce:hidden"
-              >
-                <RotateCcw className="h-4 w-4" aria-hidden />
-                {copy.replay}
-              </button>
-            </div>
-          </div>
-
-          <div key={`${language}-${plays}`} style={timing}>
-            <div className="my-6 lg:my-7">
-              <SpokenAnswer text={copy.answer} quote={quote} />
-            </div>
-            <div className="landing-score flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
-              <p className="max-w-lg text-pretty leading-7">{copy.criterionComment}</p>
-              <p className="flex items-baseline gap-3">
-                <span className="text-sm">{copy.roomScore}</span>
-                <strong className="font-display text-5xl font-extrabold leading-none tracking-tight text-marker [font-stretch:112%]">
-                  6.5<span className="text-2xl">/10</span>
-                </strong>
-              </p>
-            </div>
-          </div>
-        </figure>
       </div>
+
+      <figure aria-label={copy.room} className="mx-4 mt-14 overflow-hidden rounded-[1.75rem] bg-secondary pb-12 pt-10 text-center sm:mx-6 lg:mx-8 lg:mt-20 lg:pb-20 lg:pt-16">
+        <figcaption className="px-4 text-pretty text-muted-foreground">{copy.sample}. {copy.roomQuestion}</figcaption>
+        <div className="mt-8 font-display font-semibold leading-[1.3] tracking-tight text-[clamp(2rem,10.5vw,4rem)] sm:text-[min(4.6vw,5.5rem)]">
+          {/* The end of the sentence before, cut off by the edge of the screen. */}
+          <p aria-hidden className="flex justify-center whitespace-nowrap text-foreground/50">{copy.answer.slice(0, start).trim().split(' ').slice(-9).join(' ')}</p>
+          <p className="px-2 sm:whitespace-nowrap">
+            <span className="box-decoration-clone bg-marker px-[0.15em] text-ink">{copy.answer.slice(start, end)}.</span>
+          </p>
+        </div>
+        <p className="mt-8 flex flex-wrap items-baseline justify-center gap-x-4 px-4">
+          <span className="text-muted-foreground">{copy.roomScore}</span>
+          <strong className="font-display text-6xl font-semibold leading-none tracking-tight lg:text-7xl">
+            6.5<span className="text-3xl text-muted-foreground">/10</span>
+          </strong>
+        </p>
+      </figure>
     </section>
   );
 };

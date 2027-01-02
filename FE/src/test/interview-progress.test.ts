@@ -4,7 +4,6 @@ import {
   buildTelemetryAnswerReplay,
   buildTelemetryImprovementSummary,
   buildTelemetryProgressSeries,
-  buildTelemetrySessionSeries,
 } from "../lib/interview-progress";
 
 describe("interview progress telemetry helpers", () => {
@@ -89,7 +88,7 @@ describe("interview progress telemetry helpers", () => {
   });
 
   it("keeps a missing score null and a real zero 0", () => {
-    const session = (id: string, avg_score: number | null, answers: Parameters<typeof buildTelemetrySessionSeries>[0][number]["answers"]) => ({
+    const session = (id: string, avg_score: number | null, answers: NonNullable<Parameters<typeof buildTelemetryAnswerReplay>[0]>["answers"]) => ({
       session_id: id,
       created_at: "2026-06-10T00:00:00Z",
       avg_score,
@@ -97,7 +96,6 @@ describe("interview progress telemetry helpers", () => {
       answers,
     });
 
-    expect(buildTelemetrySessionSeries([session("real-zero", 0, []), session("none", null, [])]).map((point) => point.avgScore)).toEqual([null, 0]);
     expect(
       buildTelemetryAnswerReplay(session("s", null, [
         { label: "Q1", question_id: 1, score: 0, score_source: "error" },
@@ -105,72 +103,6 @@ describe("interview progress telemetry helpers", () => {
         { label: "Q3", question_id: 3, score: 0, score_source: "guard" },
       ])).map((point) => point.score),
     ).toEqual([null, null, 0]);
-  });
-
-  it("builds a session-level telemetry trend series", () => {
-    const series = buildTelemetrySessionSeries([
-      {
-        session_id: "session-1",
-        created_at: "2026-06-10T00:00:00Z",
-        avg_score: 7.2,
-        summary: {
-          gaze: 62,
-          posture: 70,
-          wpm: 118,
-          fillers: 6,
-          confidence: 74,
-          blink: 4,
-          tension: 18,
-          answer_count: 2,
-        },
-        answers: [],
-      },
-      {
-        session_id: "session-2",
-        created_at: "2026-06-12T00:00:00Z",
-        avg_score: 8.1,
-        summary: {
-          gaze: 74,
-          posture: 80,
-          wpm: 110,
-          fillers: 4,
-          confidence: 83,
-          blink: 3,
-          tension: 12,
-          answer_count: 2,
-        },
-        answers: [],
-      },
-    ]);
-
-    expect(series).toEqual([
-      {
-        sessionId: "session-2",
-        label: "12/06",
-        avgScore: 8.1,
-        gaze: 74,
-        posture: 80,
-        wpm: 110,
-        confidence: 83,
-        fillers: 4,
-        blink: 3,
-        tension: 12,
-        answerCount: 2,
-      },
-      {
-        sessionId: "session-1",
-        label: "10/06",
-        avgScore: 7.2,
-        gaze: 62,
-        posture: 70,
-        wpm: 118,
-        confidence: 74,
-        fillers: 6,
-        blink: 4,
-        tension: 18,
-        answerCount: 2,
-      },
-    ]);
   });
 
   it("builds an answer replay series including follow-up points", () => {

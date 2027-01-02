@@ -96,16 +96,6 @@ export const test = base.extend<{ api: MockApi }>({
   }, { auto: true }],
 });
 
-// Open design decision (owner): dark or light text on teal. Until then white on these two teals, --accent and teal-500,
-// is the one contrast failure let through, and only on the elements with these texts.
-const TEAL = ["#27beaa", "#14b8a6"];
-const WHITE_ON_TEAL = [
-  "Đăng nhập", "Tạo tài khoản", // the submit buttons of both forms
-  "Bảng điều khiển", "Phiên mới", "Phiên", // the current page in the navigation
-  "Tạo phiên mới", "30 ngày", // the main link and the chosen period on the dashboard
-  "5", "Khó", "Bắt đầu phỏng vấn", // the chosen options and the start buttons of a new session
-];
-
 /** Problems at WCAG 2.2 level A and AA, one line per element. */
 export async function axeProblems(page: Page, scope = "html") {
   const { violations } = await new AxeBuilder({ page })
@@ -116,10 +106,7 @@ export async function axeProblems(page: Page, scope = "html") {
   for (const { id, nodes } of violations) {
     for (const { target, any, all, none } of nodes) {
       const element = target.join(" ");
-      const colors = any[0]?.data as { fgColor?: string; bgColor?: string } | undefined;
-      const isOpenDecision = id === "color-contrast" && colors?.fgColor === "#ffffff" && TEAL.includes(colors.bgColor ?? "")
-        && WHITE_ON_TEAL.includes((await page.locator(element).innerText()).trim());
-      if (!isOpenDecision) problems.push(`${id}: ${element}: ${[...any, ...all, ...none].map(({ message }) => message).join(" ")}`);
+      problems.push(`${id}: ${element}: ${[...any, ...all, ...none].map(({ message }) => message).join(" ")}`);
     }
   }
   return problems;

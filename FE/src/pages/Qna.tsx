@@ -351,7 +351,7 @@ export default function Qna() {
           <div className="border-b border-border/70 px-5 py-4 md:px-6">
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-3">
-                <div className="rounded-xl bg-cyan-500/10 p-2 text-cyan-600 dark:text-cyan-400">
+                <div className="rounded-xl bg-foreground/[0.07] p-2 text-foreground">
                   <Sparkles className="h-5 w-5" />
                 </div>
                 <div>
@@ -361,7 +361,7 @@ export default function Qna() {
                   </p>
                 </div>
               </div>
-              <Badge variant="secondary" className="rounded-full px-3 py-1 font-semibold bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border border-cyan-500/20">
+              <Badge variant="secondary" className="rounded-full px-3 py-1 font-semibold bg-foreground/[0.07] text-foreground border border-border">
                 {coachBadgeLabel}
               </Badge>
             </div>
@@ -378,12 +378,12 @@ export default function Qna() {
             ) : !canUseQna ? (
               <div className="flex h-full min-h-[360px] items-center justify-center">
                 <div className="max-w-md w-full rounded-[28px] border border-dashed border-border bg-card/50 px-6 py-8 text-center shadow-sm">
-                  <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-cyan-500/10 text-cyan-600 dark:text-cyan-400">
+                  <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-foreground/[0.07] text-foreground">
                     <MessageSquareText className="h-6 w-6" />
                   </div>
                   <h3 className="text-lg font-bold text-foreground">{text.lockedTitle}</h3>
                   <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{text.lockedBody}</p>
-                  <Button asChild className="mt-5 rounded-full px-6 bg-cyan-600 hover:bg-cyan-700 text-white transition-all shadow-md shadow-cyan-600/25">
+                  <Button asChild className="mt-5 rounded-full px-6 bg-primary text-primary-foreground hover:bg-primary/85 transition-all">
                     <Link to="/app/upgrade">{text.unlockNow}</Link>
                   </Button>
                 </div>
@@ -394,7 +394,7 @@ export default function Qna() {
                 <div className="w-full px-4 text-center space-y-6">
                   {/* Hero Header */}
                   <div className="space-y-3">
-                    <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-[22px] bg-gradient-to-br from-cyan-500 to-blue-600 text-white shadow-lg shadow-cyan-500/25">
+                    <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-[22px] bg-primary text-primary-foreground">
                       <Sparkles className="h-7 w-7" />
                     </div>
                     <h3 className="text-2xl sm:text-3xl font-extrabold tracking-tight bg-gradient-to-r from-foreground to-foreground/80 bg-clip-text text-transparent">
@@ -408,7 +408,7 @@ export default function Qna() {
                   {/* Rubric Details Panel */}
                   <div className="rounded-[24px] border border-border bg-card/60 p-5 text-left shadow-sm">
                     <div className="flex items-center gap-2 text-sm font-bold text-foreground mb-2">
-                      <MessageSquareText className="h-4.5 w-4.5 text-cyan-500" />
+                      <MessageSquareText className="h-4.5 w-4.5 text-foreground" />
                       <span>{text.panelTitle}</span>
                     </div>
                     <p className="text-sm leading-relaxed text-muted-foreground">{text.panelBody}</p>
@@ -429,13 +429,13 @@ export default function Qna() {
                               setMessage(item.prompt);
                               window.setTimeout(() => composerRef.current?.focus(), 0);
                             }}
-                            className="flex flex-col items-start text-left p-4 rounded-2xl border border-border bg-card hover:bg-muted/40 hover:border-cyan-500/40 transition-all duration-200 group relative shadow-sm"
+                            className="flex flex-col items-start text-left p-4 rounded-2xl border border-border bg-card hover:bg-muted/40 hover:border-foreground/40 transition-all duration-200 group relative shadow-sm"
                           >
                             <div className="flex items-center gap-2 mb-1.5">
-                              <div className="p-1.5 rounded-lg bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 group-hover:bg-cyan-500/20 transition-colors">
+                              <div className="p-1.5 rounded-lg bg-foreground/[0.07] text-foreground group-hover:bg-foreground/15 transition-colors">
                                 <IconComponent className="h-3.5 w-3.5" />
                               </div>
-                              <span className="text-xs sm:text-sm font-semibold text-foreground group-hover:text-cyan-600 dark:group-hover:text-cyan-400 transition-colors">
+                              <span className="text-xs sm:text-sm font-semibold text-foreground group-hover:text-foreground transition-colors">
                                 {item.title}
                               </span>
                             </div>
@@ -459,7 +459,7 @@ export default function Qna() {
                   >
                     {item.role === 'assistant' && (
                       <Avatar className="mt-1 hidden h-9 w-9 border border-border/70 sm:flex">
-                        <AvatarFallback className="bg-cyan-500/10 text-cyan-600 dark:text-cyan-400">
+                        <AvatarFallback className="bg-foreground/[0.07] text-foreground">
                           <Sparkles className="h-4.5 w-4.5" />
                         </AvatarFallback>
                       </Avatar>
@@ -488,7 +488,7 @@ export default function Qna() {
                           className={cn(
                             'rounded-[24px] border px-5 py-3.5 text-sm leading-relaxed shadow-sm whitespace-pre-wrap',
                             item.role === 'user'
-                              ? 'border-cyan-600 bg-cyan-600 text-white'
+                              ? 'border-primary bg-primary text-primary-foreground'
                               : 'border-border/80 bg-card text-foreground',
                           )}
                         >
@@ -507,7 +507,7 @@ export default function Qna() {
                               'mb-3 inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold',
                               item.role === 'user'
                                 ? 'bg-white/15 text-white'
-                                : 'bg-cyan-500/10 text-cyan-600 dark:text-cyan-400',
+                                : 'bg-foreground/[0.07] text-foreground',
                             )}>
                               <FileText className="h-3.5 w-3.5" />
                               <span>{item.attachment_name}</span>
@@ -530,13 +530,13 @@ export default function Qna() {
                 {sending && (
                   <div className="flex gap-3">
                     <Avatar className="mt-1 hidden h-9 w-9 border border-border/70 sm:flex">
-                      <AvatarFallback className="bg-cyan-500/10 text-cyan-600 dark:text-cyan-400">
+                      <AvatarFallback className="bg-foreground/[0.07] text-foreground">
                         <Sparkles className="h-4.5 w-4.5 animate-pulse" />
                       </AvatarFallback>
                     </Avatar>
                     <div className="w-full max-w-none rounded-[24px] border border-border/70 bg-card px-5 py-4 shadow-sm">
                       <div className="flex items-center gap-3 text-sm text-muted-foreground">
-                        <Loader2 className="h-4.5 w-4.5 animate-spin text-cyan-500" />
+                        <Loader2 className="h-4.5 w-4.5 animate-spin text-foreground" />
                         <span>{text.sending}</span>
                       </div>
                     </div>
@@ -549,11 +549,11 @@ export default function Qna() {
 
           {/* Composer Input Area */}
           <div className="border-t border-border bg-background/50 backdrop-blur-md px-4 py-4 md:px-6">
-            <div className="w-full space-y-3 rounded-[24px] border border-border bg-card shadow-lg p-3 transition-all duration-200 focus-within:border-cyan-500/40 focus-within:shadow-cyan-500/5">
+            <div className="w-full space-y-3 rounded-[24px] border border-border bg-card shadow-lg p-3 transition-all duration-200 focus-within:border-foreground/40">
               {quotedText && (
-                <div className="flex items-start justify-between gap-3 rounded-xl border border-cyan-500/20 bg-cyan-500/5 px-4 py-2.5">
+                <div className="flex items-start justify-between gap-3 rounded-xl border border-border bg-foreground/[0.04] px-4 py-2.5">
                   <div className="min-w-0 flex-1">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-cyan-600 dark:text-cyan-400">{text.quotePlaceholder}</p>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-foreground">{text.quotePlaceholder}</p>
                     <p className="mt-0.5 text-xs text-foreground/90 truncate">{quotedText}</p>
                   </div>
                   <Button
@@ -568,9 +568,9 @@ export default function Qna() {
               )}
 
               {docxFile && (
-                <div className="flex items-center justify-between gap-3 rounded-xl border border-cyan-500/20 bg-cyan-500/5 px-4 py-2.5">
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-foreground/[0.04] px-4 py-2.5">
                   <div className="flex items-center gap-2 min-w-0">
-                    <FileText className="h-4 w-4 text-cyan-500 shrink-0" />
+                    <FileText className="h-4 w-4 text-foreground shrink-0" />
                     <span className="text-xs font-semibold text-foreground/90 truncate">{docxFile.name}</span>
                   </div>
                   <Button
@@ -606,7 +606,7 @@ export default function Qna() {
                   <Button
                     type="button"
                     variant="outline"
-                    className="rounded-full h-8 px-4 text-xs font-semibold hover:border-cyan-500/30 hover:bg-cyan-500/5"
+                    className="rounded-full h-8 px-4 text-xs font-semibold hover:border-foreground/40 hover:bg-foreground/[0.04]"
                     disabled={!canUseQna}
                     onClick={() => fileInputRef.current?.click()}
                   >
@@ -618,7 +618,7 @@ export default function Qna() {
 
                 <Button
                   type="button"
-                  className="rounded-full h-9 px-5 text-xs font-bold bg-cyan-600 hover:bg-cyan-700 text-white shadow-md shadow-cyan-600/25 transition-all"
+                  className="rounded-full h-9 px-5 text-xs font-bold bg-primary text-primary-foreground hover:bg-primary/85 transition-all"
                   disabled={!canUseQna || !hasComposerPayload || sending}
                   onClick={handleSend}
                 >

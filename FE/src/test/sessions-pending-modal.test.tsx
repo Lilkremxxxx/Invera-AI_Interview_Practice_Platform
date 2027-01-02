@@ -48,11 +48,6 @@ vi.mock("../hooks/use-toast", () => ({
   useToast: () => ({ toast: vi.fn() }),
 }));
 
-vi.mock("../lib/mock-data", () => ({
-  roleLabelMap: {
-    frontend: { en: "Frontend", vi: "Frontend" },
-  },
-}));
 
 vi.mock("../lib/plans", () => ({
   canExportSessions: () => false,
