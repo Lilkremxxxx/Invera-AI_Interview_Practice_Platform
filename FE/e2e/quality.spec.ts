@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { axeProblems, expect, inEnglish, openMenu, settle, signOutButton, test, vietnameseText } from "./test";
+import { axeProblems, expect, inEnglish, openMenu, pictureChange, settle, signOutButton, test, vietnameseText } from "./test";
 
 interface Screen {
   name: string;
@@ -106,12 +106,13 @@ for (const { name, path, ready, signedOut, prepare } of screens) {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await open(page);
     expect(await moving(page)).toEqual([]);
-    // Two equal pictures, for what a canvas or a script moves. In a window as tall as the page, because a full-page
+    // Two pictures, for what a canvas or a script moves. In a window as tall as the page, because a full-page
     // screenshot resizes the window each time, and that alone changes the edges of some letters.
     const { width, height } = page.viewportSize()!;
     await page.setViewportSize({ width, height: Math.max(height, await page.evaluate(() => document.documentElement.scrollHeight)) });
     await settle(page);
-    expect((await page.screenshot()).equals(await page.screenshot()), "two screenshots are equal").toBe(true);
+    // Not zero: the browser can draw the edge of an icon a shade differently each time, which measured 2.9 in CI.
+    expect(await pictureChange(page), "change between two screenshots").toBeLessThan(6);
     expect(await hiddenText(page)).toEqual([]);
   });
 
