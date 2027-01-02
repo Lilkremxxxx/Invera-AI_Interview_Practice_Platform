@@ -8,8 +8,10 @@ export type SpeechLanguage = 'vi' | 'en';
 export type SpeechModelState = { status: 'loading'; percent: number } | { status: 'ready' } | { status: 'off' };
 
 const SAMPLE_RATE = 16_000;
-// From the end of a recording, and includes what is left of the download. Two minutes of speech take about 12 seconds on a laptop.
+// Two minutes of speech take about 12 seconds on a laptop.
 const ANSWER_LIMIT_MS = 90_000;
+// How long a finished recording waits for the rest of the download. After that it is sent as it is, before the user leaves.
+const MODEL_LIMIT_MS = 5_000;
 
 interface Session {
   language: SpeechLanguage;
@@ -90,20 +92,21 @@ export async function recogniseOnDevice(recording: Blob, language: SpeechLanguag
   const current = session;
   if (!current || state.status === 'off') throw new Error('Speech recognition on this device is off');
 
-  let timeoutId: number | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timeoutId = window.setTimeout(() => reject(new Error('Speech recognition took too long')), ANSWER_LIMIT_MS);
+  const timeouts: number[] = [];
+  const limit = (ms: number, message: string) => new Promise<never>((_, reject) => {
+    timeouts.push(window.setTimeout(() => reject(new Error(message)), ms));
   });
   const recognise = async () => {
+    await Promise.race([current.ready, limit(MODEL_LIMIT_MS, 'The speech model is still loading')]);
     const samples = await toSamples(recording);
-    await current.ready;
     return new Promise<string>((resolve, reject) => {
       const id = nextId++;
       current.answers.set(id, { resolve, reject });
       current.worker.postMessage({ id, samples } satisfies WorkerRequest, [samples.buffer]);
     });
   };
-  return Promise.race([recognise(), timeout]).finally(() => window.clearTimeout(timeoutId));
+  return Promise.race([recognise(), limit(ANSWER_LIMIT_MS, 'Speech recognition took too long')])
+    .finally(() => timeouts.forEach((id) => window.clearTimeout(id)));
 }
 
 const subscribe = (listener: () => void) => {

@@ -65,11 +65,16 @@ describe("speech recognition on the device", () => {
     expect(FakeWorker.all[0].terminate).toHaveBeenCalled();
   });
 
-  it("does not wait for a model forever", async () => {
+  it("gives a download five seconds to end, and the recognition itself more", async () => {
     vi.useFakeTimers();
-    const words = expect(speech.recogniseOnDevice(recording, "vi")).rejects.toThrow("too long");
+    const early = expect(speech.recogniseOnDevice(recording, "vi")).rejects.toThrow("still loading");
+    await vi.advanceTimersByTimeAsync(5_000);
+    await early;
+
+    FakeWorker.all[0].reply({ type: "ready" });
+    const slow = expect(speech.recogniseOnDevice(recording, "vi")).rejects.toThrow("too long");
     await vi.advanceTimersByTimeAsync(90_000);
-    await words;
+    await slow;
   });
 
   it("does not download anything for someone who is saving data", async () => {
