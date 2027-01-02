@@ -364,7 +364,7 @@ const Dashboard = () => {
   };
 
   return (
-    <div className="space-y-8 bg-slate-50/50 p-1 rounded-2xl">
+    <div className="space-y-8 bg-slate-50/50 dark:bg-slate-50 p-1 rounded-2xl">
       {/* Header Banner */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>

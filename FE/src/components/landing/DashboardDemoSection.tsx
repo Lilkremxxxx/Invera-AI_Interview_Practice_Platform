@@ -177,7 +177,7 @@ export const DashboardDemoSection = () => {
       />
       <div className="container relative mx-auto px-4">
         <div className="mb-12 max-w-3xl">
-          <span className="mb-5 inline-flex items-center rounded-full border border-accent/20 bg-accent/10 px-4 py-1.5 text-sm font-semibold text-teal-800">
+          <span className="mb-5 inline-flex items-center rounded-full border border-accent/20 bg-accent/10 px-4 py-1.5 text-sm font-semibold text-teal-800 dark:text-accent">
             {copy.badge}
           </span>
           <h2 className="max-w-4xl text-3xl font-bold tracking-tight text-slate-950 md:text-5xl">

@@ -233,7 +233,7 @@ export function PricingComparisonSheet({
                   </div>
                   <div className="flex flex-col items-end gap-2">
                     {plan.popular && (
-                      <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-teal-800">
+                      <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-teal-800 dark:text-accent">
                         {language === 'vi' ? 'Phổ biến' : 'Popular'}
                       </span>
                     )}
@@ -368,7 +368,7 @@ export function PricingComparisonSheet({
                           </div>
                         </div>
                         {plan.popular && (
-                          <span className="rounded-full bg-accent/15 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-teal-800">
+                          <span className="rounded-full bg-accent/15 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-teal-800 dark:text-accent">
                             {language === 'vi' ? 'Phổ biến' : 'Popular'}
                           </span>
                         )}

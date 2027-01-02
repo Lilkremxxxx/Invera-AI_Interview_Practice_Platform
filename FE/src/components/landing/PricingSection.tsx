@@ -28,7 +28,7 @@ export const PricingSection = () => {
       />
       <div className="container relative mx-auto px-4">
         <div className="text-center mb-10">
-          <span className="inline-block px-4 py-1.5 rounded-full bg-accent/10 text-teal-800 text-sm font-medium mb-4">
+          <span className="inline-block px-4 py-1.5 rounded-full bg-accent/10 text-teal-800 dark:text-accent text-sm font-medium mb-4">
             {pricingSectionCopy.badge[language]}
           </span>
           <h2 className="text-3xl md:text-4xl font-bold text-primary dark:text-foreground mb-4">
