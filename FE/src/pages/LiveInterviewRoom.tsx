@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AlertCircle, Bot, Loader2, Mic, Play, RefreshCw, Square, Video } from 'lucide-react';
 
-import { toAudioFile } from '@/components/interview/telemetry/audio-recording';
+import { useSpeechModel } from '@/lib/speech/on-device';
+import { prepareAnswer } from './interview-room/answer-upload';
 import { WebcamTelemetry, type TelemetryData } from '@/components/interview/WebcamTelemetry';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -160,8 +161,9 @@ const LiveInterviewRoom = () => {
   const currentQuestion = session?.questions[currentIndex] ?? null;
   const questionLabel = currentQuestion ? `Q${currentIndex + 1}` : 'Q';
   const totalQuestions = session?.questions.length ?? 0;
-  const sessionLanguage = session?.language === 'en' ? 'en' : 'vi';
+  const sessionLanguage: 'vi' | 'en' = session?.language === 'en' ? 'en' : 'vi';
   const roomLanguage = session?.language === 'en' ? 'en' : language;
+  useSpeechModel(session ? sessionLanguage : undefined);
   const copy = {
     confirmEndTitle: roomLanguage === 'vi' ? 'Kết thúc session?' : 'End this session?',
     confirmEnd: roomLanguage === 'vi'
@@ -353,10 +355,9 @@ const LiveInterviewRoom = () => {
     if (!id || !currentQuestion) return;
     setIsSubmitting(true);
     try {
-      const audioFile = toAudioFile(audioBlob, `live-answer-${currentQuestion.id}`);
-      await (isUnmeasured
-        ? sessionsApi.transcribeAnswer(id, audioFile, sessionLanguage, currentQuestion.id)
-        : sessionsApi.submitVideoAnswer(id, audioFile, telemetry, sessionLanguage, currentQuestion.id));
+      const recording = { sessionId: id, questionId: currentQuestion.id, language: sessionLanguage, blob: audioBlob };
+      const send = await prepareAnswer(recording, isUnmeasured ? undefined : telemetry);
+      await send();
 
       if (currentIndex >= totalQuestions - 1) {
         await sessionsApi.complete(id, { generateReport: true });

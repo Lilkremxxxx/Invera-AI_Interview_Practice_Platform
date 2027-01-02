@@ -5,6 +5,7 @@ import { WebcamTelemetry } from '@/components/interview/WebcamTelemetry';
 import type { CameraStatus } from '@/components/interview/telemetry/types';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useToast } from '@/hooks/use-toast';
+import { useSpeechModel } from '@/lib/speech/on-device';
 import { getRoomCopy, type RoomLanguage } from './interview-room/copy';
 import { EndSessionDialog } from './interview-room/EndSessionDialog';
 import { getRoomPhase } from './interview-room/room-state';
@@ -60,6 +61,8 @@ const InterviewRoom = () => {
     onCaptured: () => void navigation.goToNextQuestion(),
   });
 
+  const speechModel = useSpeechModel(session ? sessionLanguage : undefined);
+
   const navigation = useSessionNavigation({
     id, currentQuestion, setCurrentQuestion, totalQuestions, timer, capture, navigate, copy, toast,
   });
@@ -108,6 +111,7 @@ const InterviewRoom = () => {
           sessionLanguage={sessionLanguage}
           isLastMinute={isLastMinute && phase !== 'timeUp'}
           capture={capture}
+          speechModel={speechModel}
           onStartCamera={() => camera?.start()}
           onNext={() => void navigation.goToNextQuestion()}
           preview={session.mode === 'camera' && (

@@ -147,7 +147,6 @@ vi.mock("../lib/mock-data", () => ({
   pricingPlans: [
     { id: "basic", name: "Basic", priceMonth: 100000, priceYear: 1000000 },
     { id: "pro", name: "Pro", priceMonth: 200000, priceYear: 2000000 },
-    { id: "premium", name: "Premium", priceMonth: 300000, priceYear: 3000000 },
   ],
 }));
 

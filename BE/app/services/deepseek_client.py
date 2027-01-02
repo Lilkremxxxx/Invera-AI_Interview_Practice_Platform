@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import random
 from typing import Any
 
 import httpx
@@ -12,6 +13,11 @@ from app.core.config import settings
 class DeepSeekAPIError(RuntimeError):
     pass
 
+
+# Too many requests at once, or the service is overloaded. Both pass, and every user shares the one key.
+BUSY_STATUSES = {429, 503}
+BUSY_DELAYS_SECONDS = (2.0, 6.0)
+MAX_RETRY_AFTER_SECONDS = 20.0
 
 _clients: dict[float, httpx.AsyncClient] = {}
 _clients_lock = asyncio.Lock()
@@ -37,6 +43,12 @@ async def close_deepseek_client() -> None:
         except RuntimeError as e:
             if "Event loop is closed" not in str(e):
                 raise
+
+
+def _busy_delay(response: httpx.Response, default: float) -> float:
+    asked = response.headers.get("retry-after", "")
+    # Spread out, or the waiting jobs would all come back at the same moment.
+    return (min(float(asked), MAX_RETRY_AFTER_SECONDS) if asked.isdecimal() else default) + random.random()
 
 
 async def create_chat_completion(
@@ -74,6 +86,11 @@ async def create_chat_completion(
     try:
         client = await _get_deepseek_client(timeout_seconds or settings.deepseek_timeout_seconds)
         response = await client.post(endpoint, headers=headers, json=payload)
+        for delay in BUSY_DELAYS_SECONDS:
+            if response.status_code not in BUSY_STATUSES:
+                break
+            await asyncio.sleep(_busy_delay(response, delay))
+            response = await client.post(endpoint, headers=headers, json=payload)
         response.raise_for_status()
     except httpx.HTTPStatusError as exc:
         body = exc.response.text[:800]

@@ -4,8 +4,10 @@ import uuid
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "BE"))
 
@@ -14,6 +16,8 @@ from app.api.endpoints.auth import get_current_user
 from app.api.endpoints.billing import router as billing_router
 from app.db.session import get_db
 from app.schemas.user import UserOut
+from app.schemas.admin import AdminRedeemCodeCreateRequest
+from app.schemas.billing import CheckoutRequest
 
 
 class FakeDb:
@@ -102,3 +106,10 @@ def test_create_payos_checkout_creates_order_and_returns_payment_url(monkeypatch
     assert insert_params[3] == 99000
     assert insert_params[4] == "123456789012"
     assert insert_params[5] == "https://pay.example.test/checkout/123"
+
+
+@pytest.mark.parametrize("request_type", [CheckoutRequest, AdminRedeemCodeCreateRequest])
+def test_premium_can_no_longer_be_bought_or_given_as_a_code(request_type):
+    request_type(plan_tier="pro", billing_period="month")
+    with pytest.raises(ValidationError):
+        request_type(plan_tier="premium", billing_period="month")

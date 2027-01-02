@@ -107,7 +107,7 @@ const copy = {
   },
   en: {
     title: 'Upgrade plan',
-    subtitle: 'Unlock Basic, Pro, or Premium to keep practicing beyond the Free trial limit.',
+    subtitle: 'Unlock Basic or Pro to keep practicing beyond the Free trial limit.',
     qnaLockedTitle: 'QnA is locked',
     qnaLockedDescription: 'The Free plan cannot use QnA. Upgrade or enter a UUID redeem code issued by an admin to unlock it.',
     viewSessions: 'View session history',
@@ -263,7 +263,7 @@ export default function Upgrade() {
     enabled: !user?.is_admin,
   });
 
-  const handleCheckout = async (planId: 'basic' | 'pro' | 'premium') => {
+  const handleCheckout = async (planId: 'basic' | 'pro') => {
     setLoadingPlanId(planId);
     try {
       const response = await billingApi.createCheckout(planId, billingPeriod);
@@ -408,16 +408,16 @@ export default function Upgrade() {
           <CardContent>
             <PricingComparisonSheet
               billingPeriod={billingPeriod}
-              currentPlanTier={(user?.plan_tier as 'basic' | 'pro' | 'premium' | 'free' | undefined) ?? null}
+              currentPlanTier={(user?.plan_tier as 'basic' | 'pro' | 'free' | undefined) ?? null}
               language={language}
-              loadingPlanId={loadingPlanId as 'basic' | 'pro' | 'premium' | null}
+              loadingPlanId={loadingPlanId as 'basic' | 'pro' | null}
               mode="upgrade"
               getActionLabel={(planId, isCurrent) =>
                 isCurrent ? text.renewPlan : `${text.upgradeTo} ${planId === 'free' ? 'Free' : planId.charAt(0).toUpperCase() + planId.slice(1)}`
               }
               onSelectPlan={(planId) => {
                 if (planId === 'free') return;
-                void handleCheckout(planId as 'basic' | 'pro' | 'premium');
+                void handleCheckout(planId as 'basic' | 'pro');
               }}
             />
           </CardContent>

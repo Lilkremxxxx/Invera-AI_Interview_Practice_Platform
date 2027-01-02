@@ -541,7 +541,7 @@ const NewSession = () => {
                           </p>
                           {isLockedLive && (
                             <p className="mt-2 text-[11px] font-medium uppercase tracking-[0.18em] text-amber-600">
-                              {language === 'vi' ? 'Cần Pro / Premium' : 'Pro / Premium required'}
+                              {language === 'vi' ? 'Cần gói Pro' : 'Pro required'}
                             </p>
                           )}
                         </button>

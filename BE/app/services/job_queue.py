@@ -84,12 +84,23 @@ async def claim(pool: asyncpg.Pool, kinds):
             SET status = 'running', attempts = attempts + 1, run_id = gen_random_uuid(),
                 available_at = NOW() + $2::float8 * INTERVAL '1 second', updated_at = NOW()
             WHERE answer_id = (
-                SELECT answer_id
-                FROM jobs
-                WHERE status IN ('queued', 'running') AND available_at <= NOW() AND kind = ANY($1::text[])
-                ORDER BY available_at
+                SELECT waiting.answer_id
+                FROM jobs waiting
+                JOIN answers ON answers.id = waiting.answer_id
+                JOIN sessions ON sessions.id = answers.session_id
+                WHERE waiting.status IN ('queued', 'running') AND waiting.available_at <= NOW()
+                  AND waiting.kind = ANY($1::text[])
+                -- The user with the fewest running jobs first, so nobody fills every slot while others wait.
+                ORDER BY (
+                    SELECT COUNT(*)
+                    FROM jobs busy
+                    JOIN answers busy_answers ON busy_answers.id = busy.answer_id
+                    JOIN sessions busy_sessions ON busy_sessions.id = busy_answers.session_id
+                    WHERE busy.status = 'running' AND busy.available_at > NOW()
+                      AND busy_sessions.user_id = sessions.user_id
+                ), waiting.available_at
                 LIMIT 1
-                FOR UPDATE SKIP LOCKED
+                FOR UPDATE OF waiting SKIP LOCKED
             )
             RETURNING answer_id, kind, payload, dedupe_key, attempts, run_id
             """,

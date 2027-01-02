@@ -127,6 +127,11 @@ async def _check_stt_capacity(db: asyncpg.Connection, user_id: uuid.UUID) -> Non
             detail="Hệ thống đang xử lý nhiều bản ghi. Vui lòng thử lại sau ít phút.",
             headers={"Retry-After": "60"},
         )
+    _check_answer_rate(user_id)
+
+
+def _check_answer_rate(user_id: uuid.UUID) -> None:
+    """Every answer costs calls to the scoring API, whose one key is shared by all users."""
     now = time.monotonic()
     times = _stt_upload_times.setdefault(user_id, deque())
     while times and now - times[0] >= STT_UPLOAD_WINDOW_SECONDS:
@@ -135,7 +140,7 @@ async def _check_stt_capacity(db: asyncpg.Connection, user_id: uuid.UUID) -> Non
         retry_after = int(STT_UPLOAD_WINDOW_SECONDS - (now - times[0])) + 1
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=f"Bạn gửi quá nhiều bản ghi. Vui lòng chờ {retry_after} giây rồi thử lại.",
+            detail=f"Bạn gửi quá nhiều câu trả lời. Vui lòng chờ {retry_after} giây rồi thử lại.",
             headers={"Retry-After": str(retry_after)},
         )
     times.append(now)
@@ -156,9 +161,9 @@ async def _require_export_access(
         return
 
     detail = (
-        "Tính năng export chỉ khả dụng với gói Pro hoặc Premium."
+        "Tính năng export chỉ khả dụng với gói Pro."
         if language == "vi"
-        else "Export is only available on the Pro or Premium plan."
+        else "Export is only available on the Pro plan."
     )
     raise HTTPException(status_code=403, detail=detail)
 
@@ -823,9 +828,9 @@ async def create_session(
     is_pro_or_above = (plan_tier in ("pro", "premium", "admin") and plan_status == "active") or current_user.is_admin
     if mode == "live" and not is_pro_or_above:
         detail = (
-            "Live session chỉ khả dụng với gói Pro hoặc Premium."
+            "Live session chỉ khả dụng với gói Pro."
             if ui_language == "vi"
-            else "Live session is only available on the Pro or Premium plan."
+            else "Live session is only available on the Pro plan."
         )
         raise HTTPException(status_code=403, detail=detail)
 
@@ -1322,6 +1327,7 @@ async def run_answer_job(pool: asyncpg.Pool, job) -> None:
     answer_id = job["answer_id"]
     is_recording = job["kind"] in job_queue.STT_KINDS
     payload = json.loads(job["payload"])
+    is_spoken = "language" in payload
     feedback_language = payload["feedback_language"]
 
     async with pool.acquire() as db:
@@ -1340,7 +1346,9 @@ async def run_answer_job(pool: asyncpg.Pool, job) -> None:
     # An earlier run may have stored the score and died before the follow-up.
     needs_score = answer["feedback"] == "PENDING"
 
-    transcript = await _transcribe_recording(answer_id, payload) if is_recording and needs_score else None
+    transcript = answer_text if is_spoken and needs_score else None
+    if is_recording and needs_score:
+        transcript = await _transcribe_recording(answer_id, payload)
 
     async with pool.acquire() as db:
         if transcript == FAILED_TRANSCRIPT:
@@ -1448,7 +1456,7 @@ async def run_answer_job(pool: asyncpg.Pool, job) -> None:
         ):
             return
 
-        if is_recording and not transcription_failed:
+        if is_spoken and not transcription_failed:
             await _upsert_follow_up_question(
                 db=db,
                 session_id=session_id,
@@ -1816,13 +1824,14 @@ async def submit_answer(
     if not question_row:
         raise HTTPException(status_code=404, detail="Câu hỏi không tồn tại")
 
-    ui_language = resolve_ui_language(request)
-    feedback_language = "vi" if str(body.output_language or ui_language).strip().lower() == "vi" else "en"
-    force_feedback_language = body.output_language is not None
+    answer_language = body.output_language or body.spoken_language
+    feedback_language = "vi" if str(answer_language or resolve_ui_language(request)).strip().lower() == "vi" else "en"
+    force_feedback_language = answer_language is not None
     cleaned_answer_text = sanitize_user_text(body.answer_text)
 
     if _question_time_limit_expired(body.question_started_at):
         raise HTTPException(status_code=400, detail="Hết thời gian cho câu hỏi này.")
+    _check_answer_rate(current_user.id)
 
     import json
     telemetry_json = json.dumps(body.telemetry_data) if body.telemetry_data else None
@@ -1835,8 +1844,14 @@ async def submit_answer(
         question_id=body.question_id,
         answer_text=cleaned_answer_text,
         telemetry_json=telemetry_json,
-        payload={"feedback_language": feedback_language, "force_feedback_language": force_feedback_language},
-        dedupe_key=_dedupe_key(cleaned_answer_text.encode(), "text", feedback_language, force_feedback_language),
+        payload={
+            "feedback_language": feedback_language,
+            "force_feedback_language": force_feedback_language,
+            **({"language": body.spoken_language} if body.spoken_language else {}),
+        },
+        dedupe_key=_dedupe_key(
+            cleaned_answer_text.encode(), "text", feedback_language, force_feedback_language, body.spoken_language
+        ),
     )
 
     return _serialize_answer_row(answer_row)

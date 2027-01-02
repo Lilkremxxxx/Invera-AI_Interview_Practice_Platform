@@ -1,7 +1,7 @@
 import json
 import uuid
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -20,6 +20,8 @@ class AnswerSubmit(BaseModel):
     question_id: int
     answer_text: str = Field(max_length=MAX_ANSWER_TEXT_CHARS)
     output_language: str | None = None
+    # Set when the text is what the browser heard: it is cleaned up and followed up like a recording.
+    spoken_language: Literal["vi", "en"] | None = None
     telemetry_data: Optional[dict] = None
     question_started_at: Optional[datetime] = None
 

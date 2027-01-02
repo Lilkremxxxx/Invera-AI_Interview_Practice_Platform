@@ -67,7 +67,7 @@ class AdminAdditionalSessionsAdjustRequest(BaseModel):
 
 
 class AdminRedeemCodeCreateRequest(BaseModel):
-    plan_tier: Literal["basic", "pro", "premium"]
+    plan_tier: Literal["basic", "pro"]
     expires_in_days: Literal[7, 30] | None = None
     expires_at: Optional[datetime] = None
 

@@ -80,3 +80,6 @@ certs/
 
 # Agent project docs (bang-skill)
 Process_phases/
+
+# Downloaded by the frontend build, see FE/speech-models.ts
+FE/public/assets/speech/

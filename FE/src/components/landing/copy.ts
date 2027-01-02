@@ -76,12 +76,12 @@ export const getLandingCopy = (language: LandingLanguage) => {
     dataItems: vi
       ? [
           ['Hình từ camera', 'Được phân tích ngay trong trình duyệt và không gửi đi. Chỉ các con số rút ra từ đó, như tỉ lệ nhìn vào camera, được gửi về.'],
-          ['Phần âm thanh', 'Được gửi tới máy chủ Invera để chuyển thành chữ.'],
+          ['Phần âm thanh', 'Được chuyển thành chữ ngay trên máy của bạn. Chỉ khi máy không nghe ra, bản ghi mới được gửi tới máy chủ Invera.'],
           ['Phần chữ', 'Được lưu trong tài khoản của bạn và gửi tới một dịch vụ AI bên ngoài để chấm điểm, cùng các con số từ camera.'],
         ]
       : [
           ['The camera picture', 'It is analysed in your browser and is not sent. Only numbers taken from it are sent, such as how often you looked at the camera.'],
-          ['The audio', 'It is sent to the Invera server to be turned into text.'],
+          ['The audio', 'It is turned into text on your own device. Only when your device cannot make out the words is the recording sent to the Invera server.'],
           ['The text', 'It is stored in your account and sent to an outside AI service for scoring, together with the numbers from the camera.'],
         ],
 
@@ -102,7 +102,6 @@ export const getLandingCopy = (language: LandingLanguage) => {
       pro: vi
         ? ['Mọi thứ của Basic', 'Điểm mạnh, việc nên sửa trước và khung trả lời tốt hơn', 'Live session với người phỏng vấn AI', 'Xuất báo cáo PDF và DOCX']
         : ['Everything in Basic', 'Strengths, what to fix first, and a stronger outline', 'Live session with an AI interviewer', 'PDF and DOCX export'],
-      premium: vi ? ['Mọi thứ của Pro', 'Nhiều buổi luyện hơn'] : ['Everything in Pro', 'More sessions'],
     } as Record<string, string[]>,
 
     faq: vi ? 'Câu hỏi thường gặp' : 'Frequently asked questions',

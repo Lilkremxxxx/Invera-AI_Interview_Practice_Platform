@@ -592,6 +592,8 @@ export interface AnswerSubmit {
   question_id: number;
   answer_text: string;
   output_language?: 'vi' | 'en';
+  /** Set when the text is what this device heard the candidate say. */
+  spoken_language?: 'vi' | 'en';
   telemetry_data?: {
     gazeRatio: number;
     smileRatio: number;
@@ -840,7 +842,7 @@ export const sessionsApi = {
 
 export const billingApi = {
   createCheckout: async (
-    plan_tier: 'basic' | 'pro' | 'premium',
+    plan_tier: 'basic' | 'pro',
     billing_period: 'month' | 'year',
   ): Promise<CheckoutResponse> =>
     request<CheckoutResponse>('/billing/payos/checkout', {

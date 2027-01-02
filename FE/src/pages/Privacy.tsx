@@ -20,7 +20,7 @@ const Privacy = () => {
           },
           {
             heading: 'Giọng nói và camera',
-            body: 'Hình từ camera được phân tích ngay trong trình duyệt và không được gửi đi. Chỉ các con số rút ra từ đó, như tỉ lệ nhìn vào camera, được gửi về. Bản ghi âm được gửi tới máy chủ Invera để chuyển thành chữ, rồi bị xoá khi xử lý xong. Phần chữ được giữ lại trong tài khoản của bạn.',
+            body: 'Hình từ camera được phân tích ngay trong trình duyệt và không được gửi đi. Chỉ các con số rút ra từ đó, như tỉ lệ nhìn vào camera, được gửi về. Giọng nói được chuyển thành chữ ngay trên máy của bạn, và chỉ phần chữ được gửi đi. Nếu máy không chạy được bộ nhận dạng hoặc không nghe ra, bản ghi âm được gửi tới máy chủ Invera để chuyển thành chữ, rồi bị xoá khi xử lý xong. Phần chữ được giữ lại trong tài khoản của bạn.',
           },
           {
             heading: 'Dữ liệu gửi cho bên khác',
@@ -46,7 +46,7 @@ const Privacy = () => {
           },
           {
             heading: 'Voice and camera',
-            body: 'The camera picture is analysed in your browser and is not sent. Only numbers taken from it are sent, such as how often you looked at the camera. The audio recording is sent to the Invera server to be turned into text and is deleted once it has been processed. The text stays in your account.',
+            body: 'The camera picture is analysed in your browser and is not sent. Only numbers taken from it are sent, such as how often you looked at the camera. Your speech is turned into text on your own device, and only the text is sent. If your device cannot run the recognition or make out the words, the recording is sent to the Invera server to be turned into text and is deleted once it has been processed. The text stays in your account.',
           },
           {
             heading: 'What is sent to others',

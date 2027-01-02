@@ -120,6 +120,24 @@ async def run():
         check(await job_queue.lock_answer(db, again), "the new run may write")
     await job_queue._finish(pool, again, "done")
     await job_queue._finish(pool, job_b, "done")
+
+    # Fairness: someone else's later answer goes before the second answer of a user who already has one running.
+    other_user = await pool.fetchval(
+        "INSERT INTO users (email, password_hash, email_verified) VALUES ('other@example.invalid', 'x', true) RETURNING id"
+    )
+    other_session = await pool.fetchval(
+        "INSERT INTO sessions (user_id, role, level, language) VALUES ($1, 'backend', 'junior', 'en') RETURNING id", other_user
+    )
+    mine = [await add(8), await add(9)]
+    theirs = await pool.fetchval(
+        "INSERT INTO answers (session_id, question_id, feedback) VALUES ($1, $2, 'PENDING') RETURNING id",
+        other_session, questions[0],
+    )
+    await job_queue.enqueue(pool, answer_id=theirs, kind="text", payload={}, dedupe_key="k")
+    claimed = [await job_queue.claim(pool, ("text",)) for _ in range(3)]
+    check([row["answer_id"] for row in claimed] == [mine[0], theirs, mine[1]], "one user cannot take every slot")
+    for row in claimed:
+        await job_queue._finish(pool, row, "done")
     check((await job(first))["status"] == "done", "the new run closes the job")
 
     # Duplicates.

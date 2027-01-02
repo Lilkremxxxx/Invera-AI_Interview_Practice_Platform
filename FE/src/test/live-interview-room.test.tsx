@@ -228,7 +228,7 @@ describe("LiveInterviewRoom", () => {
       );
     });
     const file = submitVideoAnswer.mock.calls[0][1] as File;
-    expect([file.name, file.type]).toEqual(["live-answer-101.mp4", "audio/mp4"]);
+    expect([file.name, file.type]).toEqual(["session-session-live-1-101.mp4", "audio/mp4"]);
     expect(screen.getAllByText("Transitioning").length).toBeGreaterThan(0);
     expect(screen.getByText("Saving your answer and preparing the next step.")).toBeInTheDocument();
 

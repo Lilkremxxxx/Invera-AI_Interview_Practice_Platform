@@ -29,11 +29,11 @@ logger = logging.getLogger(__name__)
 def _qna_access_denied_message(language: str) -> str:
     if language == "vi":
         return (
-            "QnA chỉ khả dụng khi tài khoản của bạn có gói Basic, Pro hoặc Premium đang hoạt động. "
+            "QnA chỉ khả dụng khi tài khoản của bạn có gói Basic hoặc Pro đang hoạt động. "
             "Hãy tải lại trang để đồng bộ gói. Nếu vẫn còn lỗi, gói của bạn chưa được kích hoạt thành công trong hệ thống."
         )
     return (
-        "QnA is only available when your account has an active Basic, Pro, or Premium plan. "
+        "QnA is only available when your account has an active Basic or Pro plan. "
         "Reload the page to sync your subscription. If the issue remains, your plan has not been activated successfully yet."
     )
 
